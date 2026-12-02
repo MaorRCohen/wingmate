@@ -1,0 +1,53 @@
+name: wingmate
+
+# Only session-service is exposed to the host (port 8000).
+# insight-service, knowledge-service and Postgres are reachable only on the internal network.
+# All settings come from the .env file (copy .env.example to .env).
+
+services:
+  session-service:
+    build:
+      context: ./services
+      dockerfile: session-service/Dockerfile
+    env_file: .env
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  insight-service:
+    build:
+      context: ./services
+      dockerfile: insight-service/Dockerfile
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  knowledge-service:
+    build:
+      context: ./services
+      dockerfile: knowledge-service/Dockerfile
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    env_file: .env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pgdata:
