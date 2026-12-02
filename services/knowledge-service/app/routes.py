@@ -1,0 +1,109 @@
+"""HTTP routes. Each request gets its own database session."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
+from sqlalchemy.orm import Session
+
+from app.schemas import (
+    AnswerIn,
+    AnswerOut,
+    FindingOut,
+    QuestionnaireOut,
+    QuestionOut,
+    ResearchChunkOut,
+    SearchIn,
+)
+from app.service import KnowledgeService, QuestionNotFound
+
+router = APIRouter()
+
+UserId = Annotated[str, Path(min_length=1, max_length=64)]
+
+
+def get_session(request: Request) -> Iterator[Session]:
+    with Session(request.app.state.engine) as session:
+        yield session
+
+
+SessionDep = Annotated[Session, Depends(get_session)]
+
+
+def get_service(request: Request, session: SessionDep) -> KnowledgeService:
+    return KnowledgeService(session, request.app.state.embedder)
+
+
+ServiceDep = Annotated[KnowledgeService, Depends(get_service)]
+
+
+@router.get("/questions", response_model=list[QuestionOut], tags=["questionnaire"])
+def list_questions(service: ServiceDep) -> list[QuestionOut]:
+    return [QuestionOut.model_validate(question) for question in service.list_questions()]
+
+
+@router.post("/answers", status_code=201, response_model=AnswerOut, tags=["questionnaire"])
+def save_answer(payload: AnswerIn, service: ServiceDep) -> AnswerOut:
+    try:
+        answer = service.save_answer(payload.user_id, payload.question_id, payload.text)
+    except QuestionNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    findings = [
+        FindingOut(
+            research_doc_id=doc.id,
+            title=doc.title,
+            publisher=doc.publisher,
+            url=doc.url,
+            evidence_level=doc.evidence_level,
+            finding=finding.finding,
+        )
+        for finding, doc in service.list_findings(answer.id)
+    ]
+    return AnswerOut(
+        id=answer.id,
+        user_id=answer.user_id,
+        question_id=answer.question_id,
+        text=answer.text,
+        answered_at=answer.answered_at,
+        findings=findings,
+    )
+
+
+@router.get(
+    "/users/{user_id}/questionnaire", response_model=QuestionnaireOut, tags=["questionnaire"]
+)
+def get_questionnaire(user_id: UserId, service: ServiceDep) -> QuestionnaireOut:
+    status = service.questionnaire(user_id)
+    next_question = (
+        QuestionOut.model_validate(status.next_question) if status.next_question else None
+    )
+    return QuestionnaireOut(
+        answered_count=status.answered_count,
+        next_question=next_question,
+        can_skip=status.can_skip,
+    )
+
+
+@router.post("/research/search", response_model=list[ResearchChunkOut], tags=["research"])
+def search_research(payload: SearchIn, service: ServiceDep) -> list[ResearchChunkOut]:
+    return [
+        ResearchChunkOut(
+            id=hit.doc.id,
+            title=hit.doc.title,
+            publisher=hit.doc.publisher,
+            url=hit.doc.url,
+            evidence_level=hit.doc.evidence_level,
+            topic=hit.doc.topic,
+            chunk_text=hit.doc.chunk_text,
+            score=hit.score,
+        )
+        for hit in service.search(payload.query, payload.k)
+    ]
+
+
+@router.delete("/users/{user_id}", status_code=204, tags=["users"])
+def delete_user(user_id: UserId, service: ServiceDep) -> Response:
+    service.delete_user(user_id)
+    return Response(status_code=204)
