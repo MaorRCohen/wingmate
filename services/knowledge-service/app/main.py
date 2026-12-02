@@ -1,7 +1,12 @@
-"""knowledge-service: questionnaire and research library (skeleton only)."""
+"""knowledge-service entrypoint. Settings come from the environment (see .env.example)."""
 
-from wingmate_common import create_app
+from app.db import database_url_from_env, make_engine
+from app.embeddings import BedrockEmbeddingClient
+from app.factory import SERVICE_NAME, create_knowledge_app
 
-SERVICE_NAME = "knowledge-service"
+app = create_knowledge_app(
+    engine=make_engine(database_url_from_env()),
+    embedder=BedrockEmbeddingClient.from_env(),
+)
 
-app = create_app(SERVICE_NAME)
+__all__ = ["SERVICE_NAME", "app"]
