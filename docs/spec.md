@@ -108,7 +108,7 @@ erDiagram
 
 | Entity | Key fields | Owner |
 |---|---|---|
-| **user** | id, email, birth_year (18+ check), consent_at, created_at | session-service |
+| **user** | id, email, password_hash, birth_year (18+ check on the full date at signup; only the year is stored), consent_at, terms_version, is_synthetic (set only by the seed script), created_at | session-service |
 | **week** | user_id, starts_on, minutes_used (max 50), closed_at | session-service |
 | **part** | week_id, langgraph_thread_id, started_at, ended_at, minutes, status (active / paused / closed) | session-service |
 | **memory** | LangGraph memory store, one namespace per user: kind (fact / goal / preference / feeling), text, embedding, source, updated_at | session-service |
