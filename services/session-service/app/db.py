@@ -6,15 +6,19 @@ Only this service reads or writes the `session` schema. Other services call its 
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
+    Date,
     DateTime,
+    ForeignKey,
     Integer,
     MetaData,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     create_engine,
     false,
@@ -43,6 +47,40 @@ class User(Base):
     terms_version: Mapped[str] = mapped_column(String(32))
     is_synthetic: Mapped[bool] = mapped_column(Boolean, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Week(Base):
+    """One user's budget window. It starts at local midnight on starts_on and lasts 7 days.
+
+    seconds_used never goes above the 50-minute budget. closed_at is set when the budget is used up.
+    """
+
+    __tablename__ = "week"
+    __table_args__ = (UniqueConstraint("user_id", "starts_on"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("session.user.id"), index=True)
+    starts_on: Mapped[date] = mapped_column(Date)
+    seconds_used: Mapped[int] = mapped_column(Integer, default=0)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+
+
+class Part(Base):
+    """One sitting within a week. last_activity_at is empty until the first message."""
+
+    __tablename__ = "part"
+    __table_args__ = (
+        CheckConstraint("status IN ('active', 'paused', 'closed')", name="part_status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    week_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("session.week.id"), index=True)
+    langgraph_thread_id: Mapped[str] = mapped_column(String(64))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    seconds: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(16), default="active")
 
 
 def make_engine(database_url: str) -> Engine:

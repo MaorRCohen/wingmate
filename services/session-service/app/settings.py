@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     embed_model_id: str = "amazon.titan-embed-text-v2:0"
     aws_region: str = "us-east-1"
     idle_cap_minutes: int = 3
+    # The weekly reset is counted in this zone: each week starts at 00:00 on the signup weekday.
+    week_timezone: str = "Asia/Jerusalem"
 
     # Postgres for the session schema. Compose sets DATABASE_URL to the postgres service.
     database_url: str = "postgresql+psycopg://localhost:5432/wingmate"

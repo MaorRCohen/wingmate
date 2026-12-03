@@ -1,0 +1,195 @@
+"""The weekly 50-minute budget: week windows, parts, and how time is counted.
+
+A user's week starts at 00:00 in WEEK_TIMEZONE on the weekday they signed up and lasts 7 days.
+Time is counted per user message: the gap since the previous message, capped at IDLE_CAP_MINUTES.
+The first message of a part adds nothing. Routes turn the exceptions below into HTTP answers.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.clock import Clock
+from app.db import Part, User, Week
+from app.insight_client import InsightClient
+from app.settings import Settings
+
+logger = logging.getLogger(__name__)
+
+WEEK_BUDGET_MINUTES = 50
+WEEK_BUDGET_SECONDS = WEEK_BUDGET_MINUTES * 60
+WEEK_LENGTH = timedelta(days=7)
+ACTIVE = "active"
+PAUSED = "paused"
+CLOSED = "closed"
+
+
+class WeekExhausted(Exception):
+    """The week's budget is used up. next_reset_at is when the next week starts."""
+
+    def __init__(self, next_reset_at: datetime) -> None:
+        super().__init__("the week's budget is used up")
+        self.next_reset_at = next_reset_at
+
+
+class PartNotFound(Exception):
+    """No part with that id belongs to this user."""
+
+
+class PartNotActive(Exception):
+    """The part is closed (its week used up its budget), so it takes no messages or pause."""
+
+
+@dataclass(frozen=True)
+class WeekWindow:
+    starts_on: date
+    next_reset_at: datetime
+
+
+@dataclass(frozen=True)
+class BudgetStatus:
+    minutes_left: int  # rounded down
+    next_reset_at: datetime
+    active_part: Part | None
+    week_closed: bool
+
+
+def reset_moment(day: date, zone: ZoneInfo) -> datetime:
+    """00:00 on `day` in the zone: the moment a week starts."""
+    return datetime.combine(day, time.min, tzinfo=zone)
+
+
+def week_window(signed_up_at: datetime, now: datetime, zone: ZoneInfo) -> WeekWindow:
+    """The week that contains `now`. Its reset day is the weekday of signup, read in the zone."""
+    reset_weekday = signed_up_at.astimezone(zone).weekday()
+    local_now = now.astimezone(zone)
+    days_since_reset = (local_now.weekday() - reset_weekday) % 7
+    starts_on = local_now.date() - timedelta(days=days_since_reset)
+    return WeekWindow(
+        starts_on=starts_on,
+        next_reset_at=reset_moment(starts_on + WEEK_LENGTH, zone),
+    )
+
+
+class Budget:
+    """Counts the weekly budget. Every method works on the user's current week."""
+
+    def __init__(
+        self, session: Session, clock: Clock, settings: Settings, insight: InsightClient
+    ) -> None:
+        self._session = session
+        self._clock = clock
+        self._zone = ZoneInfo(settings.week_timezone)
+        self._idle_cap_seconds = settings.idle_cap_minutes * 60
+        self._insight = insight
+
+    def status(self, user: User) -> BudgetStatus:
+        week = self._current_week(user)
+        return BudgetStatus(
+            minutes_left=max(0, WEEK_BUDGET_SECONDS - week.seconds_used) // 60,
+            next_reset_at=self._next_reset_at(week),
+            active_part=self._active_part(week),
+            week_closed=week.closed_at is not None,
+        )
+
+    def start_or_get_part(self, user: User) -> tuple[Part, bool]:
+        """Returns the week's active part (created=False), or starts a new one (created=True)."""
+        week = self._current_week(user)
+        if week.closed_at is not None:
+            raise WeekExhausted(self._next_reset_at(week))
+        active = self._active_part(week)
+        if active is not None:
+            return active, False
+        part = Part(
+            week_id=week.id,
+            langgraph_thread_id=str(uuid.uuid4()),
+            started_at=self._clock(),
+            seconds=0,
+            status=ACTIVE,
+        )
+        self._session.add(part)
+        self._session.commit()
+        return part, True
+
+    def record_message(self, part: Part) -> bool:
+        """Counts the time since the last message. True when this message closes the week."""
+        if part.status != ACTIVE:
+            raise PartNotActive()
+        week = self._session.get(Week, part.week_id)
+        now = self._clock()
+        gap = 0  # the first message of a part adds nothing
+        if part.last_activity_at is not None:
+            elapsed = int((now - part.last_activity_at).total_seconds())
+            gap = max(0, min(elapsed, self._idle_cap_seconds))
+        added = min(gap, WEEK_BUDGET_SECONDS - week.seconds_used)  # never past the budget
+        part.seconds += added
+        week.seconds_used += added
+        part.last_activity_at = now
+        closes_week = week.seconds_used >= WEEK_BUDGET_SECONDS
+        if closes_week:
+            week.closed_at = now
+            part.status = CLOSED
+            part.ended_at = now
+        self._session.commit()
+        return closes_week
+
+    def part_for_user(self, user: User, part_id: uuid.UUID) -> Part:
+        part = self._session.scalar(
+            select(Part)
+            .join(Week, Part.week_id == Week.id)
+            .where(Part.id == part_id, Week.user_id == user.id)
+        )
+        if part is None:
+            raise PartNotFound()
+        return part
+
+    def pause(self, user: User, part_id: uuid.UUID) -> Part:
+        part = self.part_for_user(user, part_id)
+        if part.status == PAUSED:
+            return part  # already paused: nothing new to save or tell insight
+        if part.status != ACTIVE:
+            raise PartNotActive()
+        part.status = PAUSED
+        part.ended_at = self._clock()
+        self._session.commit()
+        try:
+            self._insight.part_paused(user_id=user.id, part_id=part.id, week_id=part.week_id)
+        except Exception:
+            # The pause is already saved. insight-service picks up unsent events later.
+            logger.exception("insight-service was not told that part %s was paused", part.id)
+        return part
+
+    def _current_week(self, user: User) -> Week:
+        window = week_window(user.created_at, self._clock(), self._zone)
+        week = self._week_starting(user, window.starts_on)
+        if week is None:
+            week = Week(user_id=user.id, starts_on=window.starts_on, seconds_used=0)
+            self._session.add(week)
+            try:
+                self._session.commit()
+            except IntegrityError:
+                # A concurrent request created this week first; use that row.
+                self._session.rollback()
+                week = self._week_starting(user, window.starts_on)
+        return week
+
+    def _week_starting(self, user: User, starts_on: date) -> Week | None:
+        return self._session.scalar(
+            select(Week).where(Week.user_id == user.id, Week.starts_on == starts_on)
+        )
+
+    def _active_part(self, week: Week) -> Part | None:
+        return self._session.scalar(
+            select(Part).where(Part.week_id == week.id, Part.status == ACTIVE)
+        )
+
+    def _next_reset_at(self, week: Week) -> datetime:
+        return reset_moment(week.starts_on + WEEK_LENGTH, self._zone)

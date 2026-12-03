@@ -1,3 +1,5 @@
+from unittest.mock import Mock
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
@@ -25,11 +27,14 @@ def test_session_cookie_is_httponly_lax_seven_days_and_not_secure_by_default(cli
     assert "secure" not in attributes
 
 
-def test_session_cookie_is_secure_when_cookie_secure_is_on(engine: Engine, clock: FakeClock):
+def test_session_cookie_is_secure_when_cookie_secure_is_on(
+    engine: Engine, clock: FakeClock, insight: Mock
+):
     secure_app: FastAPI = create_session_app(
         engine=engine,
         settings=Settings(jwt_secret=TEST_JWT_SECRET, cookie_secure=True),
         clock=clock,
+        insight=insight,
     )
     with TestClient(secure_app) as client:
         response = signup(client)

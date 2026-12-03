@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from unittest.mock import Mock
 
 import pytest
 from fastapi import FastAPI
@@ -19,10 +20,21 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from app.db import SCHEMA, make_engine
+from app.budget import Budget
+from app.db import SCHEMA, User, create_schema, make_engine
 from app.factory import create_session_app
+from app.insight_client import InsightClient
+from app.service import AccountService
 from app.settings import Settings
-from helpers import NOW, TEST_JWT_SECRET, FakeClock
+from helpers import (
+    NOA_BIRTH_DATE,
+    NOA_EMAIL,
+    NOA_PASSWORD,
+    NOA_SECOND_EMAIL,
+    NOW,
+    TEST_JWT_SECRET,
+    FakeClock,
+)
 
 
 @pytest.fixture
@@ -53,8 +65,16 @@ def settings() -> Settings:
 
 
 @pytest.fixture
-def app(engine: Engine, settings: Settings, clock: FakeClock) -> FastAPI:
-    return create_session_app(engine=engine, settings=settings, clock=clock)
+def insight() -> Mock:
+    # Stands in for insight-service: no network. Tests set side_effect to simulate it being down.
+    return Mock(spec=InsightClient)
+
+
+@pytest.fixture
+def app(engine: Engine, settings: Settings, clock: FakeClock, insight: Mock) -> FastAPI:
+    return create_session_app(
+        engine=engine, settings=settings, clock=clock, insight=insight
+    )
 
 
 @pytest.fixture
@@ -66,5 +86,21 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 
 @pytest.fixture
 def db(engine: Engine) -> Iterator[Session]:
+    create_schema(engine)  # tests that never start the app still need the tables
     with Session(engine) as session:
         yield session
+
+
+@pytest.fixture
+def budget(db: Session, clock: FakeClock, settings: Settings, insight: Mock) -> Budget:
+    return Budget(db, clock, settings, insight)
+
+
+@pytest.fixture
+def noa(db: Session, clock: FakeClock) -> User:
+    return AccountService(db, clock).sign_up(NOA_EMAIL, NOA_PASSWORD, NOA_BIRTH_DATE)
+
+
+@pytest.fixture
+def noa_second(db: Session, clock: FakeClock) -> User:
+    return AccountService(db, clock).sign_up(NOA_SECOND_EMAIL, NOA_PASSWORD, NOA_BIRTH_DATE)

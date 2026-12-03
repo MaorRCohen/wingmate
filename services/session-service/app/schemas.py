@@ -48,3 +48,19 @@ class MeOut(BaseModel):
 class TermsOut(BaseModel):
     version: str
     text: str
+
+
+class BudgetOut(BaseModel):
+    minutes_left: int  # this week, rounded down
+    next_reset_at: datetime
+    active_part_id: uuid.UUID | None
+    week_closed: bool
+
+
+class PartOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    status: str  # active / paused / closed
+    started_at: datetime
+    ended_at: datetime | None

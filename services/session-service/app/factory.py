@@ -13,6 +13,7 @@ from sqlalchemy.engine import Engine
 
 from app.clock import Clock
 from app.db import create_schema
+from app.insight_client import InsightClient
 from app.routes import router
 from app.settings import Settings
 from wingmate_common import create_app
@@ -20,7 +21,9 @@ from wingmate_common import create_app
 SERVICE_NAME = "session-service"
 
 
-def create_session_app(engine: Engine, settings: Settings, clock: Clock) -> FastAPI:
+def create_session_app(
+    engine: Engine, settings: Settings, clock: Clock, insight: InsightClient
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         create_schema(engine)
@@ -30,5 +33,6 @@ def create_session_app(engine: Engine, settings: Settings, clock: Clock) -> Fast
     app.state.engine = engine
     app.state.settings = settings
     app.state.clock = clock
+    app.state.insight = insight
     app.include_router(router)
     return app

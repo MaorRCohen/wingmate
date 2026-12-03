@@ -4,14 +4,20 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 from starlette.responses import Response
 
+from app.budget import Budget
+from app.db import Part, User
+
 TEST_JWT_SECRET = "synthetic-jwt-secret-for-tests-only"  # test value only, never a real secret
 SESSION_COOKIE = "wingmate_session"
-NOW = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)  # the fake "today" for every test
+NOW = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)  # the fake "today": a Thursday, 14:00 in Israel
+ISRAEL = ZoneInfo("Asia/Jerusalem")
 NOA_EMAIL = "noa@example.com"
+NOA_SECOND_EMAIL = "noa.second@example.com"  # a second synthetic account, for "not yours" checks
 NOA_PASSWORD = "noa-synthetic-password"
 NOA_BIRTH_DATE = date(1995, 6, 14)
 ERROR_FIELDS = {"code", "message", "request_id"}
@@ -28,6 +34,25 @@ class FakeClock:
 
     def advance(self, delta: timedelta) -> None:
         self._now += delta
+
+    def set_to(self, now: datetime) -> None:
+        self._now = now
+
+
+def israel(year: int, month: int, day: int, hour: int = 0, minute: int = 0) -> datetime:
+    """A wall-clock time in Israel, the zone the weekly reset is counted in."""
+    return datetime(year, month, day, hour, minute, tzinfo=ISRAEL)
+
+
+def use_up_the_budget(budget: Budget, clock: FakeClock, user: User) -> Part:
+    """Starts a part and sends messages 3 minutes apart until the week's 50 minutes are used up."""
+    part, _ = budget.start_or_get_part(user)
+    budget.record_message(part)  # the first message adds nothing
+    for _ in range(17):
+        clock.advance(timedelta(minutes=3))
+        if budget.record_message(part):
+            break
+    return part
 
 
 def signup_body(**overrides: Any) -> dict[str, Any]:

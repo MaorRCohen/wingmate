@@ -9,6 +9,7 @@ SETTING_ENV_VARS = [
     "EMBED_MODEL_ID",
     "AWS_REGION",
     "IDLE_CAP_MINUTES",
+    "WEEK_TIMEZONE",
     "JWT_SECRET",
     "INTERNAL_TOKEN",
     "LANGFUSE_PUBLIC_KEY",
@@ -32,6 +33,7 @@ def test_defaults_come_from_code():
     assert settings.embed_model_id == "amazon.titan-embed-text-v2:0"
     assert settings.aws_region == "us-east-1"
     assert settings.idle_cap_minutes == 3
+    assert settings.week_timezone == "Asia/Jerusalem"
     assert settings.knowledge_url == "http://knowledge-service:8000"
     assert settings.insight_url == "http://insight-service:8000"
     assert settings.langfuse_host == "https://cloud.langfuse.com"
@@ -78,6 +80,7 @@ def test_environment_overrides_defaults(monkeypatch):
         ("EMBED_MODEL_ID", "embed_model_id", "amazon.titan-embed-text-v2:0"),
         ("AWS_REGION", "aws_region", "us-east-1"),
         ("IDLE_CAP_MINUTES", "idle_cap_minutes", 3),
+        ("WEEK_TIMEZONE", "week_timezone", "Asia/Jerusalem"),
         ("LANGFUSE_HOST", "langfuse_host", "https://cloud.langfuse.com"),
         ("KNOWLEDGE_URL", "knowledge_url", "http://knowledge-service:8000"),
         ("INSIGHT_URL", "insight_url", "http://insight-service:8000"),

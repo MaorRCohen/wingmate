@@ -1,13 +1,23 @@
-"""HTTP routes. Account rules live in app.service; cookies in app.auth."""
+"""HTTP routes. Account rules: app.service. Budget rules: app.budget. Cookies: app.auth."""
 
 from __future__ import annotations
 
+import uuid
+
 from fastapi import APIRouter, HTTPException, Request, Response
+from sqlalchemy.orm import Session
 
 from app.auth import CurrentUser, clear_session_cookie, set_session_cookie
+from app.budget import (
+    WEEK_BUDGET_MINUTES,
+    Budget,
+    PartNotActive,
+    PartNotFound,
+    WeekExhausted,
+)
 from app.clock import Clock
 from app.deps import SessionDep
-from app.schemas import LoginIn, MeOut, SignupIn, TermsOut
+from app.schemas import BudgetOut, LoginIn, MeOut, PartOut, SignupIn, TermsOut
 from app.service import AccountService, EmailTaken, TooYoung
 from app.terms import TERMS_TEXT, TERMS_VERSION
 
@@ -16,6 +26,11 @@ router = APIRouter()
 
 def _clock(request: Request) -> Clock:
     return request.app.state.clock
+
+
+def _budget(request: Request, session: Session) -> Budget:
+    state = request.app.state
+    return Budget(session, state.clock, state.settings, state.insight)
 
 
 @router.get("/terms", response_model=TermsOut, tags=["terms"])
@@ -60,3 +75,46 @@ def logout(request: Request, response: Response) -> None:
 @router.get("/me", response_model=MeOut, tags=["account"])
 def me(user: CurrentUser) -> MeOut:
     return MeOut.model_validate(user)
+
+
+@router.get("/budget", response_model=BudgetOut, tags=["budget"])
+def get_budget(request: Request, user: CurrentUser, session: SessionDep) -> BudgetOut:
+    status = _budget(request, session).status(user)
+    return BudgetOut(
+        minutes_left=status.minutes_left,
+        next_reset_at=status.next_reset_at,
+        active_part_id=status.active_part.id if status.active_part else None,
+        week_closed=status.week_closed,
+    )
+
+
+@router.post("/parts", status_code=201, response_model=PartOut, tags=["parts"])
+def start_part(
+    request: Request, response: Response, user: CurrentUser, session: SessionDep
+) -> PartOut:
+    try:
+        part, created = _budget(request, session).start_or_get_part(user)
+    except WeekExhausted as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"This week's {WEEK_BUDGET_MINUTES} minutes are used up. "
+                f"The next week starts at {exc.next_reset_at.isoformat()}"
+            ),
+        ) from exc
+    if not created:
+        response.status_code = 200  # the week's active part already existed
+    return PartOut.model_validate(part)
+
+
+@router.post("/parts/{part_id}/pause", response_model=PartOut, tags=["parts"])
+def pause_part(
+    part_id: uuid.UUID, request: Request, user: CurrentUser, session: SessionDep
+) -> PartOut:
+    try:
+        part = _budget(request, session).pause(user, part_id)
+    except PartNotFound as exc:
+        raise HTTPException(status_code=404, detail="Part not found") from exc
+    except PartNotActive as exc:
+        raise HTTPException(status_code=409, detail="This part is already closed") from exc
+    return PartOut.model_validate(part)
