@@ -12,3 +12,14 @@
 - Lint: `ruff check services/<service> services/shared`
 - Test one service: `cd services/<service> && pytest` (run per service, not all at once)
 - Run the stack: `cp .env.example .env && docker compose up --build`
+
+## session-service decisions (PR 5)
+- Config: pydantic settings with defaults in code, overridable via env. CHAT_MODEL_ID=us.anthropic.claude-haiku-5-5 (Bedrock inference profile; the id without "us." fails). EMBED_MODEL_ID default moves to code too. Idle cap = 3 min (setting).
+- Auth: JWT (PyJWT, HS256, JWT_SECRET) in an httpOnly cookie only, SameSite=Lax, 7-day expiry, no refresh token. Signup logs the user in. Passwords: pwdlib[argon2]. 18+ only, consent recorded. No Authorization header path.
+- Internal calls: header X-Internal-Token (INTERNAL_TOKEN), checked once for the whole /internal router, in wingmate_common. Fail closed if the token is unset. secrets.compare_digest. Missing/wrong token -> 404. /internal hidden from Swagger. Used by all services.
+- Budget: 50 min/week in parts. Server adds the gap since the previous user message, capped at 3 min. Summary only on explicit pause or when 50 min are used up. An abandoned part stays open until the weekly reset (insight-service closes it).
+- Safety (first graph node): keyword list (Hebrew + English) incl. obfuscation (symbol for a letter, optional vav/yod, spaces/dots between letters, repeated letters, niqqud, Unicode NFKC/homoglyphs) only RAISES A FLAG. Haiku classifies every message with recent context into none / history / current / imminent (structured output). Stop + ERAN 1201 only for current/imminent. history = continue gently, check in, show ERAN discreetly. If flagged AND the classifier fails -> show ERAN (fail-safe).
+- Memory: LangGraph PostgresSaver (conversation) + PostgresStore with semantic search (user facts, one namespace per user). Facts are written in the background by insight-service via an /internal endpoint, never in the chat hot path.
+- RAG with verified citations: retrieve research (knowledge-service /research/search), questionnaire answers + findings, and top memories. Keep only sources above a relevance threshold; rank by similarity and evidence_level; phrase claims by evidence strength. Number sources [R1]/[M1]/[Q1]. Model returns structured output (text, cited ids, gives_advice). Code drops unknown ids; advice with no valid citation -> one retry telling the model exactly what was wrong -> else a supportive reply without advice. Save citations (kind research/memory/web).
+- Langfuse: allowlist masking via mask_otel_spans (everything masked unless listed), numeric scores (has_citation, external_labeled, risk_level, n_sources), user UUID never email, is_synthetic users (seed only) unmasked, plus email/phone regex.
+- Tests: fake clock; Bedrock/Langfuse/other services mocked; each step ends with ruff + pytest green and a commit.
