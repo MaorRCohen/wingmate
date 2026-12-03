@@ -24,9 +24,10 @@ class BedrockEmbeddingClient:
 
     @classmethod
     def from_env(cls) -> BedrockEmbeddingClient:
+        # "or" so that an empty value in .env counts as unset.
         return cls(
-            model_id=os.environ.get("EMBED_MODEL_ID", DEFAULT_EMBED_MODEL_ID),
-            region=os.environ.get("AWS_REGION"),
+            model_id=os.environ.get("EMBED_MODEL_ID") or DEFAULT_EMBED_MODEL_ID,
+            region=os.environ.get("AWS_REGION") or None,
         )
 
     def embed(self, text: str) -> list[float]:
