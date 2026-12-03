@@ -18,6 +18,11 @@ class Settings(BaseSettings):
     aws_region: str = "us-east-1"
     idle_cap_minutes: int = 3
 
+    # Postgres for the session schema. Compose sets DATABASE_URL to the postgres service.
+    database_url: str = "postgresql+psycopg://localhost:5432/wingmate"
+    # Secure cookies need HTTPS. The demo runs on plain HTTP, so this stays off by default.
+    cookie_secure: bool = False
+
     jwt_secret: str = ""
     internal_token: str = ""
     langfuse_public_key: str = ""

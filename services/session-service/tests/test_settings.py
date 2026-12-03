@@ -3,6 +3,8 @@ import pytest
 from app.settings import Settings
 
 SETTING_ENV_VARS = [
+    "DATABASE_URL",
+    "COOKIE_SECURE",
     "CHAT_MODEL_ID",
     "EMBED_MODEL_ID",
     "AWS_REGION",
@@ -33,6 +35,19 @@ def test_defaults_come_from_code():
     assert settings.knowledge_url == "http://knowledge-service:8000"
     assert settings.insight_url == "http://insight-service:8000"
     assert settings.langfuse_host == "https://cloud.langfuse.com"
+
+
+def test_database_and_cookie_defaults_come_from_code():
+    settings = Settings()
+
+    assert settings.database_url == "postgresql+psycopg://localhost:5432/wingmate"
+    assert settings.cookie_secure is False  # the demo runs on plain HTTP
+
+
+def test_cookie_secure_can_be_turned_on_from_the_environment(monkeypatch):
+    monkeypatch.setenv("COOKIE_SECURE", "true")
+
+    assert Settings().cookie_secure is True
 
 
 def test_secrets_default_to_empty_so_nothing_is_configured_by_accident():
@@ -66,6 +81,8 @@ def test_environment_overrides_defaults(monkeypatch):
         ("LANGFUSE_HOST", "langfuse_host", "https://cloud.langfuse.com"),
         ("KNOWLEDGE_URL", "knowledge_url", "http://knowledge-service:8000"),
         ("INSIGHT_URL", "insight_url", "http://insight-service:8000"),
+        ("DATABASE_URL", "database_url", "postgresql+psycopg://localhost:5432/wingmate"),
+        ("COOKIE_SECURE", "cookie_secure", False),
     ],
 )
 def test_empty_environment_value_counts_as_unset(monkeypatch, name, attribute, default):

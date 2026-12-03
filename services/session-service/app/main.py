@@ -1,7 +1,15 @@
-"""session-service: serves the UI and runs the conversation agent (skeleton only)."""
+"""session-service entrypoint. Settings come from the environment (see .env.example)."""
 
-from wingmate_common import create_app
+from app.clock import utc_now
+from app.db import make_engine
+from app.factory import SERVICE_NAME, create_session_app
+from app.settings import Settings
 
-SERVICE_NAME = "session-service"
+settings = Settings()
+app = create_session_app(
+    engine=make_engine(settings.database_url),
+    settings=settings,
+    clock=utc_now,
+)
 
-app = create_app(SERVICE_NAME)
+__all__ = ["SERVICE_NAME", "app"]

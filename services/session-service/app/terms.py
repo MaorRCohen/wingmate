@@ -1,0 +1,11 @@
+"""Terms shown at signup. Each account records the TERMS_VERSION it accepted."""
+
+TERMS_VERSION = "2026-12-03"
+
+TERMS_TEXT = (
+    "Wingmate is only for people aged 18 or older. By creating an account, you confirm that you "
+    "are at least 18 and that the date of birth you entered is true. If you provide false age "
+    "information, you are responsible for that misrepresentation, and Wingmate is not responsible "
+    "for use of the service in breach of this requirement. If we learn that an account belongs to "
+    "someone under 18, we will close it and delete its data."
+)

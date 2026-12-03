@@ -30,6 +30,7 @@ HTTP_ERROR_CODES: dict[int, str] = {
     404: "not_found",
     405: "method_not_allowed",
     409: "conflict",
+    422: "validation_error",  # also used by business rules that refuse input, such as the 18+ check
     429: "too_many_requests",
 }
 

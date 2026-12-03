@@ -11,6 +11,22 @@ jobs:
   lint-and-test:
     name: ${{ matrix.service }}
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: wingmate_test
+          POSTGRES_PASSWORD: wingmate_test
+          POSTGRES_DB: wingmate_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wingmate_test -d wingmate_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://wingmate_test:wingmate_test@localhost:5432/wingmate_test
     strategy:
       fail-fast: false
       matrix:
