@@ -1,0 +1,84 @@
+name: Deploy
+
+# CD: on push to main (or a manual run from main), run CI first. If CI passes,
+# SSH to EC2, write .env from GitHub Secrets, pull main, rebuild the stack, then
+# check /health on every service. Any failure fails the job.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-ec2
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: deploy to EC2
+    needs: ci
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EC2_HOST: ${{ secrets.EC2_HOST }}
+    steps:
+      - name: Write SSH key
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          install -m 600 /dev/null "$RUNNER_TEMP/ec2_key"
+          printf '%s\n' "$EC2_SSH_KEY" > "$RUNNER_TEMP/ec2_key"
+
+      - name: Write .env on EC2 from GitHub Secrets
+        # Values go through SSH stdin, never on the command line, and are never echoed.
+        env:
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          EMBED_MODEL_ID: ${{ secrets.EMBED_MODEL_ID }}
+        run: |
+          {
+            printf 'POSTGRES_USER=%s\n' "$POSTGRES_USER"
+            printf 'POSTGRES_PASSWORD=%s\n' "$POSTGRES_PASSWORD"
+            printf 'POSTGRES_DB=%s\n' "$POSTGRES_DB"
+            printf 'AWS_REGION=%s\n' "$AWS_REGION"
+            printf 'EMBED_MODEL_ID=%s\n' "$EMBED_MODEL_ID"
+          } | ssh -i "$RUNNER_TEMP/ec2_key" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
+              "ubuntu@$EC2_HOST" 'umask 077 && cat > ~/wingmate/.env'
+
+      - name: Pull main and rebuild on EC2
+        run: |
+          ssh -i "$RUNNER_TEMP/ec2_key" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
+              "ubuntu@$EC2_HOST" \
+              'cd ~/wingmate && git fetch && git reset --hard origin/main && docker compose up -d --build'
+
+      - name: Health check every service (up to 60s each)
+        # postgres has no /health; the three app services are checked from inside their containers.
+        run: |
+          ssh -i "$RUNNER_TEMP/ec2_key" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
+              "ubuntu@$EC2_HOST" 'bash -s' <<'REMOTE'
+          set -u
+          cd ~/wingmate
+          check() {
+            for _ in $(seq 1 12); do
+              if docker compose exec -T "$1" python -c "import sys, urllib.request as u; sys.exit(0 if u.urlopen('http://localhost:8000/health', timeout=3).status == 200 else 1)" </dev/null >/dev/null 2>&1; then
+                echo "$1: /health returned 200"
+                return 0
+              fi
+              sleep 5
+            done
+            echo "$1: /health did not return 200 within 60s" >&2
+            return 1
+          }
+          for svc in session-service insight-service knowledge-service; do
+            check "$svc" || exit 1
+          done
+          REMOTE
