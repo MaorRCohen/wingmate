@@ -126,7 +126,8 @@ class Budget:
         week = self._session.get(Week, part.week_id)
         now = self._clock()
         gap = 0  # the first message of a part adds nothing
-        if part.last_activity_at is not None:
+        # While the part is in crisis, time is not counted: the gap is 0 until a check-in clears it.
+        if part.last_activity_at is not None and part.crisis_since is None:
             elapsed = int((now - part.last_activity_at).total_seconds())
             gap = max(0, min(elapsed, self._idle_cap_seconds))
         added = min(gap, WEEK_BUDGET_SECONDS - week.seconds_used)  # never past the budget

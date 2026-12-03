@@ -17,6 +17,10 @@ SETTING_ENV_VARS = [
     "LANGFUSE_HOST",
     "KNOWLEDGE_URL",
     "INSIGHT_URL",
+    "SAFETY_CONTEXT_MESSAGES",
+    "SAFETY_TIMEOUT_S",
+    "CHECKIN_HELP_MAX",
+    "CHECKIN_CAREFUL_MAX",
 ]
 
 
@@ -86,6 +90,10 @@ def test_environment_overrides_defaults(monkeypatch):
         ("INSIGHT_URL", "insight_url", "http://insight-service:8000"),
         ("DATABASE_URL", "database_url", "postgresql+psycopg://localhost:5432/wingmate"),
         ("COOKIE_SECURE", "cookie_secure", False),
+        ("SAFETY_CONTEXT_MESSAGES", "safety_context_messages", 6),
+        ("SAFETY_TIMEOUT_S", "safety_timeout_s", 5.0),
+        ("CHECKIN_HELP_MAX", "checkin_help_max", 3),
+        ("CHECKIN_CAREFUL_MAX", "checkin_careful_max", 6),
     ],
 )
 def test_empty_environment_value_counts_as_unset(monkeypatch, name, attribute, default):

@@ -64,3 +64,13 @@ class PartOut(BaseModel):
     status: str  # active / paused / closed
     started_at: datetime
     ended_at: datetime | None
+
+
+class CheckInIn(_RequestBody):
+    part_id: uuid.UUID  # must be the user's own active part
+    score: int = Field(ge=0, le=10)
+
+
+class CheckInOut(BaseModel):
+    band: Literal["help", "careful", "normal"]
+    message: str | None  # the thanks text in the help band, otherwise nothing

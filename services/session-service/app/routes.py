@@ -17,7 +17,17 @@ from app.budget import (
 )
 from app.clock import Clock
 from app.deps import SessionDep
-from app.schemas import BudgetOut, LoginIn, MeOut, PartOut, SignupIn, TermsOut
+from app.safety.crisis import CrisisService
+from app.schemas import (
+    BudgetOut,
+    CheckInIn,
+    CheckInOut,
+    LoginIn,
+    MeOut,
+    PartOut,
+    SignupIn,
+    TermsOut,
+)
 from app.service import AccountService, EmailTaken, TooYoung
 from app.terms import TERMS_TEXT, TERMS_VERSION
 
@@ -31,6 +41,11 @@ def _clock(request: Request) -> Clock:
 def _budget(request: Request, session: Session) -> Budget:
     state = request.app.state
     return Budget(session, state.clock, state.settings, state.insight)
+
+
+def _crisis(request: Request, session: Session) -> CrisisService:
+    settings = request.app.state.settings
+    return CrisisService(session, _clock(request), settings, _budget(request, session))
 
 
 @router.get("/terms", response_model=TermsOut, tags=["terms"])
@@ -118,3 +133,16 @@ def pause_part(
     except PartNotActive as exc:
         raise HTTPException(status_code=409, detail="This part is already closed") from exc
     return PartOut.model_validate(part)
+
+
+@router.post("/safety/check-in", response_model=CheckInOut, tags=["safety"])
+def check_in(
+    payload: CheckInIn, request: Request, user: CurrentUser, session: SessionDep
+) -> CheckInOut:
+    try:
+        result = _crisis(request, session).check_in(user, payload.part_id, payload.score)
+    except PartNotFound as exc:
+        raise HTTPException(status_code=404, detail="Part not found") from exc
+    except PartNotActive as exc:
+        raise HTTPException(status_code=409, detail="This part is not active") from exc
+    return CheckInOut(band=result.band, message=result.message)

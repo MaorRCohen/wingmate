@@ -84,6 +84,32 @@ class Part(Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     seconds: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(16), default="active")
+    # Set while the part is in crisis (after a safety stop). Recorded messages add 0 seconds then.
+    crisis_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # Once a check-in lands in the careful band, this stays on for the rest of the part.
+    careful_mode: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+
+
+class RiskAlert(Base):
+    """One safety outcome that stopped or redirected a conversation.
+
+    Holds the level and the time only. Never the message text or the classifier's reasoning.
+    The level is unclassified when the classifier failed.
+    """
+
+    __tablename__ = "risk_alert"
+    __table_args__ = (
+        CheckConstraint(
+            "level IN ('none', 'history', 'current', 'imminent', 'unclassified')",
+            name="risk_alert_level",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("session.user.id"), index=True)
+    part_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("session.part.id"), index=True)
+    level: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 def make_engine(database_url: str) -> Engine:

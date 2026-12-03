@@ -1,0 +1,28 @@
+# Risk words for the keyword flag (app/safety/keywords.py). A flag never stops a chat on its own.
+# One phrase per line. Matching is by whole words, after the message is normalized.
+# Hebrew vav and yod are optional inside a word, so למות also matches למת.
+# Design default: a clinician reviews this list before launch.
+
+# Hebrew
+למות
+להתאבד
+התאבדות
+מתאבד
+מתאבדת
+אתאבד
+לא רוצה לחיות
+לסיים את חיי
+לחתוך את עצמי
+לפגוע בעצמי
+
+# English
+suicide
+suicidal
+selfharm
+self harm
+kill myself
+end my life
+want to die
+don't want to live
+hurt myself
+cut myself
