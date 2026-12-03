@@ -66,7 +66,10 @@ class Week(Base):
 
 
 class Part(Base):
-    """One sitting within a week. last_activity_at is empty until the first message."""
+    """One sitting within a week. All parts of a week share langgraph_thread_id.
+
+    last_activity_at is empty until the first message.
+    """
 
     __tablename__ = "part"
     __table_args__ = (

@@ -110,7 +110,7 @@ class Budget:
             return active, False
         part = Part(
             week_id=week.id,
-            langgraph_thread_id=str(uuid.uuid4()),
+            langgraph_thread_id=self._week_thread_id(week),
             started_at=self._clock(),
             seconds=0,
             status=ACTIVE,
@@ -185,6 +185,13 @@ class Budget:
         return self._session.scalar(
             select(Week).where(Week.user_id == user.id, Week.starts_on == starts_on)
         )
+
+    def _week_thread_id(self, week: Week) -> str:
+        """Shared by all parts of the week. A week with no parts yet gets a new id."""
+        shared = self._session.scalar(
+            select(Part.langgraph_thread_id).where(Part.week_id == week.id).limit(1)
+        )
+        return shared or str(uuid.uuid4())
 
     def _active_part(self, week: Week) -> Part | None:
         return self._session.scalar(

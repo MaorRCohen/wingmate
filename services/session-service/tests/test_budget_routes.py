@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.budget import Budget
+from app.db import Part
 from app.service import AccountService
 from helpers import (
     NOA_EMAIL,
@@ -92,6 +93,35 @@ def test_a_new_part_can_start_after_a_pause(client: TestClient):
 
     assert response.status_code == 201
     assert response.json()["id"] != first_id
+
+
+def _thread_id_of(db: Session, part_id: str) -> str:
+    db.expire_all()  # read what the app just wrote, not a copy this session already holds
+    return db.get(Part, uuid.UUID(part_id)).langgraph_thread_id
+
+
+def test_a_part_started_after_a_pause_in_the_same_week_reuses_the_thread(
+    client: TestClient, db: Session
+):
+    signup(client)
+    first_id = client.post("/parts").json()["id"]
+    client.post(f"/parts/{first_id}/pause")
+
+    second_id = client.post("/parts").json()["id"]
+
+    assert second_id != first_id
+    assert _thread_id_of(db, second_id) == _thread_id_of(db, first_id)
+
+
+def test_the_next_week_starts_a_new_thread(client: TestClient, clock: FakeClock, db: Session):
+    signup(client)
+    first_id = client.post("/parts").json()["id"]
+    clock.set_to(israel(2026, 12, 10, 0, 0))  # Thursday midnight: the next week begins
+
+    response = client.post("/parts")
+
+    assert response.status_code == 201
+    assert _thread_id_of(db, response.json()["id"]) != _thread_id_of(db, first_id)
 
 
 def test_post_parts_when_the_budget_is_used_up_is_409_with_the_next_reset(
