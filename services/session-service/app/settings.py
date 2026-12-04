@@ -29,8 +29,12 @@ class Settings(BaseSettings):
     checkin_help_max: int = 3
     checkin_careful_max: int = 6
 
-    # Retrieval: a research result is used only when its similarity to the message is at least this.
+    # Retrieval: a research result or a memory is used only when its similarity to the message is at
+    # least this.
     min_relevance: float = 0.3
+    # Memory: a new fact replaces an existing memory of the same kind when their similarity is at
+    # least this. Design default: a clinician reviews it before launch.
+    memory_replace_similarity: float = 0.9
     # Ranking weight per evidence level. Research is ranked by similarity x this weight. The levels
     # are the library's vocabulary; these defaults are design choices a clinician reviews.
     evidence_weights: dict[str, float] = {

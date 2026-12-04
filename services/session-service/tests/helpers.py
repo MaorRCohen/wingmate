@@ -17,6 +17,8 @@ from app.budget import Budget
 from app.db import Part, RiskAlert, User, Week
 
 TEST_JWT_SECRET = "synthetic-jwt-secret-for-tests-only"  # test value only, never a real secret
+# test value only, never a real secret
+TEST_INTERNAL_TOKEN = "synthetic-internal-token-for-tests-only"
 SESSION_COOKIE = "wingmate_session"
 NOW = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)  # the fake "today": a Thursday, 14:00 in Israel
 ISRAEL = ZoneInfo("Asia/Jerusalem")

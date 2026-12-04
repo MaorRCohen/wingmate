@@ -31,7 +31,7 @@ from app.knowledge_client import ResearchHit
 from app.safety.classifier import Level
 from app.settings import Settings
 from app.tracing import ALLOWED_KEYS, Tracing, mask_otel_spans
-from fakes import FakeChatModel, FakeClassifier, FakeKnowledge
+from fakes import FakeChatModel, FakeClassifier, FakeEmbeddings, FakeKnowledge
 from helpers import (
     NOA_EMAIL,
     NOA_PASSWORD,
@@ -104,6 +104,7 @@ def traced(
         knowledge=knowledge,
         llm=llm,
         classifier=classifier,
+        embeddings=FakeEmbeddings(),
         tracing=Tracing(langfuse_client, public_key=public_key),
     )
     with TestClient(app) as test_client:
@@ -388,6 +389,7 @@ def test_no_langfuse_keys_means_tracing_is_off(
         knowledge=knowledge,
         llm=llm,
         classifier=classifier,
+        embeddings=FakeEmbeddings(),
         tracing=off,
     )
 

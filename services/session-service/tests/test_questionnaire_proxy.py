@@ -17,7 +17,7 @@ from app.insight_client import InsightClient
 from app.knowledge_client import KnowledgeClient
 from app.safety.classifier import Classifier
 from app.settings import Settings
-from fakes import FakeChatModel
+from fakes import FakeChatModel, FakeEmbeddings
 from helpers import ERROR_FIELDS, FakeClock, assert_error_format, signup
 
 TEST_INTERNAL_TOKEN = "synthetic-internal-token-for-tests-only"  # test value only, never a secret
@@ -79,6 +79,7 @@ def proxied(
         knowledge=knowledge,
         llm=llm,
         classifier=classifier,
+        embeddings=FakeEmbeddings(),
     )
     with TestClient(app) as client:
         yield client

@@ -1,6 +1,6 @@
 """session-service entrypoint. Settings come from the environment (see .env.example)."""
 
-from app.agent.llm import build_chat_model
+from app.agent.llm import build_chat_model, build_embeddings
 from app.clock import utc_now
 from app.db import make_engine
 from app.factory import SERVICE_NAME, create_session_app
@@ -18,6 +18,7 @@ app = create_session_app(
     insight=InsightClient(settings.insight_url),
     knowledge=KnowledgeClient(settings.knowledge_url),
     llm=build_chat_model(settings),
+    embeddings=build_embeddings(settings),
     classifier=BedrockClassifier(
         build_classifier_client(settings),
         model_id=settings.chat_model_id,

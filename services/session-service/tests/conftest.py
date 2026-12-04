@@ -27,13 +27,14 @@ from app.insight_client import InsightClient
 from app.safety.classifier import Level
 from app.service import AccountService
 from app.settings import Settings
-from fakes import FakeChatModel, FakeClassifier, FakeKnowledge
+from fakes import FakeChatModel, FakeClassifier, FakeEmbeddings, FakeKnowledge
 from helpers import (
     NOA_BIRTH_DATE,
     NOA_EMAIL,
     NOA_PASSWORD,
     NOA_SECOND_EMAIL,
     NOW,
+    TEST_INTERNAL_TOKEN,
     TEST_JWT_SECRET,
     FakeClock,
 )
@@ -91,6 +92,19 @@ def knowledge() -> FakeKnowledge:
 
 
 @pytest.fixture
+def embeddings() -> FakeEmbeddings:
+    # Stands in for the Bedrock embedding model. Deterministic, no network.
+    return FakeEmbeddings()
+
+
+@pytest.fixture
+def internal(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    # The token for /internal calls, set in the environment as the server reads it.
+    monkeypatch.setenv("INTERNAL_TOKEN", TEST_INTERNAL_TOKEN)
+    return {"X-Internal-Token": TEST_INTERNAL_TOKEN}
+
+
+@pytest.fixture
 def app(
     engine: Engine,
     settings: Settings,
@@ -99,6 +113,7 @@ def app(
     knowledge: FakeKnowledge,
     llm: FakeChatModel,
     classifier: FakeClassifier,
+    embeddings: FakeEmbeddings,
 ) -> FastAPI:
     return create_session_app(
         engine=engine,
@@ -108,6 +123,7 @@ def app(
         knowledge=knowledge,
         llm=llm,
         classifier=classifier,
+        embeddings=embeddings,
     )
 
 

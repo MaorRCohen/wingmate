@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -22,6 +23,7 @@ from app.clock import Clock
 from app.deps import SessionDep
 from app.history import HistoryService, WeekNotFound
 from app.knowledge_client import KnowledgeUnavailable
+from app.memories import Memory, MemoryService, MemoryUnavailable
 from app.safety.crisis import CrisisService
 from app.schemas import (
     BudgetOut,
@@ -32,6 +34,8 @@ from app.schemas import (
     ChatReplyOut,
     ChatStopOut,
     LoginIn,
+    MemoryEditIn,
+    MemoryOut,
     MeOut,
     PartOut,
     QuestionAnswerIn,
@@ -77,6 +81,22 @@ def _chat(request: Request, session: Session) -> ChatService:
 def _history(request: Request, session: Session) -> HistoryService:
     state = request.app.state
     return HistoryService(session, state.graph, state.checkpointer)
+
+
+def _memories(request: Request) -> MemoryService:
+    return request.app.state.memories
+
+
+@contextmanager
+def _memory_errors() -> Iterator[None]:
+    try:
+        yield
+    except MemoryUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Memory is unavailable right now") from exc
+
+
+def _memory_out(memory: Memory) -> MemoryOut:
+    return MemoryOut.model_validate(memory, from_attributes=True)
 
 
 @router.get("/terms", response_model=TermsOut, tags=["terms"])
@@ -271,3 +291,27 @@ def save_answer(payload: QuestionAnswerIn, request: Request, user: CurrentUser) 
         payload.question_id,
         payload.text,
     )
+
+
+@router.get("/memories", response_model=list[MemoryOut], tags=["memories"])
+def list_memories(request: Request, user: CurrentUser) -> list[MemoryOut]:
+    with _memory_errors():
+        found = _memories(request).list_for(user.id)
+    return [_memory_out(memory) for memory in found]
+
+
+@router.patch("/memories/{key}", response_model=MemoryOut, tags=["memories"])
+def edit_memory(key: str, payload: MemoryEditIn, request: Request, user: CurrentUser) -> MemoryOut:
+    with _memory_errors():
+        memory = _memories(request).edit(user.id, key, payload.text)
+    if memory is None:
+        raise HTTPException(status_code=404, detail="Memory not found")
+    return _memory_out(memory)
+
+
+@router.delete("/memories/{key}", status_code=204, tags=["memories"])
+def delete_memory(key: str, request: Request, user: CurrentUser) -> None:
+    with _memory_errors():
+        deleted = _memories(request).delete(user.id, key)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Memory not found")

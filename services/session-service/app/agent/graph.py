@@ -15,10 +15,11 @@ from langgraph.graph.message import add_messages
 from langgraph.graph.state import CompiledStateGraph
 
 from app.agent.prompts import FALLBACK_TEXT, system_prompt
-from app.agent.retrieval import Background, Source, gather
+from app.agent.retrieval import SOURCE_ADAPTER, Background, gather, recall
 from app.agent.verify import ReplyDraft, check
 from app.clock import Clock
 from app.knowledge_client import KnowledgeClient
+from app.memories import MemoryService
 from app.safety.classifier import Classifier, Level, Turn
 from app.safety.decision import Action, assess
 from app.safety.texts import IMMINENT_LINE, STOP_TEXT
@@ -31,9 +32,9 @@ class ChatState(TypedDict):
     user_id: str  # whose answers the retrieve node reads (set by the caller)
     action: str  # an Action value, set by the safety node
     level: str | None  # a Level value, or None when the classifier failed (set by the safety node)
-    sources: list[dict]  # the Source dicts the model may cite this turn (set by retrieve)
+    sources: list[dict]  # the research and memory sources the model may cite this turn (retrieve)
     background: list[dict]  # the Background dicts the model may use, never cite (set by retrieve)
-    citations: list[dict]  # the Source dicts this reply cites; empty for a stop (set by respond)
+    citations: list[dict]  # the source dicts this reply cites; empty for a stop (set by respond)
     reply: str  # the text this turn shows the user
 
 
@@ -55,6 +56,7 @@ def build_chat_graph(
     llm: BaseChatModel,
     classifier: Classifier,
     knowledge: KnowledgeClient,
+    memories: MemoryService,
     checkpointer: BaseCheckpointSaver,
     clock: Clock,
     settings: Settings,
@@ -98,14 +100,14 @@ def build_chat_graph(
     def retrieve(state: ChatState) -> dict:
         query = text_of(state["messages"][-1])
         found = gather(knowledge, settings, user_id=state["user_id"], query=query)
-        # Memories ([M1..]) join the sources here in step 8.
+        remembered = recall(memories, settings, user_id=state["user_id"], query=query)
         return {
-            "sources": [source.model_dump() for source in found.sources],
+            "sources": [source.model_dump() for source in [*found.sources, *remembered]],
             "background": [item.model_dump() for item in found.background],
         }
 
     def respond(state: ChatState) -> dict:
-        sources = [Source.model_validate(item) for item in state["sources"]]
+        sources = [SOURCE_ADAPTER.validate_python(item) for item in state["sources"]]
         background = [Background.model_validate(item) for item in state["background"]]
         gentle = state["action"] == Action.CONTINUE_GENTLE.value
         messages = [

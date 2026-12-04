@@ -6,7 +6,7 @@ from sqlalchemy.engine import Engine
 
 from app.factory import create_session_app
 from app.settings import Settings
-from fakes import FakeChatModel, FakeClassifier, FakeKnowledge
+from fakes import FakeChatModel, FakeClassifier, FakeEmbeddings, FakeKnowledge
 from helpers import (
     TEST_JWT_SECRET,
     FakeClock,
@@ -44,6 +44,7 @@ def test_session_cookie_is_secure_when_cookie_secure_is_on(
         knowledge=knowledge,
         llm=llm,
         classifier=classifier,
+        embeddings=FakeEmbeddings(),
     )
     with TestClient(secure_app) as client:
         response = signup(client)

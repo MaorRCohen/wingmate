@@ -116,7 +116,8 @@ class Citation(Base):
     """One source a reply cited. Ids only: the title and excerpt live in the thread, on the reply.
 
     research_doc_id points into knowledge-service's schema, so there is no foreign key across
-    services. The questionnaire is background and is never cited.
+    services. memory_key is the key of one of the user's memories. The questionnaire is background
+    and is never cited.
     """
 
     __tablename__ = "citation"
@@ -128,6 +129,7 @@ class Citation(Base):
     part_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("session.part.id"), index=True)
     kind: Mapped[str] = mapped_column(String(16))
     research_doc_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    memory_key: Mapped[str | None] = mapped_column(String(64), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -137,7 +139,13 @@ def make_engine(database_url: str) -> Engine:
 
 
 def create_schema(engine: Engine) -> None:
-    """Create the schema and all tables. Safe to run on every start."""
+    """Create the schema and all tables. Safe to run on every start.
+
+    The pgvector extension goes into public, the same place knowledge-service puts it. The store
+    looks for it on the search path, and the store's own setup must not create a second copy in
+    this schema.
+    """
     with engine.begin() as connection:
         connection.execute(sql_text(f"CREATE SCHEMA IF NOT EXISTS {SCHEMA}"))
+        connection.execute(sql_text("CREATE EXTENSION IF NOT EXISTS vector SCHEMA public"))
     Base.metadata.create_all(engine)

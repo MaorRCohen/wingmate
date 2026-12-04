@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
+import math
+import re
 from collections.abc import Sequence
 from typing import Any
 
+from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
@@ -108,3 +112,41 @@ class FakeKnowledge:
         if self.answers_error is not None:
             raise self.answers_error
         return list(self.answered)
+
+
+EMBEDDING_DIMS = 1024  # the size the app uses for Titan Text Embeddings V2
+
+
+class FakeEmbeddings(Embeddings):
+    """Stands in for Bedrock's embedding model. Deterministic, and it can be made to fail.
+
+    A text given an exact vector in `vectors` gets that vector, so a test can set a similarity
+    exactly. Any other text gets a word-count vector: texts that share words are similar, and the
+    same text always gets the same vector. `fail` makes every call raise.
+    """
+
+    def __init__(self) -> None:
+        self.vectors: dict[str, list[float]] = {}
+        self._error: Exception | None = None
+
+    def fail(self, error: Exception) -> None:
+        self._error = error
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self._vector(text) for text in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._vector(text)
+
+    def _vector(self, text: str) -> list[float]:
+        if self._error is not None:
+            raise self._error
+        if text in self.vectors:
+            given = self.vectors[text]
+            return [*given, *([0.0] * (EMBEDDING_DIMS - len(given)))]
+        counts = [0.0] * EMBEDDING_DIMS
+        for word in re.findall(r"\w+", text.lower()):
+            slot = int.from_bytes(hashlib.sha256(word.encode()).digest()[:4], "big")
+            counts[slot % EMBEDDING_DIMS] += 1.0
+        norm = math.sqrt(sum(count * count for count in counts)) or 1.0
+        return [count / norm for count in counts]

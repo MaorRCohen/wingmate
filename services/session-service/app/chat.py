@@ -3,7 +3,7 @@
 Order matters. The budget counts the message first, so the time before a crisis still counts. Then
 the graph runs safety and either the stop text or one model reply, and the crisis rules record the
 outcome. A message that uses up the week's budget is reported in the reply and to insight-service.
-Each cited source is saved as a citation row for the part.
+Each cited source is saved as a citation row for the part: a research doc id or a memory key.
 """
 
 from __future__ import annotations
@@ -118,7 +118,8 @@ class ChatService:
             Citation(
                 part_id=part_id,
                 kind=citation["kind"],
-                research_doc_id=citation["research_doc_id"],
+                research_doc_id=citation.get("research_doc_id"),
+                memory_key=citation.get("memory_key"),
                 created_at=now,
             )
             for citation in citations

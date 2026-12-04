@@ -1,8 +1,9 @@
 """Checks a model reply against the sources it was given, before the user sees it.
 
-The model answers with a ReplyDraft. Source ids it names that do not exist are dropped from the
-text and from the list. Advice needs at least one valid citation; without one, check() returns
-feedback for the caller to send back once. What happens after a second failure is the caller's.
+The model answers with a ReplyDraft. Source ids (R1, M1, ...) it names that do not exist are
+dropped from the text and from the list. Advice needs at least one valid citation; without one,
+check() returns feedback for the caller to send back once. What happens after a second failure is
+the caller's.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, Field
 
-from app.agent.retrieval import Source
+from app.agent.retrieval import MemorySource, Source
 
 # A source id as the model writes it in the text: a letter and a number in square brackets.
 MARKER = re.compile(r"\[([A-Z]\d+)\]")
@@ -43,7 +44,7 @@ class Verdict:
     feedback: str | None  # set when the reply must be asked again; the message for the model
 
 
-def check(draft: ReplyDraft, sources: Sequence[Source]) -> Verdict:
+def check(draft: ReplyDraft, sources: Sequence[Source | MemorySource]) -> Verdict:
     valid = [source.id for source in sources]
     known = set(valid)
     named = [*draft.cited_ids, *MARKER.findall(draft.text)]

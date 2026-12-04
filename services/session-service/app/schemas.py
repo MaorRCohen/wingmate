@@ -8,6 +8,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, StringConstraints
 
+from app.memories import MEMORY_TEXT_MAX, MemoryKind
+
 
 def _normalize_email(value: Any) -> Any:
     return value.strip().lower() if isinstance(value, str) else value
@@ -88,15 +90,27 @@ class QuestionAnswerIn(_RequestBody):
     text: str
 
 
-class CitationOut(BaseModel):
-    """A source the reply cites. `id` is the label in the text, such as R1."""
+class ResearchCitationOut(BaseModel):
+    """A research source the reply cites. `id` is the label in the text, such as R1."""
 
     id: str
-    kind: Literal["research", "memory", "web"]
+    kind: Literal["research"]
     title: str
     url: str | None
     evidence_level: str
     excerpt: str
+
+
+class MemoryCitationOut(BaseModel):
+    """A memory the reply cites. `id` is the label in the text, such as M1. `date` is its day."""
+
+    id: str
+    kind: Literal["memory"]
+    text: str
+    date: date
+
+
+CitationOut = Annotated[ResearchCitationOut | MemoryCitationOut, Field(discriminator="kind")]
 
 
 class ChatReplyOut(BaseModel):
@@ -132,3 +146,38 @@ class HistoryMessageOut(BaseModel):
 
 class WeekConversationOut(BaseModel):
     messages: list[HistoryMessageOut]
+
+
+MemoryText = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=MEMORY_TEXT_MAX),
+]
+
+
+class MemoryOut(BaseModel):
+    """One thing the assistant knows about the user, as the "What I Know About You" page."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    key: str
+    kind: str  # fact / goal / preference / feeling
+    text: str
+    source: str  # "from a conversation" or "edited by you"
+    created_at: datetime
+    updated_at: datetime
+
+
+class MemoryEditIn(_RequestBody):
+    text: MemoryText
+
+
+class NewFactIn(_RequestBody):
+    """One fact from insight-service. `source_part_id` is checked as an id, not kept."""
+
+    kind: MemoryKind
+    text: MemoryText
+    source_part_id: uuid.UUID
+
+
+class NewFactsIn(_RequestBody):
+    facts: list[NewFactIn] = Field(max_length=20)
