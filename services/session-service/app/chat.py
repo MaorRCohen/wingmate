@@ -22,6 +22,7 @@ from app.insight_client import InsightClient
 from app.safety.classifier import Level
 from app.safety.crisis import CrisisService
 from app.safety.decision import Action, Assessment
+from app.tracing import RISK_SCORES, ChatRun, Tracing
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,7 @@ class ChatService:
         crisis: CrisisService,
         graph: Any,
         insight: InsightClient,
+        tracing: Tracing,
     ) -> None:
         self._session = session
         self._clock = clock
@@ -56,6 +58,7 @@ class ChatService:
         self._crisis = crisis
         self._graph = graph
         self._insight = insight
+        self._tracing = tracing
 
     def send(self, user: User, part_id: uuid.UUID, text: str) -> ChatResult:
         """Raises PartNotFound or PartNotActive, or CheckInRequired while the part is in crisis."""
@@ -69,13 +72,19 @@ class ChatService:
         week_closed = self._budget.record_message(part)
         now = self._clock()
         message = HumanMessage(content=text, additional_kwargs={"created_at": now.isoformat()})
-        state = self._graph.invoke(
-            {"messages": [message], "careful_mode": careful_mode},
-            config={"configurable": {"thread_id": part.langgraph_thread_id}},
-        )
+        run = self._tracing.start_run(user, part.week_id)
+        with run.attributes():
+            state = self._graph.invoke(
+                {"messages": [message], "careful_mode": careful_mode},
+                config={
+                    "configurable": {"thread_id": part.langgraph_thread_id},
+                    "callbacks": run.callbacks,
+                },
+            )
         level = Level(state["level"]) if state["level"] is not None else None
         assessment = Assessment(action=Action(state["action"]), level=level)
         self._crisis.record_outcome(user, part, assessment)
+        self._record_scores(run, assessment)
         if week_closed:
             self._tell_insight_week_closed(user, part.week_id)
 
@@ -88,6 +97,14 @@ class ChatService:
             minutes_left=self._budget.status(user).minutes_left,
             week_closed=week_closed,
         )
+
+    def _record_scores(self, run: ChatRun, assessment: Assessment) -> None:
+        """Numbers only. A failed classifier has no risk level, so no risk_level score then."""
+        if assessment.level is not None:
+            run.score("risk_level", RISK_SCORES[assessment.level])
+        run.score("stopped", int(assessment.action is Action.STOP))
+        run.score("has_citation", 0)  # citations come with step 7
+        run.score("n_sources", 0)  # sources come with step 7
 
     def _tell_insight_week_closed(self, user: User, week_id: uuid.UUID) -> None:
         # Best effort, like the pause notice: the week is already closed, and insight-service

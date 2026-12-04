@@ -66,6 +66,7 @@ def _chat(request: Request, session: Session) -> ChatService:
         crisis=_crisis(request, session),
         graph=state.graph,
         insight=state.insight,
+        tracing=state.tracing,
     )
 
 

@@ -20,6 +20,7 @@ from app.insight_client import InsightClient
 from app.routes import router
 from app.safety.classifier import Classifier
 from app.settings import Settings
+from app.tracing import Tracing
 from wingmate_common import create_app
 
 SERVICE_NAME = "session-service"
@@ -32,6 +33,7 @@ def create_session_app(
     insight: InsightClient,
     llm: BaseChatModel,
     classifier: Classifier,
+    tracing: Tracing | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -52,5 +54,6 @@ def create_session_app(
     app.state.settings = settings
     app.state.clock = clock
     app.state.insight = insight
+    app.state.tracing = tracing or Tracing()  # no client: tracing off
     app.include_router(router)
     return app

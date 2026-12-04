@@ -7,6 +7,7 @@ from app.factory import SERVICE_NAME, create_session_app
 from app.insight_client import InsightClient
 from app.safety.classifier import BedrockClassifier, build_classifier_client
 from app.settings import Settings
+from app.tracing import Tracing
 
 settings = Settings()
 app = create_session_app(
@@ -20,6 +21,7 @@ app = create_session_app(
         model_id=settings.chat_model_id,
         context_messages=settings.safety_context_messages,
     ),
+    tracing=Tracing.from_settings(settings),
 )
 
 __all__ = ["SERVICE_NAME", "app"]
