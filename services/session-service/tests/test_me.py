@@ -42,6 +42,7 @@ def test_me_with_a_tampered_token_is_401(client: TestClient):
     signup(client)
     head, payload, signature = client.cookies[SESSION_COOKIE].split(".")
     flipped = ("A" if signature[0] != "A" else "B") + signature[1:]
+    client.cookies.clear()  # httpx would keep the signup cookie next to the new one
     client.cookies.set(SESSION_COOKIE, f"{head}.{payload}.{flipped}")
 
     assert_unauthorized(client.get("/me"))
@@ -52,6 +53,7 @@ def test_me_with_a_token_signed_by_another_secret_is_401(client: TestClient):
     forged = issue_token(
         user_id=response.json()["id"], secret="synthetic-other-secret-for-tests-only", now=NOW
     )
+    client.cookies.clear()  # httpx would keep the signup cookie next to the forged one
     client.cookies.set(SESSION_COOKIE, forged)
 
     assert_unauthorized(client.get("/me"))

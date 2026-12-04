@@ -4,17 +4,18 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.budget import Budget
-from app.db import Part
+from app.db import Part, User
 from app.safety.classifier import Level
 from app.safety.crisis import CrisisService
 from app.safety.decision import assess
 from app.safety.texts import HELP_THANKS
 from app.service import AccountService
 from fakes import FakeClassifier
-from helpers import NOA_EMAIL, FakeClock, assert_error_format, signup
+from helpers import NOA_EMAIL, FakeClock, assert_error_format, signup, use_up_the_budget
 
 
 @pytest.fixture
@@ -107,6 +108,18 @@ def test_a_paused_part_is_a_conflict(client: TestClient, part_id: str):
     response = _check_in(client, part_id, 5)
 
     assert response.status_code == 409
+    assert response.json()["error"]["message"] == "part is not active"
+    assert_error_format(response.json())
+
+
+def test_a_closed_part_is_a_conflict(client: TestClient, part_id: str, db: Session, clock, budget):
+    user = db.scalar(select(User).where(User.email == NOA_EMAIL))
+    use_up_the_budget(budget, clock, user)  # closes the week and its active part
+
+    response = _check_in(client, part_id, 5)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["message"] == "part is not active"
     assert_error_format(response.json())
 
 

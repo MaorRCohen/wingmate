@@ -12,6 +12,7 @@ import httpx
 from wingmate_common import internal_headers
 
 PART_PAUSED_PATH = "/internal/parts/paused"
+WEEK_CLOSED_PATH = "/internal/weeks/closed"
 REQUEST_TIMEOUT_SECONDS = 5.0
 
 
@@ -25,6 +26,14 @@ class InsightClient:
         response = self._http.post(
             PART_PAUSED_PATH,
             json={"user_id": str(user_id), "part_id": str(part_id), "week_id": str(week_id)},
+            headers=internal_headers(),
+        )
+        response.raise_for_status()
+
+    def week_closed(self, *, user_id: uuid.UUID, week_id: uuid.UUID) -> None:
+        response = self._http.post(
+            WEEK_CLOSED_PATH,
+            json={"user_id": str(user_id), "week_id": str(week_id)},
             headers=internal_headers(),
         )
         response.raise_for_status()

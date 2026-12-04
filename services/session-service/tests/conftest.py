@@ -24,8 +24,10 @@ from app.budget import Budget
 from app.db import SCHEMA, User, create_schema, make_engine
 from app.factory import create_session_app
 from app.insight_client import InsightClient
+from app.safety.classifier import Level
 from app.service import AccountService
 from app.settings import Settings
+from fakes import FakeChatModel, FakeClassifier
 from helpers import (
     NOA_BIRTH_DATE,
     NOA_EMAIL,
@@ -71,9 +73,33 @@ def insight() -> Mock:
 
 
 @pytest.fixture
-def app(engine: Engine, settings: Settings, clock: FakeClock, insight: Mock) -> FastAPI:
+def llm() -> FakeChatModel:
+    # Stands in for Bedrock's chat model. It records calls, so tests can check it was not used.
+    return FakeChatModel()
+
+
+@pytest.fixture
+def classifier() -> FakeClassifier:
+    # Stands in for the Bedrock safety classifier. By default every message is "none".
+    return FakeClassifier(level=Level.NONE)
+
+
+@pytest.fixture
+def app(
+    engine: Engine,
+    settings: Settings,
+    clock: FakeClock,
+    insight: Mock,
+    llm: FakeChatModel,
+    classifier: FakeClassifier,
+) -> FastAPI:
     return create_session_app(
-        engine=engine, settings=settings, clock=clock, insight=insight
+        engine=engine,
+        settings=settings,
+        clock=clock,
+        insight=insight,
+        llm=llm,
+        classifier=classifier,
     )
 
 

@@ -9,12 +9,16 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from langchain_core.language_models import BaseChatModel
 from sqlalchemy.engine import Engine
 
+from app.agent.checkpoint import postgres_checkpointer
+from app.agent.graph import build_chat_graph
 from app.clock import Clock
 from app.db import create_schema
 from app.insight_client import InsightClient
 from app.routes import router
+from app.safety.classifier import Classifier
 from app.settings import Settings
 from wingmate_common import create_app
 
@@ -22,12 +26,26 @@ SERVICE_NAME = "session-service"
 
 
 def create_session_app(
-    engine: Engine, settings: Settings, clock: Clock, insight: InsightClient
+    engine: Engine,
+    settings: Settings,
+    clock: Clock,
+    insight: InsightClient,
+    llm: BaseChatModel,
+    classifier: Classifier,
 ) -> FastAPI:
     @asynccontextmanager
-    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         create_schema(engine)
-        yield
+        with postgres_checkpointer(engine) as checkpointer:
+            app.state.checkpointer = checkpointer
+            app.state.graph = build_chat_graph(
+                llm=llm,
+                classifier=classifier,
+                checkpointer=checkpointer,
+                clock=clock,
+                settings=settings,
+            )
+            yield
 
     app = create_app(SERVICE_NAME, lifespan=lifespan)
     app.state.engine = engine

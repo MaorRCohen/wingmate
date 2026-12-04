@@ -15,18 +15,27 @@ from app.budget import (
     PartNotFound,
     WeekExhausted,
 )
+from app.chat import ChatService, CheckInRequired
 from app.clock import Clock
 from app.deps import SessionDep
+from app.history import HistoryService, WeekNotFound
 from app.safety.crisis import CrisisService
 from app.schemas import (
     BudgetOut,
     CheckInIn,
     CheckInOut,
+    ChatIn,
+    ChatOut,
+    ChatReplyOut,
+    ChatStopOut,
     LoginIn,
     MeOut,
     PartOut,
     SignupIn,
     TermsOut,
+    HistoryMessageOut,
+    WeekConversationOut,
+    WeekSummaryOut,
 )
 from app.service import AccountService, EmailTaken, TooYoung
 from app.terms import TERMS_TEXT, TERMS_VERSION
@@ -46,6 +55,23 @@ def _budget(request: Request, session: Session) -> Budget:
 def _crisis(request: Request, session: Session) -> CrisisService:
     settings = request.app.state.settings
     return CrisisService(session, _clock(request), settings, _budget(request, session))
+
+
+def _chat(request: Request, session: Session) -> ChatService:
+    state = request.app.state
+    return ChatService(
+        session=session,
+        clock=state.clock,
+        budget=_budget(request, session),
+        crisis=_crisis(request, session),
+        graph=state.graph,
+        insight=state.insight,
+    )
+
+
+def _history(request: Request, session: Session) -> HistoryService:
+    state = request.app.state
+    return HistoryService(session, state.graph, state.checkpointer)
 
 
 @router.get("/terms", response_model=TermsOut, tags=["terms"])
@@ -144,5 +170,69 @@ def check_in(
     except PartNotFound as exc:
         raise HTTPException(status_code=404, detail="Part not found") from exc
     except PartNotActive as exc:
-        raise HTTPException(status_code=409, detail="This part is not active") from exc
+        raise HTTPException(status_code=409, detail="part is not active") from exc
     return CheckInOut(band=result.band, message=result.message)
+
+
+@router.post("/chat", response_model=ChatOut, tags=["chat"])
+def chat(
+    payload: ChatIn, request: Request, user: CurrentUser, session: SessionDep
+) -> ChatReplyOut | ChatStopOut:
+    try:
+        result = _chat(request, session).send(user, payload.part_id, payload.message)
+    except PartNotFound as exc:
+        raise HTTPException(status_code=404, detail="Part not found") from exc
+    except PartNotActive as exc:
+        raise HTTPException(status_code=409, detail="part is not active") from exc
+    except CheckInRequired as exc:
+        raise HTTPException(status_code=409, detail="check-in required") from exc
+    if result.kind == "stop":
+        return ChatStopOut(text=result.text)
+    return ChatReplyOut(
+        text=result.text,
+        show_discreet_line=result.show_discreet_line,
+        minutes_left=result.minutes_left,
+        week_closed=result.week_closed,
+    )
+
+
+@router.get("/history/weeks", response_model=list[WeekSummaryOut], tags=["history"])
+def list_weeks(request: Request, user: CurrentUser, session: SessionDep) -> list[WeekSummaryOut]:
+    weeks = _history(request, session).weeks(user)
+    return [
+        WeekSummaryOut(
+            week_id=week.week_id,
+            starts_on=week.starts_on,
+            minutes_used=week.minutes_used,
+            parts=week.parts,
+        )
+        for week in weeks
+    ]
+
+
+@router.get(
+    "/history/weeks/{week_id}", response_model=WeekConversationOut, tags=["history"]
+)
+def read_week(
+    week_id: uuid.UUID, request: Request, user: CurrentUser, session: SessionDep
+) -> WeekConversationOut:
+    try:
+        messages = _history(request, session).messages(user, week_id)
+    except WeekNotFound as exc:
+        raise HTTPException(status_code=404, detail="Week not found") from exc
+    return WeekConversationOut(
+        messages=[
+            HistoryMessageOut(role=message.role, text=message.text, created_at=message.created_at)
+            for message in messages
+        ]
+    )
+
+
+@router.delete("/history/weeks/{week_id}", status_code=204, tags=["history"])
+def delete_week(
+    week_id: uuid.UUID, request: Request, user: CurrentUser, session: SessionDep
+) -> None:
+    try:
+        _history(request, session).delete_conversation(user, week_id)
+    except WeekNotFound as exc:
+        raise HTTPException(status_code=404, detail="Week not found") from exc

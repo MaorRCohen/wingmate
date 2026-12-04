@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
+from langchain_core.messages import BaseMessage
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 from starlette.responses import Response
 
 from app.budget import Budget
-from app.db import Part, User
+from app.db import Part, RiskAlert, User, Week
 
 TEST_JWT_SECRET = "synthetic-jwt-secret-for-tests-only"  # test value only, never a real secret
 SESSION_COOKIE = "wingmate_session"
@@ -85,3 +89,43 @@ def assert_error_format(body: dict) -> None:
     assert all(
         isinstance(body["error"][field], str) and body["error"][field] for field in ERROR_FIELDS
     )
+
+
+def start_part(client: TestClient) -> str:
+    response = client.post("/parts")
+    assert response.status_code in (200, 201), response.text
+    return response.json()["id"]
+
+
+def send(client: TestClient, part_id: str, text: str) -> Any:
+    return client.post("/chat", json={"part_id": str(part_id), "message": text})
+
+
+def check_in(client: TestClient, part_id: str, score: int) -> Any:
+    return client.post("/safety/check-in", json={"part_id": str(part_id), "score": score})
+
+
+def part_row(client: TestClient, part_id: str) -> Part:
+    with Session(client.app.state.engine) as session:
+        return session.get(Part, uuid.UUID(str(part_id)))
+
+
+def week_id_of_part(client: TestClient, part_id: str) -> uuid.UUID:
+    return part_row(client, part_id).week_id
+
+
+def thread_messages(client: TestClient, part_id: str) -> list[BaseMessage]:
+    """The LangGraph thread of the part's week: every saved message, oldest first."""
+    thread_id = part_row(client, part_id).langgraph_thread_id
+    state = client.app.state.graph.get_state({"configurable": {"thread_id": thread_id}})
+    return list(state.values.get("messages", []))
+
+
+def risk_levels(client: TestClient) -> list[str]:
+    with Session(client.app.state.engine) as session:
+        return sorted(session.scalars(select(RiskAlert.level)))
+
+
+def week_rows(client: TestClient, user_id: uuid.UUID) -> list[Week]:
+    with Session(client.app.state.engine) as session:
+        return list(session.scalars(select(Week).where(Week.user_id == user_id)))
