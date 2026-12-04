@@ -154,6 +154,14 @@ class MemoryService:
             self._store.delete(namespace, key)
         return True
 
+    def delete_all(self, user_id: uuid.UUID) -> None:
+        """Removes every memory of the user: the whole namespace, for account delete."""
+        namespace = _namespace(user_id)
+        keys = [memory.key for memory in self.list_for(user_id)]
+        with _unavailable():
+            for key in keys:
+                self._store.delete(namespace, key)
+
     def _closest_same_kind(self, namespace: tuple[str, str], fact: NewFact) -> Memory | None:
         found = self._store.search(namespace, query=fact.text, filter={"kind": fact.kind}, limit=1)
         if not found:

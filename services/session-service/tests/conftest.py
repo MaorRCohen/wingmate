@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from typing import Any
 from unittest.mock import Mock
 
 import pytest
@@ -37,6 +38,7 @@ from helpers import (
     TEST_INTERNAL_TOKEN,
     TEST_JWT_SECRET,
     FakeClock,
+    seed_noa,
 )
 
 
@@ -154,3 +156,9 @@ def noa(db: Session, clock: FakeClock) -> User:
 @pytest.fixture
 def noa_second(db: Session, clock: FakeClock) -> User:
     return AccountService(db, clock).sign_up(NOA_SECOND_EMAIL, NOA_PASSWORD, NOA_BIRTH_DATE)
+
+
+@pytest.fixture
+def noa_data(client: TestClient, clock: FakeClock, classifier: FakeClassifier) -> dict[str, Any]:
+    """Noa, signed in, with data in every table. See helpers.seed_noa for what that is."""
+    return seed_noa(client, clock, classifier)

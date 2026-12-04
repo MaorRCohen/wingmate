@@ -10,7 +10,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
-from app.auth import CurrentUser, clear_session_cookie, set_session_cookie
+from app.auth import CurrentUser, WritableUser, clear_session_cookie, set_session_cookie
 from app.budget import (
     WEEK_BUDGET_MINUTES,
     Budget,
@@ -20,12 +20,19 @@ from app.budget import (
 )
 from app.chat import ChatService, CheckInRequired
 from app.clock import Clock
+from app.deletion import (
+    RETRY_MESSAGE,
+    AccountDeletion,
+    DeletionUnavailable,
+    WrongPassword,
+)
 from app.deps import SessionDep
 from app.history import HistoryService, WeekNotFound
 from app.knowledge_client import KnowledgeUnavailable
 from app.memories import Memory, MemoryService, MemoryUnavailable
 from app.safety.crisis import CrisisService
 from app.schemas import (
+    AccountDeleteIn,
     BudgetOut,
     CheckInIn,
     CheckInOut,
@@ -87,6 +94,19 @@ def _memories(request: Request) -> MemoryService:
     return request.app.state.memories
 
 
+def _deletion(request: Request, session: Session) -> AccountDeletion:
+    state = request.app.state
+    return AccountDeletion(
+        session=session,
+        clock=state.clock,
+        settings=state.settings,
+        memories=state.memories,
+        checkpointer=state.checkpointer,
+        knowledge=state.knowledge,
+        insight=state.insight,
+    )
+
+
 @contextmanager
 def _memory_errors() -> Iterator[None]:
     try:
@@ -141,6 +161,27 @@ def me(user: CurrentUser) -> MeOut:
     return MeOut.model_validate(user)
 
 
+@router.delete("/me", status_code=204, tags=["account"])
+def delete_account(
+    payload: AccountDeleteIn,
+    request: Request,
+    response: Response,
+    user: CurrentUser,
+    session: SessionDep,
+) -> None:
+    """Deletes the account and everything in every service. Safe to send again after a 503."""
+    deletion = _deletion(request, session)
+    try:
+        deletion.start(user, payload.password)
+        deletion.delete_elsewhere(user)
+        deletion.delete_here(user)
+    except WrongPassword as exc:
+        raise HTTPException(status_code=401, detail="Password is incorrect") from exc
+    except (DeletionUnavailable, MemoryUnavailable) as exc:
+        raise HTTPException(status_code=503, detail=RETRY_MESSAGE) from exc
+    clear_session_cookie(request, response)
+
+
 @router.get("/budget", response_model=BudgetOut, tags=["budget"])
 def get_budget(request: Request, user: CurrentUser, session: SessionDep) -> BudgetOut:
     status = _budget(request, session).status(user)
@@ -154,7 +195,7 @@ def get_budget(request: Request, user: CurrentUser, session: SessionDep) -> Budg
 
 @router.post("/parts", status_code=201, response_model=PartOut, tags=["parts"])
 def start_part(
-    request: Request, response: Response, user: CurrentUser, session: SessionDep
+    request: Request, response: Response, user: WritableUser, session: SessionDep
 ) -> PartOut:
     try:
         part, created = _budget(request, session).start_or_get_part(user)
@@ -173,7 +214,7 @@ def start_part(
 
 @router.post("/parts/{part_id}/pause", response_model=PartOut, tags=["parts"])
 def pause_part(
-    part_id: uuid.UUID, request: Request, user: CurrentUser, session: SessionDep
+    part_id: uuid.UUID, request: Request, user: WritableUser, session: SessionDep
 ) -> PartOut:
     try:
         part = _budget(request, session).pause(user, part_id)
@@ -186,7 +227,7 @@ def pause_part(
 
 @router.post("/safety/check-in", response_model=CheckInOut, tags=["safety"])
 def check_in(
-    payload: CheckInIn, request: Request, user: CurrentUser, session: SessionDep
+    payload: CheckInIn, request: Request, user: WritableUser, session: SessionDep
 ) -> CheckInOut:
     try:
         result = _crisis(request, session).check_in(user, payload.part_id, payload.score)
@@ -199,7 +240,7 @@ def check_in(
 
 @router.post("/chat", response_model=ChatOut, tags=["chat"])
 def chat(
-    payload: ChatIn, request: Request, user: CurrentUser, session: SessionDep
+    payload: ChatIn, request: Request, user: WritableUser, session: SessionDep
 ) -> ChatReplyOut | ChatStopOut:
     try:
         result = _chat(request, session).send(user, payload.part_id, payload.message)
@@ -257,7 +298,7 @@ def read_week(
 
 @router.delete("/history/weeks/{week_id}", status_code=204, tags=["history"])
 def delete_week(
-    week_id: uuid.UUID, request: Request, user: CurrentUser, session: SessionDep
+    week_id: uuid.UUID, request: Request, user: WritableUser, session: SessionDep
 ) -> None:
     try:
         _history(request, session).delete_conversation(user, week_id)
@@ -284,7 +325,7 @@ def get_questionnaire(request: Request, user: CurrentUser) -> Response:
 
 
 @router.post("/questionnaire/answers", tags=["questionnaire"])
-def save_answer(payload: QuestionAnswerIn, request: Request, user: CurrentUser) -> Response:
+def save_answer(payload: QuestionAnswerIn, request: Request, user: WritableUser) -> Response:
     return _relay(
         request.app.state.knowledge.save_answer,
         str(user.id),
@@ -301,7 +342,7 @@ def list_memories(request: Request, user: CurrentUser) -> list[MemoryOut]:
 
 
 @router.patch("/memories/{key}", response_model=MemoryOut, tags=["memories"])
-def edit_memory(key: str, payload: MemoryEditIn, request: Request, user: CurrentUser) -> MemoryOut:
+def edit_memory(key: str, payload: MemoryEditIn, request: Request, user: WritableUser) -> MemoryOut:
     with _memory_errors():
         memory = _memories(request).edit(user.id, key, payload.text)
     if memory is None:
@@ -310,7 +351,7 @@ def edit_memory(key: str, payload: MemoryEditIn, request: Request, user: Current
 
 
 @router.delete("/memories/{key}", status_code=204, tags=["memories"])
-def delete_memory(key: str, request: Request, user: CurrentUser) -> None:
+def delete_memory(key: str, request: Request, user: WritableUser) -> None:
     with _memory_errors():
         deleted = _memories(request).delete(user.id, key)
     if not deleted:

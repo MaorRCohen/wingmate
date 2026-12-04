@@ -80,7 +80,8 @@ class FakeKnowledge:
     """Stands in for knowledge-service. Tests set what it returns, and can make calls fail.
 
     `search` returns exactly the research the test set, as knowledge-service would for that query.
-    `fail` makes every call fail; `fail_search` and `fail_answers` make one kind fail.
+    `fail` makes every call fail; `fail_search`, `fail_answers`, `fail_delete` make one kind fail.
+    `recover` clears every failure. `delete_requests` records every delete, failed or not.
     """
 
     def __init__(self) -> None:
@@ -88,18 +89,32 @@ class FakeKnowledge:
         self.answered: list[AnsweredQuestion] = []
         self.search_error: Exception | None = None
         self.answers_error: Exception | None = None
+        self.delete_error: Exception | None = None
         self.searches: list[tuple[str, int, str]] = []
         self.answer_requests: list[str] = []
+        self.delete_requests: list[tuple[str, float]] = []
 
     def fail(self, error: Exception) -> None:
         self.search_error = error
         self.answers_error = error
+        self.delete_error = error
 
     def fail_search(self, error: Exception) -> None:
         self.search_error = error
 
     def fail_answers(self, error: Exception) -> None:
         self.answers_error = error
+
+    def fail_delete(self, error: Exception) -> None:
+        self.delete_error = error
+
+    def recover(self) -> None:
+        self.search_error = self.answers_error = self.delete_error = None
+
+    def delete_user(self, user_id: str, *, timeout_s: float) -> None:
+        self.delete_requests.append((user_id, timeout_s))
+        if self.delete_error is not None:
+            raise self.delete_error
 
     def search(self, query: str, k: int, user_id: str) -> list[ResearchHit]:
         self.searches.append((query, k, user_id))

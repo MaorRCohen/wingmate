@@ -151,3 +151,39 @@ def test_an_outage_or_a_server_error_raises_knowledge_unavailable(handler, monke
         client.search("anything", 3, USER_ID)
     with pytest.raises(KnowledgeUnavailable):
         client.answers(USER_ID)
+
+
+def test_delete_user_sends_the_delete_with_the_token_and_the_timeout(monkeypatch):
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(204)
+
+    _client(handler, monkeypatch).delete_user(USER_ID, timeout_s=3.0)
+
+    (request,) = seen
+    assert request.method == "DELETE"
+    assert request.url.path == f"/users/{USER_ID}"
+    assert request.headers["X-Internal-Token"] == INTERNAL_TOKEN
+    assert request.extensions["timeout"]["read"] == 3.0
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        httpx.ReadTimeout("synthetic timeout"),
+        httpx.ConnectError("synthetic outage"),
+        httpx.Response(500),
+        httpx.Response(404),  # a refusal is not a success either
+    ],
+    ids=["timeout", "unreachable", "server-error", "refused"],
+)
+def test_delete_user_raises_unless_knowledge_service_says_204(monkeypatch, outcome):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    with pytest.raises(KnowledgeUnavailable):
+        _client(handler, monkeypatch).delete_user(USER_ID, timeout_s=3.0)

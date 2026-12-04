@@ -17,6 +17,7 @@ from wingmate_common import internal_headers
 SEARCH_PATH = "/research/search"
 QUESTIONNAIRE_PATH = "/users/{user_id}/questionnaire"
 ANSWERS_PATH = "/answers"
+USER_PATH = "/users/{user_id}"
 REQUEST_TIMEOUT_SECONDS = 5.0
 
 
@@ -71,9 +72,24 @@ class KnowledgeClient:
             json={"user_id": user_id, "question_id": question_id, "text": text},
         )
 
-    def _send(self, method: str, path: str, json: dict[str, Any] | None = None) -> httpx.Response:
+    def delete_user(self, user_id: str, *, timeout_s: float) -> None:
+        """Removes the user's answers and findings. An unknown user is a 204 too."""
+        response = self._send("DELETE", USER_PATH.format(user_id=user_id), timeout=timeout_s)
+        if not response.is_success:
+            raise KnowledgeUnavailable(f"knowledge-service answered {response.status_code}")
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        json: dict[str, Any] | None = None,
+        *,
+        timeout: float = REQUEST_TIMEOUT_SECONDS,
+    ) -> httpx.Response:
         try:
-            response = self._http.request(method, path, json=json, headers=internal_headers())
+            response = self._http.request(
+                method, path, json=json, headers=internal_headers(), timeout=timeout
+            )
         except httpx.TransportError as exc:
             raise KnowledgeUnavailable(type(exc).__name__) from exc
         if response.status_code >= 500:

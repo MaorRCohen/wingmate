@@ -59,3 +59,15 @@ def current_user(request: Request, session: SessionDep) -> User:
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
+
+ACCOUNT_DELETING = "account is being deleted"
+
+
+def writable_user(user: CurrentUser) -> User:
+    """Every write takes this instead of current_user: once deleting starts, nothing is written."""
+    if user.deleting_at is not None:
+        raise HTTPException(status_code=409, detail=ACCOUNT_DELETING)
+    return user
+
+
+WritableUser = Annotated[User, Depends(writable_user)]

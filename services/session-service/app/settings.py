@@ -59,3 +59,6 @@ class Settings(BaseSettings):
     # Compose service names and the port every service listens on.
     knowledge_url: str = "http://knowledge-service:8000"
     insight_url: str = "http://insight-service:8000"
+
+    # Account delete: each other service must answer within this many seconds, or the delete waits.
+    delete_timeout_s: float = 10.0

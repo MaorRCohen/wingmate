@@ -13,7 +13,12 @@ from wingmate_common import internal_headers
 
 PART_PAUSED_PATH = "/internal/parts/paused"
 WEEK_CLOSED_PATH = "/internal/weeks/closed"
+USER_PATH = "/internal/users/{user_id}"
 REQUEST_TIMEOUT_SECONDS = 5.0
+
+
+class InsightUnavailable(Exception):
+    """insight-service could not be reached, or refused the request."""
 
 
 class InsightClient:
@@ -37,3 +42,16 @@ class InsightClient:
             headers=internal_headers(),
         )
         response.raise_for_status()
+
+    def delete_user(self, user_id: uuid.UUID, *, timeout_s: float) -> None:
+        """Removes what insight-service holds for the user. Unknown users are a 204 too."""
+        try:
+            response = self._http.delete(
+                USER_PATH.format(user_id=user_id),
+                headers=internal_headers(),
+                timeout=timeout_s,
+            )
+        except httpx.TransportError as exc:
+            raise InsightUnavailable(type(exc).__name__) from exc
+        if not response.is_success:
+            raise InsightUnavailable(f"insight-service answered {response.status_code}")

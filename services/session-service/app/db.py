@@ -47,6 +47,9 @@ class User(Base):
     terms_version: Mapped[str] = mapped_column(String(32))
     is_synthetic: Mapped[bool] = mapped_column(Boolean, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Set when the user asks to delete the account. Every write is refused from then on; the
+    # delete itself can be retried until the row goes.
+    deleting_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
 
 class Week(Base):

@@ -23,8 +23,12 @@ router = create_internal_router()
 def write_memories(
     user_id: uuid.UUID, payload: NewFactsIn, request: Request, session: SessionDep
 ) -> None:
-    """insight-service's facts about one user: each one is added, or replaces a near repeat."""
-    if session.get(User, user_id) is None:
+    """insight-service's facts about one user: each one is added, or replaces a near repeat.
+
+    A user who is being deleted is treated as missing: nothing is written for them.
+    """
+    user = session.get(User, user_id)
+    if user is None or user.deleting_at is not None:
         raise HTTPException(status_code=404, detail="User not found")
     facts = [NewFact(kind=fact.kind, text=fact.text) for fact in payload.facts]
     try:

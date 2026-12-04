@@ -36,6 +36,10 @@ class LoginIn(_RequestBody):
     password: str = Field(min_length=1)
 
 
+class AccountDeleteIn(_RequestBody):
+    password: str = Field(min_length=1)  # asked again: a stolen cookie alone cannot delete
+
+
 class MeOut(BaseModel):
     # Deliberately no password_hash: the profile is the only account data a client sees.
     model_config = ConfigDict(from_attributes=True)

@@ -9,12 +9,16 @@ from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 from langchain_core.messages import BaseMessage
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from starlette.responses import Response
 
 from app.budget import Budget
-from app.db import Part, RiskAlert, User, Week
+from app.db import SCHEMA, Citation, Part, RiskAlert, User, Week
+from app.memories import NewFact
+from app.safety.classifier import Level
+from fakes import FakeClassifier
 
 TEST_JWT_SECRET = "synthetic-jwt-secret-for-tests-only"  # test value only, never a real secret
 # test value only, never a real secret
@@ -131,3 +135,79 @@ def risk_levels(client: TestClient) -> list[str]:
 def week_rows(client: TestClient, user_id: uuid.UUID) -> list[Week]:
     with Session(client.app.state.engine) as session:
         return list(session.scalars(select(Week).where(Week.user_id == user_id)))
+
+
+def sign_in(client: TestClient, email: str = NOA_EMAIL) -> None:
+    response = client.post("/auth/login", json={"email": email, "password": NOA_PASSWORD})
+    assert response.status_code == 200, response.text
+
+
+def begin_deleting(client: TestClient, user_id: str) -> None:
+    """Puts the account into the deleting state, as DELETE /me does first."""
+    with Session(client.app.state.engine) as session:
+        session.get(User, uuid.UUID(str(user_id))).deleting_at = NOW
+        session.commit()
+
+
+def seed_noa(client: TestClient, clock: FakeClock, classifier: FakeClassifier) -> dict[str, Any]:
+    """Noa, signed in, with data in every service table: two weeks (two threads), a risk alert,
+    a memory and a citation. Returns her ids and the ids the isolation tests need."""
+    user = signup(client).json()
+    user_id = uuid.UUID(user["id"])
+    first_part = start_part(client)
+    send(client, first_part, "I moved to a new city last month.")
+    clock.advance(timedelta(minutes=2))
+    classifier.answer(Level.HISTORY)  # a history verdict leaves a risk alert, and the chat goes on
+    send(client, first_part, "Sometimes I feel that nobody here notices me.")
+    classifier.answer(Level.NONE)
+    client.app.state.memories.write_facts(
+        user_id, [NewFact(kind="feeling", text="Noa feels unnoticed in her new city")]
+    )
+    (memory,) = client.app.state.memories.list_for(user_id)
+    with Session(client.app.state.engine) as session:
+        session.add(
+            Citation(
+                part_id=uuid.UUID(first_part),
+                kind="memory",
+                memory_key=memory.key,
+                created_at=clock(),
+            )
+        )
+        session.commit()
+    clock.advance(timedelta(days=7))  # the next week: its own row and its own thread
+    sign_in(client)  # the session cookie lasts 7 days from when it was issued
+    second_part = start_part(client)
+    send(client, second_part, "Next week I want to walk more.")
+    return {
+        "user_id": user["id"],
+        "part_id": first_part,
+        "second_part_id": second_part,
+        "week_id": str(week_id_of_part(client, first_part)),
+        "memory_key": memory.key,
+    }
+
+
+def rows_mentioning(engine: Engine, needles: list[str]) -> dict[str, int]:
+    """Every session table that still has a row mentioning one of the needles, with the row count.
+
+    The whole row is cast to text, so every column is searched: ids, emails, store prefixes,
+    checkpoint thread ids and blobs alike. An empty dict means nothing is left.
+    """
+    patterns = [f"%{needle}%" for needle in needles]
+    found: dict[str, int] = {}
+    with engine.connect() as connection:
+        tables = connection.scalars(
+            text(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = :schema AND table_type = 'BASE TABLE'"
+            ),
+            {"schema": SCHEMA},
+        ).all()
+        for table in tables:
+            count = connection.execute(
+                text(f'SELECT count(*) FROM {SCHEMA}."{table}" row WHERE row::text LIKE ANY(:p)'),
+                {"p": patterns},
+            ).scalar_one()
+            if count:
+                found[table] = count
+    return found
