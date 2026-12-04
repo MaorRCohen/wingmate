@@ -5,7 +5,8 @@ main.py wires in the real settings and clock. Tests pass a test database and a f
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+import time
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -41,6 +42,7 @@ def create_session_app(
     classifier: Classifier,
     embeddings: Embeddings,
     tracing: Tracing | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -70,6 +72,7 @@ def create_session_app(
     app.state.insight = insight
     app.state.knowledge = knowledge
     app.state.tracing = tracing or Tracing()  # no client: tracing off
+    app.state.sleep = sleep  # the account delete's second sweep waits with this
     app.include_router(router)
     app.include_router(internal_router)
     return app

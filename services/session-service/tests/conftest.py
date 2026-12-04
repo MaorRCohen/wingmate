@@ -28,7 +28,7 @@ from app.insight_client import InsightClient
 from app.safety.classifier import Level
 from app.service import AccountService
 from app.settings import Settings
-from fakes import FakeChatModel, FakeClassifier, FakeEmbeddings, FakeKnowledge
+from fakes import FakeChatModel, FakeClassifier, FakeEmbeddings, FakeKnowledge, FakeSleep
 from helpers import (
     NOA_BIRTH_DATE,
     NOA_EMAIL,
@@ -94,6 +94,12 @@ def knowledge() -> FakeKnowledge:
 
 
 @pytest.fixture
+def sleep() -> FakeSleep:
+    # Stands in for time.sleep: the account delete's second sweep waits with it, and no test waits.
+    return FakeSleep()
+
+
+@pytest.fixture
 def embeddings() -> FakeEmbeddings:
     # Stands in for the Bedrock embedding model. Deterministic, no network.
     return FakeEmbeddings()
@@ -116,6 +122,7 @@ def app(
     llm: FakeChatModel,
     classifier: FakeClassifier,
     embeddings: FakeEmbeddings,
+    sleep: FakeSleep,
 ) -> FastAPI:
     return create_session_app(
         engine=engine,
@@ -126,6 +133,7 @@ def app(
         llm=llm,
         classifier=classifier,
         embeddings=embeddings,
+        sleep=sleep,
     )
 
 

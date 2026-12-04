@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from app.auth import CurrentUser, WritableUser, clear_session_cookie, set_session_cookie
@@ -104,6 +104,7 @@ def _deletion(request: Request, session: Session) -> AccountDeletion:
         checkpointer=state.checkpointer,
         knowledge=state.knowledge,
         insight=state.insight,
+        sleep=state.sleep,
     )
 
 
@@ -168,17 +169,19 @@ def delete_account(
     response: Response,
     user: CurrentUser,
     session: SessionDep,
+    background: BackgroundTasks,
 ) -> None:
     """Deletes the account and everything in every service. Safe to send again after a 503."""
     deletion = _deletion(request, session)
     try:
         deletion.start(user, payload.password)
         deletion.delete_elsewhere(user)
-        deletion.delete_here(user)
+        wiped = deletion.delete_here(user)
     except WrongPassword as exc:
         raise HTTPException(status_code=401, detail="Password is incorrect") from exc
     except (DeletionUnavailable, MemoryUnavailable) as exc:
         raise HTTPException(status_code=503, detail=RETRY_MESSAGE) from exc
+    background.add_task(deletion.sweep_later, wiped)  # after the response: see sweep_later
     clear_session_cookie(request, response)
 
 

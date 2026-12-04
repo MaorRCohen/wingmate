@@ -62,3 +62,6 @@ class Settings(BaseSettings):
 
     # Account delete: each other service must answer within this many seconds, or the delete waits.
     delete_timeout_s: float = 10.0
+    # After a successful delete, a second sweep runs this many seconds later. It clears what a
+    # request still in flight wrote after the wipe.
+    delete_sweep_delay_s: float = 30.0

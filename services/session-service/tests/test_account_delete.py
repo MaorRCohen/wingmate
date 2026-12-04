@@ -7,6 +7,7 @@ knowledge-service and insight-service are fakes here: no network. The database i
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Callable
 from typing import Any
@@ -15,13 +16,14 @@ from unittest.mock import Mock
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from langchain_core.messages import HumanMessage
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from app.db import User
 from app.knowledge_client import KnowledgeUnavailable
 from app.memories import NewFact
-from fakes import FakeKnowledge
+from fakes import FakeKnowledge, FakeSleep
 from helpers import (
     NOA_EMAIL,
     NOA_PASSWORD,
@@ -39,6 +41,7 @@ from helpers import (
 RETRY_MESSAGE = "Please try again in a moment"
 DELETING_MESSAGE = "account is being deleted"
 TIMEOUT_S = 10.0  # the default DELETE_TIMEOUT_S
+SWEEP_DELAY_S = 30.0  # the default DELETE_SWEEP_DELAY_S
 WRITE_TABLES = {"user", "week", "part", "risk_alert", "citation", "store", "checkpoints"}
 
 
@@ -99,6 +102,7 @@ def test_when_knowledge_is_down_the_delete_waits_and_a_retry_finishes_it(
     noa_data: dict[str, Any],
     knowledge: FakeKnowledge,
     insight: Mock,
+    sleep: FakeSleep,
 ):
     knowledge.fail_delete(KnowledgeUnavailable("synthetic outage"))
 
@@ -106,6 +110,7 @@ def test_when_knowledge_is_down_the_delete_waits_and_a_retry_finishes_it(
 
     assert response.status_code == 503
     assert_error_format(response.json())
+    assert sleep.calls == [], "no second sweep is scheduled for a delete that did not finish"
     assert response.json()["error"]["code"] == "service_unavailable"
     assert response.json()["error"]["message"] == RETRY_MESSAGE
     row = stored_user(engine, noa_data["user_id"])
@@ -257,5 +262,77 @@ def test_the_internal_memory_write_is_not_found_for_an_account_being_deleted(
     assert "Noa likes tea" not in [memory.text for memory in kept]
 
 
-def test_the_setting_default_for_the_timeout_is_ten_seconds(client: TestClient):
+def test_the_delete_settings_default_to_ten_and_thirty_seconds(client: TestClient):
     assert client.app.state.settings.delete_timeout_s == TIMEOUT_S
+    assert client.app.state.settings.delete_sweep_delay_s == SWEEP_DELAY_S
+
+
+def test_a_chat_and_an_insight_write_after_the_wipe_are_gone_after_the_second_sweep(
+    client: TestClient,
+    engine: Engine,
+    noa_data: dict[str, Any],
+    sleep: FakeSleep,
+):
+    """A request in flight at the wipe writes after it. Here the chat's graph writes its
+    checkpoint to Noa's thread, and insight writes a fact, both during the sweep's delay.
+    """
+    user_id = noa_data["user_id"]
+    part_ids = [noa_data["part_id"], noa_data["second_part_id"]]
+    threads = thread_ids(client, *part_ids)
+    needles = [user_id, NOA_EMAIL, noa_data["memory_key"], *part_ids, *threads]
+    seen: dict[str, Any] = {}
+
+    def requests_in_flight_finish() -> None:
+        client.app.state.graph.invoke(
+            {
+                "messages": [HumanMessage(content="Sent just before the delete.")],
+                "careful_mode": False,
+                "user_id": user_id,
+            },
+            config={"configurable": {"thread_id": threads[0]}},
+        )
+        client.app.state.memories.write_facts(
+            uuid.UUID(user_id), [NewFact(kind="fact", text="Noa said something late")]
+        )
+        seen["before_sweep"] = rows_mentioning(engine, needles)
+
+    sleep.during = requests_in_flight_finish
+
+    response = delete_me(client)
+
+    assert response.status_code == 204
+    assert sleep.calls == [SWEEP_DELAY_S]
+    late = seen["before_sweep"].keys()
+    assert {"checkpoints", "store"} <= late, "the late writes must land before the sweep"
+    assert rows_mentioning(engine, needles) == {}
+
+
+def test_a_failing_sweep_is_logged_and_never_raised(
+    client: TestClient,
+    engine: Engine,
+    noa_data: dict[str, Any],
+    sleep: FakeSleep,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+):
+    user_id = noa_data["user_id"]
+
+    def checkpoints_break_during_the_sweep() -> None:
+        def broken(thread_id: str) -> None:
+            raise RuntimeError("synthetic checkpoint outage")
+
+        monkeypatch.setattr(client.app.state.checkpointer, "delete_thread", broken)
+        client.app.state.memories.write_facts(
+            uuid.UUID(user_id), [NewFact(kind="fact", text="Noa said something late")]
+        )
+
+    sleep.during = checkpoints_break_during_the_sweep
+
+    with caplog.at_level(logging.ERROR, logger="app.deletion"):
+        response = delete_me(client)
+
+    assert response.status_code == 204
+    assert stored_user(engine, user_id) is None
+    assert "checkpoints were not removed" in caplog.text
+    assert "memories were not removed" not in caplog.text, "the memory sweep still runs"
+    assert rows_mentioning(engine, [user_id]) == {}

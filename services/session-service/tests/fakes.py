@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from langchain_core.embeddings import Embeddings
@@ -74,6 +74,23 @@ class FakeChatModel(BaseChatModel):
     ) -> ChatResult:
         self.calls.append(list(messages))
         return ChatResult(generations=[ChatGeneration(message=AIMessage(content=self.reply))])
+
+
+class FakeSleep:
+    """Stands in for time.sleep: no waiting. Each delay is recorded.
+
+    `during`, when a test sets it, runs in place of the wait. That is how a test makes a request
+    write while the sweep is waiting, as a request still in flight at the wipe would.
+    """
+
+    def __init__(self) -> None:
+        self.calls: list[float] = []
+        self.during: Callable[[], None] | None = None
+
+    def __call__(self, seconds: float) -> None:
+        self.calls.append(seconds)
+        if self.during is not None:
+            self.during()
 
 
 class FakeKnowledge:

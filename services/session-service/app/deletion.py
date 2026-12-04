@@ -7,14 +7,18 @@ The order is the contract:
    stays, so the same request can be sent again.
 3. delete_here: the memory namespace, the checkpoints of the user's week threads, then the session
    rows (citations, risk alerts, parts, weeks) and the user row last.
+4. sweep_later, run after the response: once DELETE_SWEEP_DELAY_S has passed, the checkpoints and
+   the memory namespace are cleared again. A request still in flight at the wipe can write after it.
 Each step can run again after a failure: the deletes match nothing the second time.
 """
 
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from typing import Any
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -42,6 +46,14 @@ class DeletionUnavailable(Exception):
     """knowledge-service or insight-service failed or timed out. The user row is still there."""
 
 
+@dataclass(frozen=True)
+class Wiped:
+    """What the wipe removed, kept so the second sweep can clear the same things again."""
+
+    user_id: uuid.UUID
+    thread_ids: list[str]
+
+
 class AccountDeletion:
     def __init__(
         self,
@@ -53,6 +65,7 @@ class AccountDeletion:
         checkpointer: BaseCheckpointSaver,
         knowledge: KnowledgeClient,
         insight: InsightClient,
+        sleep: Callable[[float], None],
     ) -> None:
         self._session = session
         self._clock = clock
@@ -61,6 +74,7 @@ class AccountDeletion:
         self._checkpointer = checkpointer
         self._knowledge = knowledge
         self._insight = insight
+        self._sleep = sleep
 
     def start(self, user: User, password: str) -> None:
         """Checks the password, then marks the account as being deleted. Logging in still works."""
@@ -89,25 +103,46 @@ class AccountDeletion:
         if errors:
             raise DeletionUnavailable()
 
-    def delete_here(self, user: User) -> None:
+    def delete_here(self, user: User) -> Wiped:
         """Everything this service holds. The user row goes last, so a retry can still find it."""
+        user_id = user.id  # read before the commit below expires the object
         user_part_ids = (
-            select(Part.id).join(Week, Part.week_id == Week.id).where(Week.user_id == user.id)
+            select(Part.id).join(Week, Part.week_id == Week.id).where(Week.user_id == user_id)
         )
-        thread_ids = self._session.scalars(
-            select(Part.langgraph_thread_id)
-            .join(Week, Part.week_id == Week.id)
-            .where(Week.user_id == user.id)
-            .distinct()
-        ).all()
+        thread_ids = list(
+            self._session.scalars(
+                select(Part.langgraph_thread_id)
+                .join(Week, Part.week_id == Week.id)
+                .where(Week.user_id == user_id)
+                .distinct()
+            ).all()
+        )
 
-        self._memories.delete_all(user.id)
+        self._memories.delete_all(user_id)
         for thread_id in thread_ids:
             self._checkpointer.delete_thread(thread_id)
 
         self._session.execute(delete(Citation).where(Citation.part_id.in_(user_part_ids)))
-        self._session.execute(delete(RiskAlert).where(RiskAlert.user_id == user.id))
+        self._session.execute(delete(RiskAlert).where(RiskAlert.user_id == user_id))
         self._session.execute(delete(Part).where(Part.id.in_(user_part_ids)))
-        self._session.execute(delete(Week).where(Week.user_id == user.id))
-        self._session.execute(delete(User).where(User.id == user.id))
+        self._session.execute(delete(Week).where(Week.user_id == user_id))
+        self._session.execute(delete(User).where(User.id == user_id))
         self._session.commit()
+        return Wiped(user_id=user_id, thread_ids=thread_ids)
+
+    def sweep_later(self, wiped: Wiped) -> None:
+        """Runs after the response. Clears again what a request in flight wrote after the wipe.
+
+        The wait lets such a request finish first. Failures are logged and never raised: the delete
+        has already answered, and the user row is gone.
+        """
+        self._sleep(self._settings.delete_sweep_delay_s)
+        try:
+            for thread_id in wiped.thread_ids:
+                self._checkpointer.delete_thread(thread_id)
+        except Exception:
+            logger.exception("account delete sweep: checkpoints were not removed")
+        try:
+            self._memories.delete_all(wiped.user_id)
+        except Exception:
+            logger.exception("account delete sweep: memories were not removed")
