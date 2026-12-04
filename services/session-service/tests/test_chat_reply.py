@@ -33,6 +33,7 @@ def test_a_message_gets_a_reply_and_the_exchange_is_saved_in_the_thread(
         "show_discreet_line": False,
         "minutes_left": 50,
         "week_closed": False,
+        "citations": [],
     }
     messages = thread_messages(client, part_id)
     assert [type(message) for message in messages] == [HumanMessage, AIMessage]

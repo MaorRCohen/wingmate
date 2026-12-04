@@ -44,10 +44,21 @@ class AnswerOut(BaseModel):
     findings: list[FindingOut]
 
 
+class AnsweredOut(BaseModel):
+    """One of the user's answers, with its question's text and the findings mapped to it."""
+
+    id: int
+    question_id: int
+    question_text: str
+    text: str
+    findings: list[FindingOut]
+
+
 class QuestionnaireOut(BaseModel):
     answered_count: int
     next_question: QuestionOut | None
     can_skip: bool
+    answers: list[AnsweredOut]  # in question order, best finding first within each answer
 
 
 class SearchIn(BaseModel):

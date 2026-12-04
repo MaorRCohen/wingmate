@@ -112,6 +112,27 @@ class RiskAlert(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class Citation(Base):
+    """One source a reply cited. Ids only: the title and excerpt live in the thread, on the reply.
+
+    research_doc_id and answer_id point into knowledge-service's schema, so there are no foreign
+    keys across services. A questionnaire citation has its answer_id, and the research doc of the
+    finding it quotes.
+    """
+
+    __tablename__ = "citation"
+    __table_args__ = (
+        CheckConstraint("kind IN ('research', 'questionnaire')", name="citation_kind"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    part_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("session.part.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    research_doc_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    answer_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 def make_engine(database_url: str) -> Engine:
     # Lazy: creating the engine does not connect, so importing the app needs no database.
     return create_engine(database_url, pool_pre_ping=True)

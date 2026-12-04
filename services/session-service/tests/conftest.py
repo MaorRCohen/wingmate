@@ -27,7 +27,7 @@ from app.insight_client import InsightClient
 from app.safety.classifier import Level
 from app.service import AccountService
 from app.settings import Settings
-from fakes import FakeChatModel, FakeClassifier
+from fakes import FakeChatModel, FakeClassifier, FakeKnowledge
 from helpers import (
     NOA_BIRTH_DATE,
     NOA_EMAIL,
@@ -85,11 +85,18 @@ def classifier() -> FakeClassifier:
 
 
 @pytest.fixture
+def knowledge() -> FakeKnowledge:
+    # Stands in for knowledge-service: no network. Empty unless a test adds research or answers.
+    return FakeKnowledge()
+
+
+@pytest.fixture
 def app(
     engine: Engine,
     settings: Settings,
     clock: FakeClock,
     insight: Mock,
+    knowledge: FakeKnowledge,
     llm: FakeChatModel,
     classifier: FakeClassifier,
 ) -> FastAPI:
@@ -98,6 +105,7 @@ def app(
         settings=settings,
         clock=clock,
         insight=insight,
+        knowledge=knowledge,
         llm=llm,
         classifier=classifier,
     )

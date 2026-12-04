@@ -158,6 +158,20 @@ class ChatRun:
             name=name, value=float(value), trace_id=self.trace_id, data_type="NUMERIC"
         )
 
+    def record_cited_ids(self, cited_ids: list[str]) -> None:
+        """The ids of the sources the reply cites, as metadata of a span in the trace."""
+        if self.client is None or self.trace_id is None:
+            return
+        with (
+            self.attributes(),
+            self.client.start_as_current_observation(
+                trace_context={"trace_id": self.trace_id},
+                name="citations",
+                metadata={"cited_ids": cited_ids},
+            ),
+        ):
+            pass
+
 
 class Tracing:
     """Langfuse for /chat. Built once at startup. Without a client it does nothing."""
@@ -188,9 +202,7 @@ class Tracing:
         trace_id = self._client.create_trace_id()
         if user.is_synthetic:
             register_synthetic_trace(trace_id)  # before any span of this run exists
-        handler = CallbackHandler(
-            public_key=self._public_key, trace_context={"trace_id": trace_id}
-        )
+        handler = CallbackHandler(public_key=self._public_key, trace_context={"trace_id": trace_id})
         return ChatRun(
             callbacks=[handler],
             trace_id=trace_id,

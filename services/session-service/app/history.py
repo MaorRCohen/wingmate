@@ -8,17 +8,17 @@ stays.
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.agent.graph import text_of
-from app.db import Part, User, Week
+from app.db import Citation, Part, User, Week
 
 
 class WeekNotFound(Exception):
@@ -38,6 +38,7 @@ class HistoryMessage:
     role: str  # "user" or "assistant"
     text: str
     created_at: datetime
+    citations: list[dict[str, Any]] = field(default_factory=list)  # the sources a reply cited
 
 
 class HistoryService:
@@ -83,19 +84,26 @@ class HistoryService:
                     role=role,
                     text=text_of(message),
                     created_at=datetime.fromisoformat(message.additional_kwargs["created_at"]),
+                    citations=message.additional_kwargs.get("citations", []),
                 )
             )
         return messages
 
     def delete_conversation(self, user: User, week_id: uuid.UUID) -> None:
-        thread_id = self._thread_id(self._owned_week(user, week_id))
+        week = self._owned_week(user, week_id)
+        thread_id = self._thread_id(week)
+        # The citation rows go with the conversation they came from. The week row stays.
+        self._session.execute(
+            delete(Citation).where(
+                Citation.part_id.in_(select(Part.id).where(Part.week_id == week.id))
+            )
+        )
+        self._session.commit()
         if thread_id is not None:
             self._checkpointer.delete_thread(thread_id)
 
     def _owned_week(self, user: User, week_id: uuid.UUID) -> Week:
-        week = self._session.scalar(
-            select(Week).where(Week.id == week_id, Week.user_id == user.id)
-        )
+        week = self._session.scalar(select(Week).where(Week.id == week_id, Week.user_id == user.id))
         if week is None:
             raise WeekNotFound()
         return week

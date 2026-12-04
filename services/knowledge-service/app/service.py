@@ -31,6 +31,13 @@ class QuestionnaireStatus:
     can_skip: bool
 
 
+@dataclass(frozen=True)
+class AnsweredQuestion:
+    answer: Answer
+    question: Question
+    findings: list[tuple[AnswerFinding, ResearchDoc]]  # best match first
+
+
 class KnowledgeService:
     def __init__(self, session: Session, embedder: EmbeddingClient) -> None:
         self._session = session
@@ -78,6 +85,21 @@ class KnowledgeService:
             .order_by(AnswerFinding.id)  # inserted in rank order, so this is best match first
         ).all()
         return [(finding, doc) for finding, doc in rows]
+
+    def answered(self, user_id: str) -> list[AnsweredQuestion]:
+        """The user's answers in question order, each with its mapped findings."""
+        rows = self._session.execute(
+            select(Answer, Question)
+            .join(Question, Answer.question_id == Question.id)
+            .where(Answer.user_id == user_id)
+            .order_by(Question.order)
+        ).all()
+        return [
+            AnsweredQuestion(
+                answer=answer, question=question, findings=self.list_findings(answer.id)
+            )
+            for answer, question in rows
+        ]
 
     def questionnaire(self, user_id: str) -> QuestionnaireStatus:
         answered_question_ids = select(Answer.question_id).where(Answer.user_id == user_id)

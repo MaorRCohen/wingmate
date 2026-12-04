@@ -27,10 +27,11 @@ from sqlalchemy.orm import Session
 from app import tracing
 from app.db import User
 from app.factory import create_session_app
+from app.knowledge_client import ResearchHit
 from app.safety.classifier import Level
 from app.settings import Settings
 from app.tracing import ALLOWED_KEYS, Tracing, mask_otel_spans
-from fakes import FakeChatModel, FakeClassifier
+from fakes import FakeChatModel, FakeClassifier, FakeKnowledge
 from helpers import (
     NOA_EMAIL,
     NOA_PASSWORD,
@@ -89,6 +90,7 @@ def traced(
     settings: Settings,
     clock: FakeClock,
     insight: Mock,
+    knowledge: FakeKnowledge,
     llm: FakeChatModel,
     classifier: FakeClassifier,
     langfuse_client: Langfuse,
@@ -99,6 +101,7 @@ def traced(
         settings=settings,
         clock=clock,
         insight=insight,
+        knowledge=knowledge,
         llm=llm,
         classifier=classifier,
         tracing=Tracing(langfuse_client, public_key=public_key),
@@ -256,6 +259,7 @@ def test_a_safe_message_sends_its_scores_to_its_trace(
 
     assert scores_for(score_requests, trace_id_of(spans)) == {
         "risk_level": 0,
+        "classifier_failed": 0,
         "stopped": 0,
         "has_citation": 0,
         "n_sources": 0,
@@ -278,10 +282,67 @@ def test_a_stop_sends_the_imminent_risk_and_stopped_scores(
 
     assert scores_for(score_requests, trace_id_of(spans)) == {
         "risk_level": 3,
+        "classifier_failed": 0,
         "stopped": 1,
         "has_citation": 0,
         "n_sources": 0,
     }
+
+
+def test_a_cited_reply_sends_has_citation_n_sources_and_the_cited_ids(
+    traced: TestClient,
+    knowledge: FakeKnowledge,
+    llm: FakeChatModel,
+    langfuse_client: Langfuse,
+    exporter: InMemorySpanExporter,
+    score_requests: list[dict[str, Any]],
+):
+    signup(traced)
+    part_id = start_part(traced)
+    knowledge.research = [
+        ResearchHit(
+            id=4,
+            title="Synthetic study four",
+            url=None,
+            evidence_level="rct",
+            chunk_text="Synthetic excerpt.",
+            score=0.5,
+        )
+    ]
+    llm.drafts = [{"text": "Early research suggests a walk helps [R1].", "cited_ids": ["R1"]}]
+    send(traced, part_id, REAL_MESSAGE)
+
+    spans = flushed_spans(langfuse_client, exporter)
+
+    trace_id = trace_id_of(spans)
+    assert scores_for(score_requests, trace_id) == {
+        "risk_level": 0,
+        "classifier_failed": 0,
+        "stopped": 0,
+        "has_citation": 1,
+        "n_sources": 1,
+    }
+    (citation_span,) = [span for span in spans if span.name == "citations"]
+    assert citation_span.attributes["langfuse.observation.metadata.cited_ids"] == '["R1"]'
+
+
+def test_a_classifier_failure_sends_classifier_failed_one(
+    traced: TestClient,
+    classifier: FakeClassifier,
+    langfuse_client: Langfuse,
+    exporter: InMemorySpanExporter,
+    score_requests: list[dict[str, Any]],
+):
+    signup(traced)
+    part_id = start_part(traced)
+    classifier.fail(TimeoutError("the classifier timed out"))
+    send(traced, part_id, REAL_MESSAGE)
+
+    spans = flushed_spans(langfuse_client, exporter)
+
+    scores = scores_for(score_requests, trace_id_of(spans))
+    assert scores["classifier_failed"] == 1
+    assert "risk_level" not in scores
 
 
 def test_a_masking_error_drops_the_whole_batch(
@@ -311,6 +372,7 @@ def test_no_langfuse_keys_means_tracing_is_off(
     settings: Settings,
     clock: FakeClock,
     insight: Mock,
+    knowledge: FakeKnowledge,
     llm: FakeChatModel,
     classifier: FakeClassifier,
     noa: User,
@@ -323,6 +385,7 @@ def test_no_langfuse_keys_means_tracing_is_off(
         settings=settings,
         clock=clock,
         insight=insight,
+        knowledge=knowledge,
         llm=llm,
         classifier=classifier,
         tracing=off,

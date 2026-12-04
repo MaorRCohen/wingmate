@@ -1,7 +1,8 @@
-"""The chat graph: safety first, then either the fixed stop text or one model reply.
+"""The chat graph: safety first, then the fixed stop text, or retrieve sources and a verified reply.
 
 One run handles one user message. The caller adds the message to the state, and the checkpointer
-keeps the whole conversation under the week's thread id. A stop never calls the model.
+keeps the whole conversation under the week's thread id. A stop never calls the model or the
+knowledge service.
 """
 
 from typing import Annotated, TypedDict
@@ -13,8 +14,11 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.graph.state import CompiledStateGraph
 
-from app.agent.prompts import GENTLE_ADDITION, SYSTEM_PROMPT
+from app.agent.prompts import FALLBACK_TEXT, system_prompt
+from app.agent.retrieval import Source, gather
+from app.agent.verify import ReplyDraft, check
 from app.clock import Clock
+from app.knowledge_client import KnowledgeClient
 from app.safety.classifier import Classifier, Level, Turn
 from app.safety.decision import Action, assess
 from app.safety.texts import IMMINENT_LINE, STOP_TEXT
@@ -24,8 +28,11 @@ from app.settings import Settings
 class ChatState(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
     careful_mode: bool  # the part's careful mode when the message arrived (set by the caller)
+    user_id: str  # whose answers the retrieve node reads (set by the caller)
     action: str  # an Action value, set by the safety node
     level: str | None  # a Level value, or None when the classifier failed (set by the safety node)
+    sources: list[dict]  # the Source dicts the model may cite this turn (set by retrieve)
+    citations: list[dict]  # the Source dicts this reply cites; empty for a stop (set by respond)
     reply: str  # the text this turn shows the user
 
 
@@ -46,6 +53,7 @@ def build_chat_graph(
     *,
     llm: BaseChatModel,
     classifier: Classifier,
+    knowledge: KnowledgeClient,
     checkpointer: BaseCheckpointSaver,
     clock: Clock,
     settings: Settings,
@@ -71,9 +79,12 @@ def build_chat_graph(
             careful_mode=state["careful_mode"],
             classifier=classifier,
         )
+        # Sources and citations are per message: each turn starts empty.
         return {
             "action": assessment.action.value,
             "level": assessment.level.value if assessment.level is not None else None,
+            "sources": [],
+            "citations": [],
         }
 
     def stop(state: ChatState) -> dict:
@@ -82,23 +93,54 @@ def build_chat_graph(
             text = f"{STOP_TEXT}\n{IMMINENT_LINE}"
         return {"messages": [AIMessage(content=text, additional_kwargs=stamp())], "reply": text}
 
+    def retrieve(state: ChatState) -> dict:
+        query = text_of(state["messages"][-1])
+        sources = gather(knowledge, settings, user_id=state["user_id"], query=query)
+        # Memories ([M1..]) join here in step 8.
+        return {"sources": [source.model_dump() for source in sources]}
+
     def respond(state: ChatState) -> dict:
-        system = SYSTEM_PROMPT
-        if state["action"] == Action.CONTINUE_GENTLE.value:
-            system = f"{SYSTEM_PROMPT}\n\n{GENTLE_ADDITION}"
-        answer = llm.invoke([SystemMessage(content=system), *state["messages"]])
-        text = text_of(answer)
-        return {"messages": [AIMessage(content=text, additional_kwargs=stamp())], "reply": text}
+        sources = [Source.model_validate(item) for item in state["sources"]]
+        gentle = state["action"] == Action.CONTINUE_GENTLE.value
+        messages = [
+            SystemMessage(content=system_prompt(gentle=gentle, sources=sources)),
+            *state["messages"],
+        ]
+        model = llm.with_structured_output(ReplyDraft)
+        draft = model.invoke(messages)
+        verdict = check(draft, sources)
+        if verdict.feedback is not None:
+            # One retry. The model sees its own reply and exactly what was wrong with it.
+            retry = [
+                *messages,
+                AIMessage(content=draft.text or "(no reply)"),
+                HumanMessage(content=verdict.feedback),
+            ]
+            draft = model.invoke(retry)
+            verdict = check(draft, sources)
+
+        cited: list[str] = []
+        text = FALLBACK_TEXT
+        if verdict.feedback is None:
+            text, cited = verdict.text, verdict.cited_ids
+        citations = [source.model_dump() for source in sources if source.id in cited]
+        message = AIMessage(
+            content=text,
+            additional_kwargs={**stamp(), "citations": citations},
+        )
+        return {"messages": [message], "reply": text, "citations": citations}
 
     def route(state: ChatState) -> str:
-        return "stop" if state["action"] == Action.STOP.value else "respond"
+        return "stop" if state["action"] == Action.STOP.value else "retrieve"
 
     builder = StateGraph(ChatState)
     builder.add_node("safety", safety)
     builder.add_node("stop", stop)
+    builder.add_node("retrieve", retrieve)
     builder.add_node("respond", respond)
     builder.add_edge(START, "safety")
-    builder.add_conditional_edges("safety", route, {"stop": "stop", "respond": "respond"})
+    builder.add_conditional_edges("safety", route, {"stop": "stop", "retrieve": "retrieve"})
+    builder.add_edge("retrieve", "respond")
     builder.add_edge("stop", END)
     builder.add_edge("respond", END)
     return builder.compile(checkpointer=checkpointer)

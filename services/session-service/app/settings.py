@@ -29,6 +29,18 @@ class Settings(BaseSettings):
     checkin_help_max: int = 3
     checkin_careful_max: int = 6
 
+    # Retrieval: a research result is used only when its similarity to the message is at least this.
+    min_relevance: float = 0.3
+    # Ranking weight per evidence level. Research is ranked by similarity x this weight. The levels
+    # are the library's vocabulary; these defaults are design choices a clinician reviews.
+    evidence_weights: dict[str, float] = {
+        "meta_analysis": 1.0,
+        "rct": 0.9,
+        "observational": 0.6,
+        "expert_opinion": 0.4,
+        "placeholder": 0.5,  # the seed chunks only, until the vetted library replaces them
+    }
+
     # Postgres for the session schema. Compose sets DATABASE_URL to the postgres service.
     database_url: str = "postgresql+psycopg://localhost:5432/wingmate"
     # Secure cookies need HTTPS. The demo runs on plain HTTP, so this stays off by default.

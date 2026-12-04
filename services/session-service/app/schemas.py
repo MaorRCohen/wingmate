@@ -81,12 +81,24 @@ class ChatIn(_RequestBody):
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 
 
+class CitationOut(BaseModel):
+    """A source the reply cites. `id` is the label in the text, such as R1 or Q1."""
+
+    id: str
+    kind: Literal["research", "questionnaire"]
+    title: str
+    url: str | None
+    evidence_level: str
+    excerpt: str
+
+
 class ChatReplyOut(BaseModel):
     type: Literal["reply"] = "reply"
     text: str
     show_discreet_line: bool  # the ERAN line, shown discreetly (history verdict or careful mode)
     minutes_left: int
     week_closed: bool
+    citations: list[CitationOut]
 
 
 class ChatStopOut(BaseModel):
@@ -108,6 +120,7 @@ class HistoryMessageOut(BaseModel):
     role: Literal["user", "assistant"]
     text: str
     created_at: datetime
+    citations: list[CitationOut] = Field(default_factory=list)  # only on assistant replies
 
 
 class WeekConversationOut(BaseModel):

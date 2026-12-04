@@ -3,13 +3,15 @@
 Order matters. The budget counts the message first, so the time before a crisis still counts. Then
 the graph runs safety and either the stop text or one model reply, and the crisis rules record the
 outcome. A message that uses up the week's budget is reported in the reply and to insight-service.
+Each cited source is saved as a citation row for the part.
 """
 
 from __future__ import annotations
 
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Literal
 
 from langchain_core.messages import HumanMessage
@@ -17,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.budget import ACTIVE, Budget, PartNotActive
 from app.clock import Clock
-from app.db import User
+from app.db import Citation, User
 from app.insight_client import InsightClient
 from app.safety.classifier import Level
 from app.safety.crisis import CrisisService
@@ -38,6 +40,7 @@ class ChatResult:
     show_discreet_line: bool = False
     minutes_left: int = 0
     week_closed: bool = False
+    citations: list[dict[str, Any]] = field(default_factory=list)
 
 
 class ChatService:
@@ -75,7 +78,7 @@ class ChatService:
         run = self._tracing.start_run(user, part.week_id)
         with run.attributes():
             state = self._graph.invoke(
-                {"messages": [message], "careful_mode": careful_mode},
+                {"messages": [message], "careful_mode": careful_mode, "user_id": str(user.id)},
                 config={
                     "configurable": {"thread_id": part.langgraph_thread_id},
                     "callbacks": run.callbacks,
@@ -84,7 +87,14 @@ class ChatService:
         level = Level(state["level"]) if state["level"] is not None else None
         assessment = Assessment(action=Action(state["action"]), level=level)
         self._crisis.record_outcome(user, part, assessment)
-        self._record_scores(run, assessment)
+        citations: list[dict[str, Any]] = state["citations"]
+        self._save_citations(part.id, citations, now)
+        self._record_scores(
+            run,
+            assessment,
+            n_sources=len(state["sources"]),
+            cited_ids=[citation["id"] for citation in citations],
+        )
         if week_closed:
             self._tell_insight_week_closed(user, part.week_id)
 
@@ -96,15 +106,42 @@ class ChatService:
             show_discreet_line=careful_mode or level is Level.HISTORY,
             minutes_left=self._budget.status(user).minutes_left,
             week_closed=week_closed,
+            citations=citations,
         )
 
-    def _record_scores(self, run: ChatRun, assessment: Assessment) -> None:
-        """Numbers only. A failed classifier has no risk level, so no risk_level score then."""
+    def _save_citations(
+        self, part_id: uuid.UUID, citations: list[dict[str, Any]], now: datetime
+    ) -> None:
+        if not citations:
+            return
+        self._session.add_all(
+            Citation(
+                part_id=part_id,
+                kind=citation["kind"],
+                research_doc_id=citation["research_doc_id"],
+                answer_id=citation["answer_id"],
+                created_at=now,
+            )
+            for citation in citations
+        )
+        self._session.commit()
+
+    def _record_scores(
+        self,
+        run: ChatRun,
+        assessment: Assessment,
+        *,
+        n_sources: int,
+        cited_ids: list[str],
+    ) -> None:
+        """Numbers only, plus the cited ids. A failed classifier has no risk level, so no score."""
         if assessment.level is not None:
             run.score("risk_level", RISK_SCORES[assessment.level])
+        run.score("classifier_failed", int(assessment.level is None))
         run.score("stopped", int(assessment.action is Action.STOP))
-        run.score("has_citation", 0)  # citations come with step 7
-        run.score("n_sources", 0)  # sources come with step 7
+        run.score("has_citation", int(bool(cited_ids)))
+        run.score("n_sources", n_sources)
+        run.record_cited_ids(cited_ids)
 
     def _tell_insight_week_closed(self, user: User, week_id: uuid.UUID) -> None:
         # Best effort, like the pause notice: the week is already closed, and insight-service

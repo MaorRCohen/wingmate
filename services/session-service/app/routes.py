@@ -81,9 +81,7 @@ def get_terms() -> TermsOut:
 
 
 @router.post("/auth/signup", status_code=201, response_model=MeOut, tags=["auth"])
-def signup(
-    payload: SignupIn, request: Request, response: Response, session: SessionDep
-) -> MeOut:
+def signup(payload: SignupIn, request: Request, response: Response, session: SessionDep) -> MeOut:
     service = AccountService(session, _clock(request))
     try:
         user = service.sign_up(payload.email, payload.password, payload.birth_date)
@@ -194,6 +192,7 @@ def chat(
         show_discreet_line=result.show_discreet_line,
         minutes_left=result.minutes_left,
         week_closed=result.week_closed,
+        citations=result.citations,
     )
 
 
@@ -211,9 +210,7 @@ def list_weeks(request: Request, user: CurrentUser, session: SessionDep) -> list
     ]
 
 
-@router.get(
-    "/history/weeks/{week_id}", response_model=WeekConversationOut, tags=["history"]
-)
+@router.get("/history/weeks/{week_id}", response_model=WeekConversationOut, tags=["history"])
 def read_week(
     week_id: uuid.UUID, request: Request, user: CurrentUser, session: SessionDep
 ) -> WeekConversationOut:
@@ -223,7 +220,12 @@ def read_week(
         raise HTTPException(status_code=404, detail="Week not found") from exc
     return WeekConversationOut(
         messages=[
-            HistoryMessageOut(role=message.role, text=message.text, created_at=message.created_at)
+            HistoryMessageOut(
+                role=message.role,
+                text=message.text,
+                created_at=message.created_at,
+                citations=message.citations,
+            )
             for message in messages
         ]
     )

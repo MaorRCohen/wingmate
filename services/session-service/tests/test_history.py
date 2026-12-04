@@ -18,9 +18,7 @@ from helpers import (
 )
 
 
-def test_weeks_are_listed_newest_first_with_minutes_and_parts(
-    client: TestClient, clock: FakeClock
-):
+def test_weeks_are_listed_newest_first_with_minutes_and_parts(client: TestClient, clock: FakeClock):
     signup(client)
     part_id = start_part(client)
     send(client, part_id, "Hello.")
@@ -48,9 +46,7 @@ def test_weeks_are_listed_newest_first_with_minutes_and_parts(
     ]
 
 
-def test_a_week_conversation_is_read_only_and_in_order(
-    client: TestClient, llm: FakeChatModel
-):
+def test_a_week_conversation_is_read_only_and_in_order(client: TestClient, llm: FakeChatModel):
     signup(client)
     part_id = start_part(client)
     send(client, part_id, "Hello.")
@@ -69,7 +65,8 @@ def test_a_week_conversation_is_read_only_and_in_order(
         ("user", "Goodbye for now."),
         ("assistant", llm.reply),
     ]
-    assert all(set(message) == {"role", "text", "created_at"} for message in messages)
+    assert all(set(message) == {"role", "text", "created_at", "citations"} for message in messages)
+    assert all(message["citations"] == [] for message in messages)  # no sources in these replies
 
 
 def test_deleting_a_week_conversation_keeps_the_week_and_its_minutes(

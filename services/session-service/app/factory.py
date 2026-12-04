@@ -17,6 +17,7 @@ from app.agent.graph import build_chat_graph
 from app.clock import Clock
 from app.db import create_schema
 from app.insight_client import InsightClient
+from app.knowledge_client import KnowledgeClient
 from app.routes import router
 from app.safety.classifier import Classifier
 from app.settings import Settings
@@ -31,6 +32,7 @@ def create_session_app(
     settings: Settings,
     clock: Clock,
     insight: InsightClient,
+    knowledge: KnowledgeClient,
     llm: BaseChatModel,
     classifier: Classifier,
     tracing: Tracing | None = None,
@@ -43,6 +45,7 @@ def create_session_app(
             app.state.graph = build_chat_graph(
                 llm=llm,
                 classifier=classifier,
+                knowledge=knowledge,
                 checkpointer=checkpointer,
                 clock=clock,
                 settings=settings,

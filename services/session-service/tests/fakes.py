@@ -8,8 +8,10 @@ from typing import Any
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.runnables import RunnableLambda
 from pydantic import Field
 
+from app.knowledge_client import AnsweredQuestion, ResearchHit
 from app.safety.classifier import Level, Turn
 
 
@@ -36,14 +38,28 @@ class FakeClassifier:
 
 
 class FakeChatModel(BaseChatModel):
-    """Stands in for the Bedrock chat model. Records every call and always answers `reply`."""
+    """Stands in for the Bedrock chat model.
+
+    The reply is structured, as with_structured_output asks for. `drafts` are scripted replies,
+    used in order; once they run out, every reply is plain text: `reply`, with no citations.
+    Every call is recorded, so tests can check what the model was given.
+    """
 
     reply: str = "Synthetic reply from the fake model."
+    drafts: list[dict[str, Any]] = Field(default_factory=list)
     calls: list[Any] = Field(default_factory=list)
 
     @property
     def _llm_type(self) -> str:
         return "fake-chat"
+
+    def with_structured_output(self, schema: Any, **kwargs: Any) -> Any:
+        return RunnableLambda(lambda messages: self._draft(schema, messages))
+
+    def _draft(self, schema: Any, messages: list[BaseMessage]) -> Any:
+        self.calls.append(list(messages))
+        data = self.drafts.pop(0) if self.drafts else {"text": self.reply}
+        return schema.model_validate({"cited_ids": [], "gives_advice": False, **data})
 
     def _generate(
         self,
@@ -54,3 +70,29 @@ class FakeChatModel(BaseChatModel):
     ) -> ChatResult:
         self.calls.append(list(messages))
         return ChatResult(generations=[ChatGeneration(message=AIMessage(content=self.reply))])
+
+
+class FakeKnowledge:
+    """Stands in for knowledge-service. Tests set what it returns; `fail` makes it unreachable."""
+
+    def __init__(self) -> None:
+        self.research: list[ResearchHit] = []
+        self.answered: list[AnsweredQuestion] = []
+        self.error: Exception | None = None
+        self.searches: list[tuple[str, int]] = []
+        self.answer_requests: list[str] = []
+
+    def fail(self, error: Exception) -> None:
+        self.error = error
+
+    def search(self, query: str, k: int) -> list[ResearchHit]:
+        self.searches.append((query, k))
+        if self.error is not None:
+            raise self.error
+        return list(self.research[:k])
+
+    def answers(self, user_id: str) -> list[AnsweredQuestion]:
+        self.answer_requests.append(user_id)
+        if self.error is not None:
+            raise self.error
+        return list(self.answered)

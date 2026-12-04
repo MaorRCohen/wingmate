@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from helpers import post_answer, question_ids
+from helpers import NOA_TEXT, post_answer, question_ids
 
 
 def get_questionnaire(client: TestClient, user_id: str = "noa") -> dict:
@@ -71,3 +71,39 @@ def test_unknown_user_gets_an_empty_questionnaire_not_404(client: TestClient):
     assert body["answered_count"] == 0
     assert body["next_question"]["order"] == 1
     assert body["can_skip"] is False
+
+
+def test_questionnaire_lists_the_users_answers_in_question_order_with_their_findings(
+    client: TestClient,
+):
+    ids = question_ids(client)
+    post_answer(client, "noa", ids[1])
+    post_answer(client, "noa", ids[0])
+    questions = {question["id"]: question["text"] for question in client.get("/questions").json()}
+
+    answers = get_questionnaire(client)["answers"]
+
+    assert [answer["question_id"] for answer in answers] == ids[:2]
+    first = answers[0]
+    assert set(first) == {"id", "question_id", "question_text", "text", "findings"}
+    assert first["question_text"] == questions[ids[0]]
+    assert first["text"] == NOA_TEXT
+    assert len(first["findings"]) == 3
+    assert set(first["findings"][0]) == {
+        "research_doc_id",
+        "title",
+        "publisher",
+        "url",
+        "evidence_level",
+        "finding",
+    }
+
+
+def test_a_new_user_has_no_answers(client: TestClient):
+    assert get_questionnaire(client)["answers"] == []
+
+
+def test_questionnaire_answers_show_only_that_users_answers(client: TestClient):
+    post_answer(client, "someone-else", question_ids(client)[0])
+
+    assert get_questionnaire(client)["answers"] == []
