@@ -115,21 +115,19 @@ class RiskAlert(Base):
 class Citation(Base):
     """One source a reply cited. Ids only: the title and excerpt live in the thread, on the reply.
 
-    research_doc_id and answer_id point into knowledge-service's schema, so there are no foreign
-    keys across services. A questionnaire citation has its answer_id, and the research doc of the
-    finding it quotes.
+    research_doc_id points into knowledge-service's schema, so there is no foreign key across
+    services. The questionnaire is background and is never cited.
     """
 
     __tablename__ = "citation"
     __table_args__ = (
-        CheckConstraint("kind IN ('research', 'questionnaire')", name="citation_kind"),
+        CheckConstraint("kind IN ('research', 'memory', 'web')", name="citation_kind"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     part_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("session.part.id"), index=True)
     kind: Mapped[str] = mapped_column(String(16))
     research_doc_id: Mapped[int | None] = mapped_column(Integer, default=None)
-    answer_id: Mapped[int | None] = mapped_column(Integer, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

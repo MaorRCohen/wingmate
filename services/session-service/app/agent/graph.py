@@ -15,7 +15,7 @@ from langgraph.graph.message import add_messages
 from langgraph.graph.state import CompiledStateGraph
 
 from app.agent.prompts import FALLBACK_TEXT, system_prompt
-from app.agent.retrieval import Source, gather
+from app.agent.retrieval import Background, Source, gather
 from app.agent.verify import ReplyDraft, check
 from app.clock import Clock
 from app.knowledge_client import KnowledgeClient
@@ -32,6 +32,7 @@ class ChatState(TypedDict):
     action: str  # an Action value, set by the safety node
     level: str | None  # a Level value, or None when the classifier failed (set by the safety node)
     sources: list[dict]  # the Source dicts the model may cite this turn (set by retrieve)
+    background: list[dict]  # the Background dicts the model may use, never cite (set by retrieve)
     citations: list[dict]  # the Source dicts this reply cites; empty for a stop (set by respond)
     reply: str  # the text this turn shows the user
 
@@ -79,11 +80,12 @@ def build_chat_graph(
             careful_mode=state["careful_mode"],
             classifier=classifier,
         )
-        # Sources and citations are per message: each turn starts empty.
+        # Sources, background and citations are per message: each turn starts empty.
         return {
             "action": assessment.action.value,
             "level": assessment.level.value if assessment.level is not None else None,
             "sources": [],
+            "background": [],
             "citations": [],
         }
 
@@ -95,15 +97,21 @@ def build_chat_graph(
 
     def retrieve(state: ChatState) -> dict:
         query = text_of(state["messages"][-1])
-        sources = gather(knowledge, settings, user_id=state["user_id"], query=query)
-        # Memories ([M1..]) join here in step 8.
-        return {"sources": [source.model_dump() for source in sources]}
+        found = gather(knowledge, settings, user_id=state["user_id"], query=query)
+        # Memories ([M1..]) join the sources here in step 8.
+        return {
+            "sources": [source.model_dump() for source in found.sources],
+            "background": [item.model_dump() for item in found.background],
+        }
 
     def respond(state: ChatState) -> dict:
         sources = [Source.model_validate(item) for item in state["sources"]]
+        background = [Background.model_validate(item) for item in state["background"]]
         gentle = state["action"] == Action.CONTINUE_GENTLE.value
         messages = [
-            SystemMessage(content=system_prompt(gentle=gentle, sources=sources)),
+            SystemMessage(
+                content=system_prompt(gentle=gentle, sources=sources, background=background)
+            ),
             *state["messages"],
         ]
         model = llm.with_structured_output(ReplyDraft)

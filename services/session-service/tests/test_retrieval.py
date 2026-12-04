@@ -1,16 +1,20 @@
-"""Which sources a message may cite: relevance threshold, evidence ranking and caps. Synthetic."""
+"""Which sources a message may cite, and what the model knows as background. Synthetic only."""
+
+import httpx
 
 from app.agent.retrieval import (
-    QUESTIONNAIRE_SOURCES,
     RESEARCH_SOURCES,
-    questionnaire_sources,
+    background_answers,
+    gather,
     research_sources,
 )
-from app.knowledge_client import AnsweredQuestion, FindingHit, ResearchHit
+from app.knowledge_client import AnsweredQuestion, ResearchHit
 from app.settings import Settings
+from fakes import FakeKnowledge
 
 WEIGHTS = Settings().evidence_weights
 MIN_RELEVANCE = Settings().min_relevance
+USER_ID = "7f5e3c2a-0000-4000-8000-000000000001"  # a synthetic user id for Noa
 
 
 def hit(doc_id: int, *, score: float, level: str = "rct") -> ResearchHit:
@@ -24,23 +28,10 @@ def hit(doc_id: int, *, score: float, level: str = "rct") -> ResearchHit:
     )
 
 
-def finding(doc_id: int, *, level: str = "rct") -> FindingHit:
-    return FindingHit(
-        research_doc_id=doc_id,
-        title=f"Synthetic study {doc_id}",
-        url=None,
-        evidence_level=level,
-        finding=f"Synthetic finding {doc_id}.",
-    )
-
-
-def answered(answer_id: int, *, with_findings: bool = True) -> AnsweredQuestion:
+def answered(n: int) -> AnsweredQuestion:
     return AnsweredQuestion(
-        id=answer_id,
-        question_id=answer_id,
-        question_text=f"Synthetic question {answer_id}?",
-        text=f"Synthetic answer {answer_id}.",
-        findings=[finding(answer_id * 10)] if with_findings else [],
+        question_text=f"Synthetic question {n}?",
+        text=f"Synthetic answer {n}.",
     )
 
 
@@ -93,28 +84,50 @@ def test_a_research_source_carries_its_title_level_excerpt_and_doc_id():
     assert source.evidence_level == "rct"
     assert source.excerpt == "Synthetic excerpt 7."
     assert source.research_doc_id == 7
-    assert source.answer_id is None
+    assert not hasattr(source, "answer_id")
 
 
-def test_questionnaire_sources_are_the_answers_with_findings_in_order_up_to_the_cap():
-    answers = [answered(n, with_findings=n != 2) for n in range(1, QUESTIONNAIRE_SOURCES + 3)]
+def test_background_keeps_the_questions_and_answers_in_order_with_no_ids():
+    background = background_answers([answered(1), answered(2)])
 
-    sources = questionnaire_sources(answers)
-
-    assert [source.id for source in sources] == [
-        f"Q{n}" for n in range(1, QUESTIONNAIRE_SOURCES + 1)
+    assert [item.model_dump() for item in background] == [
+        {"question": "Synthetic question 1?", "answer": "Synthetic answer 1."},
+        {"question": "Synthetic question 2?", "answer": "Synthetic answer 2."},
     ]
-    assert [source.answer_id for source in sources] == [1, 3, 4, 5, 6]
 
 
-def test_a_questionnaire_source_quotes_the_answer_with_its_best_finding():
-    (source,) = questionnaire_sources([answered(1)])
+def test_gather_returns_the_research_and_the_background_for_the_user(
+    settings: Settings,
+):
+    knowledge = FakeKnowledge()
+    knowledge.research = [hit(4, score=0.5)]
+    knowledge.answered = [answered(1)]
 
-    assert source.kind == "questionnaire"
-    assert source.title == "Your answer: Synthetic question 1?"
-    assert source.evidence_level == "rct"
-    assert (
-        source.excerpt == 'You wrote: "Synthetic answer 1." Research on this: Synthetic finding 10.'
-    )
-    assert source.research_doc_id == 10
-    assert source.answer_id == 1
+    found = gather(knowledge, settings, user_id=USER_ID, query="I moved here last month.")
+
+    assert knowledge.searches == [("I moved here last month.", 6, USER_ID)]
+    assert knowledge.answer_requests == [USER_ID]
+    assert [source.id for source in found.sources] == ["R1"]
+    assert [item.answer for item in found.background] == ["Synthetic answer 1."]
+
+
+def test_a_failed_research_search_keeps_the_background(settings: Settings):
+    knowledge = FakeKnowledge()
+    knowledge.answered = [answered(1)]
+    knowledge.fail_search(httpx.ConnectError("synthetic outage"))
+
+    found = gather(knowledge, settings, user_id=USER_ID, query="anything")
+
+    assert found.sources == []
+    assert [item.answer for item in found.background] == ["Synthetic answer 1."]
+
+
+def test_a_failed_questionnaire_call_keeps_the_research(settings: Settings):
+    knowledge = FakeKnowledge()
+    knowledge.research = [hit(4, score=0.5)]
+    knowledge.fail_answers(httpx.ConnectError("synthetic outage"))
+
+    found = gather(knowledge, settings, user_id=USER_ID, query="anything")
+
+    assert [source.id for source in found.sources] == ["R1"]
+    assert found.background == []

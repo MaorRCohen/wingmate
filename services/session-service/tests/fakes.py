@@ -73,26 +73,38 @@ class FakeChatModel(BaseChatModel):
 
 
 class FakeKnowledge:
-    """Stands in for knowledge-service. Tests set what it returns; `fail` makes it unreachable."""
+    """Stands in for knowledge-service. Tests set what it returns, and can make calls fail.
+
+    `search` returns exactly the research the test set, as knowledge-service would for that query.
+    `fail` makes every call fail; `fail_search` and `fail_answers` make one kind fail.
+    """
 
     def __init__(self) -> None:
         self.research: list[ResearchHit] = []
         self.answered: list[AnsweredQuestion] = []
-        self.error: Exception | None = None
-        self.searches: list[tuple[str, int]] = []
+        self.search_error: Exception | None = None
+        self.answers_error: Exception | None = None
+        self.searches: list[tuple[str, int, str]] = []
         self.answer_requests: list[str] = []
 
     def fail(self, error: Exception) -> None:
-        self.error = error
+        self.search_error = error
+        self.answers_error = error
 
-    def search(self, query: str, k: int) -> list[ResearchHit]:
-        self.searches.append((query, k))
-        if self.error is not None:
-            raise self.error
-        return list(self.research[:k])
+    def fail_search(self, error: Exception) -> None:
+        self.search_error = error
+
+    def fail_answers(self, error: Exception) -> None:
+        self.answers_error = error
+
+    def search(self, query: str, k: int, user_id: str) -> list[ResearchHit]:
+        self.searches.append((query, k, user_id))
+        if self.search_error is not None:
+            raise self.search_error
+        return list(self.research)
 
     def answers(self, user_id: str) -> list[AnsweredQuestion]:
         self.answer_requests.append(user_id)
-        if self.error is not None:
-            raise self.error
+        if self.answers_error is not None:
+            raise self.answers_error
         return list(self.answered)

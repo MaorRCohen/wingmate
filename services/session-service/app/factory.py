@@ -57,6 +57,7 @@ def create_session_app(
     app.state.settings = settings
     app.state.clock = clock
     app.state.insight = insight
+    app.state.knowledge = knowledge
     app.state.tracing = tracing or Tracing()  # no client: tracing off
     app.include_router(router)
     return app

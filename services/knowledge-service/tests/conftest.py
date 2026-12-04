@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from app.db import SCHEMA, ResearchDoc, make_engine
 from app.embeddings import EMBEDDING_DIM
 from app.factory import create_knowledge_app
+from helpers import INTERNAL_HEADERS, TEST_INTERNAL_TOKEN
 
 
 class FakeEmbeddingClient:
@@ -63,6 +64,13 @@ def engine(database_url: str) -> Iterator[Engine]:
     engine.dispose()
 
 
+@pytest.fixture(autouse=True)
+def internal_token(monkeypatch: pytest.MonkeyPatch) -> str:
+    # Every test runs with the internal token set, as in the real stack.
+    monkeypatch.setenv("INTERNAL_TOKEN", TEST_INTERNAL_TOKEN)
+    return TEST_INTERNAL_TOKEN
+
+
 @pytest.fixture
 def embedder() -> FakeEmbeddingClient:
     return FakeEmbeddingClient()
@@ -75,8 +83,9 @@ def app(engine: Engine, embedder: FakeEmbeddingClient) -> FastAPI:
 
 @pytest.fixture
 def client(app: FastAPI) -> Iterator[TestClient]:
+    # Sends the internal token with every request, as session-service does.
     # Entering the client runs the startup hook: create tables and seed placeholder data.
-    with TestClient(app) as test_client:
+    with TestClient(app, headers=INTERNAL_HEADERS) as test_client:
         yield test_client
 
 

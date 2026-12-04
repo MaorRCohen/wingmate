@@ -1,15 +1,17 @@
-"""What the model may cite for one message: research, and the user's own answers.
+"""What one message may cite, and what the model knows about the user.
 
-Research is kept above the relevance threshold, ranked by similarity x evidence weight, and capped.
-The user's answers are the questionnaire answers that have mapped findings, in question order, and
-capped. Memories ([M1..]) join here in step 8. A knowledge-service failure means no sources of that
-kind, never an error for the user.
+Research is the only thing the model may cite. It is kept above the relevance threshold, ranked by
+similarity x evidence weight, and capped. The research behind the user's answer findings is in the
+same pool: knowledge-service adds it to the search when it gets the user id. The user's answers
+are background for the prompt: never a source, never cited. Memories ([M1..]) join here in step 8.
+A knowledge-service failure means nothing of that kind, never an error for the user.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel
@@ -21,20 +23,31 @@ logger = logging.getLogger(__name__)
 
 RESEARCH_CANDIDATES = 6  # search results asked for; the threshold and the ranking pick from these
 RESEARCH_SOURCES = 3  # R1..R3 reach the model
-QUESTIONNAIRE_SOURCES = 5  # Q1..Q5 reach the model
 
 
 class Source(BaseModel):
     """One numbered source the model may cite. `id` is the label in the text, such as R1."""
 
     id: str
-    kind: Literal["research", "questionnaire"]
+    kind: Literal["research"]
     title: str
     url: str | None
     evidence_level: str
     excerpt: str
-    research_doc_id: int | None = None
-    answer_id: int | None = None
+    research_doc_id: int
+
+
+class Background(BaseModel):
+    """One of the user's questionnaire answers. It informs the reply and is never cited."""
+
+    question: str
+    answer: str
+
+
+@dataclass(frozen=True)
+class Retrieval:
+    sources: list[Source]
+    background: list[Background]
 
 
 def research_sources(
@@ -63,25 +76,8 @@ def research_sources(
     ]
 
 
-def questionnaire_sources(answers: Sequence[AnsweredQuestion]) -> list[Source]:
-    """One source per answer with findings. Its excerpt quotes the answer and its best finding."""
-    usable = [answer for answer in answers if answer.findings]
-    sources: list[Source] = []
-    for number, answer in enumerate(usable[:QUESTIONNAIRE_SOURCES], start=1):
-        best = answer.findings[0]
-        sources.append(
-            Source(
-                id=f"Q{number}",
-                kind="questionnaire",
-                title=f"Your answer: {answer.question_text}",
-                url=best.url,
-                evidence_level=best.evidence_level,
-                excerpt=f'You wrote: "{answer.text}" Research on this: {best.finding}',
-                research_doc_id=best.research_doc_id,
-                answer_id=answer.id,
-            )
-        )
-    return sources
+def background_answers(answers: Sequence[AnsweredQuestion]) -> list[Background]:
+    return [Background(question=answer.question_text, answer=answer.text) for answer in answers]
 
 
 def gather(
@@ -90,29 +86,29 @@ def gather(
     *,
     user_id: str,
     query: str,
-) -> list[Source]:
-    """The sources for one message. Never raises: a failed call gives no sources of that kind."""
-    research = _or_none(
+) -> Retrieval:
+    """What the model may cite and know for one message. Never raises: a failure gives nothing."""
+    research = _or_empty(
         "research search",
         lambda: research_sources(
-            knowledge.search(query, RESEARCH_CANDIDATES),
+            knowledge.search(query, RESEARCH_CANDIDATES, user_id),
             min_relevance=settings.min_relevance,
             weights=settings.evidence_weights,
         ),
     )
-    questionnaire = _or_none(
+    background = _or_empty(
         "questionnaire",
-        lambda: questionnaire_sources(knowledge.answers(user_id)),
+        lambda: background_answers(knowledge.answers(user_id)),
     )
-    return [*research, *questionnaire]
+    return Retrieval(sources=research, background=background)
 
 
-def _or_none(what: str, fetch: Callable[[], list[Source]]) -> list[Source]:
+def _or_empty[T](what: str, fetch: Callable[[], list[T]]) -> list[T]:
     try:
         return fetch()
-    except Exception as exc:  # any failure, including a missing token: continue with no sources
+    except Exception as exc:  # any failure, including a missing token: continue with nothing
         logger.warning(
-            "knowledge-service %s failed (%s): continuing with no sources",
+            "knowledge-service %s failed (%s): continuing without it",
             what,
             type(exc).__name__,
         )

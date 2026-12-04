@@ -66,6 +66,9 @@ class SearchIn(BaseModel):
 
     query: str = Field(min_length=1, max_length=1000)
     k: int = Field(default=3, ge=1, le=20)
+    # When set, the research docs behind this user's answer findings are candidates too, scored
+    # the same way. They come back beyond the k best library matches.
+    user_id: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class ResearchChunkOut(BaseModel):

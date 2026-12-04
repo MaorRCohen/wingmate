@@ -81,11 +81,18 @@ class ChatIn(_RequestBody):
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 
 
+class QuestionAnswerIn(_RequestBody):
+    """Passed on to knowledge-service as it is. The user is always the signed-in one."""
+
+    question_id: int
+    text: str
+
+
 class CitationOut(BaseModel):
-    """A source the reply cites. `id` is the label in the text, such as R1 or Q1."""
+    """A source the reply cites. `id` is the label in the text, such as R1."""
 
     id: str
-    kind: Literal["research", "questionnaire"]
+    kind: Literal["research", "memory", "web"]
     title: str
     url: str | None
     evidence_level: str

@@ -119,7 +119,6 @@ class ChatService:
                 part_id=part_id,
                 kind=citation["kind"],
                 research_doc_id=citation["research_doc_id"],
-                answer_id=citation["answer_id"],
                 created_at=now,
             )
             for citation in citations

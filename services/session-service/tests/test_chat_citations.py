@@ -1,7 +1,8 @@
 """Retrieval and verified citations in /chat: what the model sees, and the checks on its reply.
 
 The model and knowledge-service are fakes, so each test sets exactly what the model replies and
-what knowledge-service returns. Synthetic data only (persona "Noa").
+what knowledge-service returns. The questionnaire is background: never a source, never cited.
+Synthetic data only (persona "Noa").
 """
 
 import uuid
@@ -13,10 +14,10 @@ from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from app.agent.prompts import FALLBACK_TEXT, NO_SOURCES_RULES
+from app.agent.prompts import BACKGROUND_RULES, FALLBACK_TEXT, NO_SOURCES_RULES
 from app.agent.retrieval import RESEARCH_CANDIDATES
 from app.db import Citation
-from app.knowledge_client import AnsweredQuestion, FindingHit, ResearchHit
+from app.knowledge_client import AnsweredQuestion, ResearchHit
 from app.safety.classifier import Level
 from fakes import FakeChatModel, FakeClassifier, FakeKnowledge
 from helpers import (
@@ -39,22 +40,8 @@ def research_hit(doc_id: int, *, score: float, level: str = "rct", title: str = 
     )
 
 
-def answered(answer_id: int) -> AnsweredQuestion:
-    return AnsweredQuestion(
-        id=answer_id,
-        question_id=1,
-        question_text="Synthetic question?",
-        text="Synthetic answer.",
-        findings=[
-            FindingHit(
-                research_doc_id=40 + answer_id,
-                title="Synthetic study for an answer",
-                url=None,
-                evidence_level="rct",
-                finding="Synthetic finding.",
-            )
-        ],
-    )
+def answered() -> AnsweredQuestion:
+    return AnsweredQuestion(question_text="Synthetic question?", text="Synthetic answer.")
 
 
 def system_prompt(llm: FakeChatModel, call: int = 0) -> str:
@@ -64,7 +51,7 @@ def system_prompt(llm: FakeChatModel, call: int = 0) -> str:
 def test_research_below_the_threshold_is_neither_shown_to_the_model_nor_cited(
     client: TestClient, llm: FakeChatModel, knowledge: FakeKnowledge
 ):
-    signup(client)
+    user = signup(client).json()
     part_id = start_part(client)
     knowledge.research = [
         research_hit(1, score=0.2, title="Synthetic weak match"),
@@ -73,7 +60,7 @@ def test_research_below_the_threshold_is_neither_shown_to_the_model_nor_cited(
 
     body = send(client, part_id, "I moved here last month.").json()
 
-    assert knowledge.searches == [("I moved here last month.", RESEARCH_CANDIDATES)]
+    assert knowledge.searches == [("I moved here last month.", RESEARCH_CANDIDATES, user["id"])]
     assert "Synthetic good match" in system_prompt(llm)
     assert "Synthetic weak match" not in system_prompt(llm)
     assert body["citations"] == []
@@ -212,34 +199,72 @@ def test_small_talk_without_a_citation_is_fine(
     assert len(llm.calls) == 1
 
 
-def test_a_questionnaire_answer_is_a_source_and_its_citation_is_saved(
+def test_a_questionnaire_answer_is_background_and_never_a_source(
     client: TestClient, engine: Engine, llm: FakeChatModel, knowledge: FakeKnowledge
 ):
-    user = signup(client).json()
+    signup(client)
     part_id = start_part(client)
-    knowledge.answered = [answered(5)]
+    knowledge.answered = [answered()]
     llm.drafts = [
         {
             "text": "Early research suggests a hello helps [Q1].",
             "cited_ids": ["Q1"],
+            "gives_advice": True,
+        },
+        {"text": "How did that feel?"},
+    ]
+
+    body = send(client, part_id, "I moved here last month.").json()
+
+    prompt = system_prompt(llm)
+    background = (
+        "<background>\nQuestion: Synthetic question?\nAnswer: Synthetic answer.\n</background>"
+    )
+    assert BACKGROUND_RULES in prompt
+    assert background in prompt
+    assert "[Q1]" not in prompt  # the answer has no id the model could cite
+    assert NO_SOURCES_RULES in prompt  # background alone gives no source and no advice
+    assert knowledge.answer_requests  # the answers were read for the prompt
+    assert body == {
+        "type": "reply",
+        "text": "How did that feel?",
+        "show_discreet_line": False,
+        "minutes_left": 50,
+        "week_closed": False,
+        "citations": [],
+    }
+    assert saved_citations(engine, part_id) == []
+
+
+def test_the_research_behind_a_users_answer_is_cited_as_research(
+    client: TestClient, engine: Engine, llm: FakeChatModel, knowledge: FakeKnowledge
+):
+    user = signup(client).json()
+    part_id = start_part(client)
+    # knowledge-service adds the research behind the user's findings to the search results.
+    knowledge.research = [research_hit(40, score=0.5, title="Synthetic study for an answer")]
+    llm.drafts = [
+        {
+            "text": "Early research suggests a hello helps [R1].",
+            "cited_ids": ["R1"],
             "gives_advice": True,
         }
     ]
 
     body = send(client, part_id, "I moved here last month.").json()
 
-    assert knowledge.answer_requests == [user["id"]]
+    assert knowledge.searches == [("I moved here last month.", RESEARCH_CANDIDATES, user["id"])]
     assert body["citations"] == [
         {
-            "id": "Q1",
-            "kind": "questionnaire",
-            "title": "Your answer: Synthetic question?",
+            "id": "R1",
+            "kind": "research",
+            "title": "Synthetic study for an answer",
             "url": None,
             "evidence_level": "rct",
-            "excerpt": 'You wrote: "Synthetic answer." Research on this: Synthetic finding.',
+            "excerpt": "Synthetic excerpt 40.",
         }
     ]
-    assert saved_citations(engine, part_id) == [("questionnaire", 45, 5)]
+    assert saved_citations(engine, part_id) == [("research", 40)]
 
 
 def test_cited_sources_are_saved_returned_and_shown_in_the_week_history(
@@ -268,7 +293,7 @@ def test_cited_sources_are_saved_returned_and_shown_in_the_week_history(
             "excerpt": "Synthetic excerpt 4.",
         }
     ]
-    assert saved_citations(engine, part_id) == [("research", 4, None)]
+    assert saved_citations(engine, part_id) == [("research", 4)]
     week_id = week_id_of_part(client, part_id)
     messages = client.get(f"/history/weeks/{week_id}").json()["messages"]
     assert messages[0]["citations"] == []
@@ -289,7 +314,7 @@ def test_deleting_a_week_conversation_deletes_its_citation_rows(
         }
     ]
     send(client, part_id, "I moved here last month.")
-    assert saved_citations(engine, part_id) == [("research", 4, None)]
+    assert saved_citations(engine, part_id) == [("research", 4)]
     week_id = week_id_of_part(client, part_id)
 
     assert client.delete(f"/history/weeks/{week_id}").status_code == 204
@@ -311,10 +336,10 @@ def test_a_stop_never_searches_the_knowledge_service(
     assert knowledge.answer_requests == []
 
 
-def saved_citations(engine: Engine, part_id: str) -> list[tuple[str, int | None, int | None]]:
+def saved_citations(engine: Engine, part_id: str) -> list[tuple[str, int | None]]:
     with Session(engine) as session:
         rows = session.execute(
-            select(Citation.kind, Citation.research_doc_id, Citation.answer_id).where(
+            select(Citation.kind, Citation.research_doc_id).where(
                 Citation.part_id == uuid.UUID(part_id)
             )
         ).all()

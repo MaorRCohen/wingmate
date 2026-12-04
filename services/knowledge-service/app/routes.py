@@ -1,4 +1,7 @@
-"""HTTP routes. Each request gets its own database session."""
+"""HTTP routes. Each request gets its own database session.
+
+Every route here needs the internal token (X-Internal-Token). /health, in wingmate_common, does not.
+"""
 
 from __future__ import annotations
 
@@ -20,8 +23,9 @@ from app.schemas import (
     SearchIn,
 )
 from app.service import KnowledgeService, QuestionNotFound
+from wingmate_common.internal import require_internal_token
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_internal_token)])
 
 UserId = Annotated[str, Path(min_length=1, max_length=64)]
 
@@ -113,7 +117,7 @@ def search_research(payload: SearchIn, service: ServiceDep) -> list[ResearchChun
             chunk_text=hit.doc.chunk_text,
             score=hit.score,
         )
-        for hit in service.search(payload.query, payload.k)
+        for hit in service.search(payload.query, payload.k, payload.user_id)
     ]
 
 

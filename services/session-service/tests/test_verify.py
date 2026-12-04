@@ -5,14 +5,15 @@ from app.agent.verify import ReplyDraft, check
 
 SOURCES = [
     Source(
-        id="R1", kind="research", title="Synthetic R1", url=None, evidence_level="rct", excerpt="x"
-    ),
-    Source(
-        id="R2", kind="research", title="Synthetic R2", url=None, evidence_level="rct", excerpt="x"
-    ),
-    Source(
-        id="R3", kind="research", title="Synthetic R3", url=None, evidence_level="rct", excerpt="x"
-    ),
+        id=f"R{n}",
+        kind="research",
+        title=f"Synthetic R{n}",
+        url=None,
+        evidence_level="rct",
+        excerpt="x",
+        research_doc_id=n,
+    )
+    for n in (1, 2, 3)
 ]
 ALLOWED = "R1, R2, R3"
 NO_CITATION_FEEDBACK = (

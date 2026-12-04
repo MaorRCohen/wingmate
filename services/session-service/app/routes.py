@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 
+import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
@@ -19,6 +21,7 @@ from app.chat import ChatService, CheckInRequired
 from app.clock import Clock
 from app.deps import SessionDep
 from app.history import HistoryService, WeekNotFound
+from app.knowledge_client import KnowledgeUnavailable
 from app.safety.crisis import CrisisService
 from app.schemas import (
     BudgetOut,
@@ -31,6 +34,7 @@ from app.schemas import (
     LoginIn,
     MeOut,
     PartOut,
+    QuestionAnswerIn,
     SignupIn,
     TermsOut,
     HistoryMessageOut,
@@ -239,3 +243,31 @@ def delete_week(
         _history(request, session).delete_conversation(user, week_id)
     except WeekNotFound as exc:
         raise HTTPException(status_code=404, detail="Week not found") from exc
+
+
+def _relay(call: Callable[..., httpx.Response], *args: object) -> Response:
+    """knowledge-service's answer, with its status and body unchanged. Unreachable: 503."""
+    try:
+        upstream = call(*args)
+    except KnowledgeUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Knowledge service is unavailable") from exc
+    return Response(
+        content=upstream.content,
+        status_code=upstream.status_code,
+        media_type=upstream.headers.get("content-type"),
+    )
+
+
+@router.get("/questionnaire", tags=["questionnaire"])
+def get_questionnaire(request: Request, user: CurrentUser) -> Response:
+    return _relay(request.app.state.knowledge.questionnaire, str(user.id))
+
+
+@router.post("/questionnaire/answers", tags=["questionnaire"])
+def save_answer(payload: QuestionAnswerIn, request: Request, user: CurrentUser) -> Response:
+    return _relay(
+        request.app.state.knowledge.save_answer,
+        str(user.id),
+        payload.question_id,
+        payload.text,
+    )
