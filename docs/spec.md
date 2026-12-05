@@ -82,7 +82,7 @@ Design note: inspired by OpenClaw (open-source personal agent) — its "heartbea
 | Safety & compliance | Distress protocol passes 100% of a fixed set of risk-scenario tests in CI · "AI, not a licensed therapist" shown on every conversation screen · 18+ only |
 | Security | Authenticated API (session/JWT) · each user can access only their own data · only session-service is exposed to the internet · secrets only in GitHub Secrets / `.env` on the server, never in the repo |
 | Privacy | Full account delete within 1 minute · user data never used to train models · sensitive text masked in Langfuse · no personal details sent in web-search queries · the demo uses synthetic data only |
-| Grounding | Every answer that gives advice cites a source; research library contains only vetted, legally usable sources, each tagged with an evidence level; research search takes an optional types filter and ranks by a threshold on raw similarity (0.3), then similarity + evidence bonus (high +0.04, medium +0.02, low 0); web results are always labeled as external |
+| Grounding | Every answer that gives advice cites a source; research library contains only vetted, legally usable sources, each tagged with an evidence level; search is ranked by relevance first; evidence level only breaks ties between similarly relevant cards; web results are always labeled as external |
 | Performance | Reply < 8 s (p95) · part summary ready < 30 s, run in the background so the user never waits |
 | Reliability | Every service has a `/health` endpoint · structured errors on every failure · a failed summary is retried by the hourly job · a missed scheduled job runs on the next tick |
 | Observability | Every agent run is traced in Langfuse (steps, sources used, tokens, cost, latency) · one `evidence_level` score per response: the weakest cited research card (high 3, medium 2, low 1); no score when no research card is cited |
@@ -119,7 +119,7 @@ erDiagram
 | **question** | id, order, text, depth (short / deeper), is_required (first 10) | knowledge-service |
 | **answer** | user_id, question_id, text, answered_at | knowledge-service |
 | **answer_finding** | answer_id, research_doc_id, finding (what the research says for this kind of answer) | knowledge-service |
-| **research_doc** | card_id, title, kind (research / team_knowledge), sources ([{label, url}]), finding, agent_can_offer, tags, types (understanding / solution; can be both), evidence_level (high / medium / low), study_design, sample_size, n_studies, mention_to_user, embedding; publisher, url, topic and chunk_text are filled from the card for the older response shape | knowledge-service |
+| **research_doc** | card_id, title, kind (research / team_knowledge), sources ([{label, url}]), finding, agent_can_offer, tags, types (understanding / solution; can be both), evidence_level (high / medium / low), study_design, sample_size, n_studies, mention_to_user, embedding | knowledge-service |
 | **summary** | part_id or week_id, text, created_at | insight-service |
 | **task** | week_id, text, status (open / done / skipped), user_report | insight-service |
 | **notification** | user_id, type (reminder / weekly summary), sent_at | insight-service |
