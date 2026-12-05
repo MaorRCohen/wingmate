@@ -37,10 +37,11 @@ class Settings(BaseSettings):
     checkin_careful_max: int = 6
 
     # Bedrock Guardrail, an extra layer on top of the safety node. Empty id = off (tests and local
-    # runs need nothing). Both or neither: an id without a version refuses to start. Each check
-    # gives up at LLM_TIMEOUT_S and then continues (fail open).
+    # runs need nothing). Both or neither: an id without a version refuses to start. Each
+    # ApplyGuardrail call gives up at GUARDRAIL_TIMEOUT_S and then the turn continues (fail open).
     guardrail_id: str = ""
     guardrail_version: str = ""
+    guardrail_timeout_s: float = 3.0
 
     # Retrieval: a research result or a memory is used only when its similarity to the message is at
     # least this.

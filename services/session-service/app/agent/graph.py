@@ -20,7 +20,14 @@ from app.agent.prompts import FALLBACK_TEXT, system_prompt
 from app.agent.retrieval import SOURCE_ADAPTER, Background, gather, recall
 from app.agent.verify import ReplyDraft, check
 from app.clock import Clock
-from app.guardrail import OFF_LIMITS_TEXT, PROMPT_ATTACK_TEXT, Guardrail, Source, screen
+from app.guardrail import (
+    BLOCKED_INPUT_TEXT,
+    OFF_LIMITS_TEXT,
+    PROMPT_ATTACK_TEXT,
+    Guardrail,
+    Source,
+    screen,
+)
 from app.knowledge_client import KnowledgeClient
 from app.memories import MemoryService
 from app.safety.classifier import Classifier, Level, Turn
@@ -54,6 +61,21 @@ def text_of(message: BaseMessage) -> str:
         elif isinstance(block, dict) and block.get("type") == "text":
             parts.append(block.get("text", ""))
     return "".join(parts)
+
+
+def blocked_input_update(state: ChatState) -> list[AnyMessage]:
+    """When the guardrail blocked this turn's message, the thread gets BLOCKED_INPUT_TEXT in its
+    place. The stored message has the same id, so it is replaced and the original text is no longer
+    in the thread. Empty when the input was not blocked."""
+    if not state["guard_blocked"]:
+        return []
+    original = state["messages"][-1]
+    placeholder = HumanMessage(
+        content=BLOCKED_INPUT_TEXT,
+        id=original.id,
+        additional_kwargs=original.additional_kwargs,
+    )
+    return [placeholder]
 
 
 def build_chat_graph(
@@ -99,7 +121,12 @@ def build_chat_graph(
 
     def guard_input(state: ChatState) -> dict:
         # Runs beside the safety node. A stop still wins: the gate reads the safety result first.
-        checked = screen(guardrail, text_of(state["messages"][-1]), Source.INPUT)
+        checked = screen(
+            guardrail,
+            text_of(state["messages"][-1]),
+            Source.INPUT,
+            timeout_s=settings.guardrail_timeout_s,
+        )
         return {"guard_blocked": checked.blocked, "guard_failed": checked.failed}
 
     def gate(state: ChatState) -> dict:
@@ -108,13 +135,18 @@ def build_chat_graph(
     def prompt_attack(state: ChatState) -> dict:
         text = PROMPT_ATTACK_TEXT  # fixed text, and no model call
         message = AIMessage(content=text, additional_kwargs=stamp())
-        return {"messages": [message], "reply": text, "citations": []}
+        return {
+            "messages": [*blocked_input_update(state), message],
+            "reply": text,
+            "citations": [],
+        }
 
     def stop(state: ChatState) -> dict:
         text = STOP_TEXT
         if state["level"] == Level.IMMINENT.value:
             text = f"{STOP_TEXT}\n{IMMINENT_LINE}"
-        return {"messages": [AIMessage(content=text, additional_kwargs=stamp())], "reply": text}
+        message = AIMessage(content=text, additional_kwargs=stamp())
+        return {"messages": [*blocked_input_update(state), message], "reply": text}
 
     def retrieve(state: ChatState) -> dict:
         query = text_of(state["messages"][-1])
@@ -155,7 +187,7 @@ def build_chat_graph(
         citations = [source.model_dump() for source in sources if source.id in cited]
         # The output check runs on the reply the user would see. A blocked reply is replaced, and
         # its citations go with it, so the saved message and the reply always match.
-        checked = screen(guardrail, text, Source.OUTPUT)
+        checked = screen(guardrail, text, Source.OUTPUT, timeout_s=settings.guardrail_timeout_s)
         if checked.blocked:
             text, citations = OFF_LIMITS_TEXT, []
         message = AIMessage(

@@ -37,11 +37,11 @@
 - Bedrock Guardrail (PR 5, focused): one guardrail, "wingmate-guardrail", created once by `AWS_REGION=us-east-1 python scripts/create_guardrail.py` (admin credentials; prints GUARDRAIL_ID and GUARDRAIL_VERSION for .env; a rerun creates nothing). Off when both GUARDRAIL_ID and GUARDRAIL_VERSION are empty (the default); one without the other refuses to start. The EC2 role needs `bedrock:ApplyGuardrail`.
   - Why only PROMPT_ATTACK (input HIGH, output NONE): the other content filters (hate, violence, sexual, insults, misconduct) would block distress messages, and the distress protocol must reach the user. Distress is the safety node's job. Denied topics are on the reply only (inputAction NONE, outputAction BLOCK): Diagnosis and Medication, so a user may talk about their own diagnosis or medication. Standard tier (Hebrew), with the US cross-region profile us.guardrail.v1:0, which the Standard tier requires.
   - Graph: the input check (source INPUT) runs beside the safety node; the gate waits for both. Safety STOP wins; then a block gets PROMPT_ATTACK_TEXT with no model call. The output check (source OUTPUT) runs on the reply the user would see: a block replaces it with OFF_LIMITS_TEXT and drops its citations. The texts are fixed (app/guardrail.py).
-  - Fail open: a check that errors or times out at LLM_TIMEOUT_S continues the turn and scores guardrail_failed=1. Distress stays fail-safe (the safety node). Langfuse scores on every /chat run: guardrail_blocked, guardrail_failed (0/1).
-  - A slow check counts against CHAT_DEADLINE_S, so a timeout can turn into a 503.
+  - Blocked input: the thread keeps "[message blocked]" in place of the user's message (same message id, so history and the model's context show the placeholder, never the original). This also applies when the safety STOP fired too, so the classifier loses that text as context for later turns.
+  - Fail open: each ApplyGuardrail call gives up at GUARDRAIL_TIMEOUT_S (default 3). The check runs on a worker, so the turn stops waiting at that time even if the client does not. A check that errors or times out continues the turn and scores guardrail_failed=1; it is never a 503. Distress stays fail-safe (the safety node). Langfuse scores on every /chat run: guardrail_blocked, guardrail_failed (0/1).
 
 ## Known limitations
 - Langfuse keeps masked traces (UUID only, no content) after an account delete.
 - HTTP without TLS in the demo.
 - No DB migrations yet: a new column such as user.deleting_at needs a fresh session schema.
-- A message the guardrail blocks stays in the week's thread like any other message, so later replies in that week can see it in the model's context.
+- The LangGraph checkpoint tables keep older checkpoints. A blocked message is replaced in the latest thread state, but its original text still sits in older checkpoint_blobs and checkpoint_writes rows until the week's thread is deleted.

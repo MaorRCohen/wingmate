@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import threading
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -24,14 +25,16 @@ class FakeGuardrail:
     """Stands in for the Bedrock guardrail. Blocks the sources a test names, or fails every check.
 
     `block(source)` makes every check on that source a block. `fail(error)` makes every check raise.
-    Nothing is blocked by default. `calls` records each check as (source, text), so a test can see
-    what was checked.
+    `hold(gate)` makes every check wait for the threading.Event `gate` (at most 5 seconds), so a
+    test can make the guardrail slow. `clear()` removes the blocks and failures. Nothing is blocked
+    by default. `calls` records each check as (source, text), so a test can see what was checked.
     """
 
     def __init__(self) -> None:
         self.blocked_sources: set[Source] = set()
         self.calls: list[tuple[Source, str]] = []
         self._error: Exception | None = None
+        self._gate: threading.Event | None = None
 
     def block(self, source: Source) -> None:
         self.blocked_sources.add(source)
@@ -39,8 +42,17 @@ class FakeGuardrail:
     def fail(self, error: Exception) -> None:
         self._error = error
 
+    def hold(self, gate: threading.Event) -> None:
+        self._gate = gate
+
+    def clear(self) -> None:
+        self.blocked_sources.clear()
+        self._error = None
+
     def check(self, text: str, source: Source) -> bool:
         self.calls.append((source, text))
+        if self._gate is not None:
+            self._gate.wait(timeout=5)
         if self._error is not None:
             raise self._error
         return source in self.blocked_sources
