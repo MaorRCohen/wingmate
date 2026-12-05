@@ -119,12 +119,16 @@ class Budget:
         self._session.commit()
         return part, True
 
-    def record_message(self, part: Part) -> bool:
-        """Counts the time since the last message. True when this message closes the week."""
+    def record_message(self, part: Part, at: datetime | None = None) -> bool:
+        """Counts the time since the last message. True when this message closes the week.
+
+        `at` is when the message arrived. The chat records it after the reply, so it passes that
+        time in; the gap is counted to the arrival, not to the moment of the write.
+        """
         if part.status != ACTIVE:
             raise PartNotActive()
         week = self._session.get(Week, part.week_id)
-        now = self._clock()
+        now = at if at is not None else self._clock()
         gap = 0  # the first message of a part adds nothing
         # While the part is in crisis, time is not counted: the gap is 0 until a check-in clears it.
         if part.last_activity_at is not None and part.crisis_since is None:

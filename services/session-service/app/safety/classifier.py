@@ -11,10 +11,9 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Protocol
 
-import boto3
 from botocore.client import BaseClient
-from botocore.config import Config
 
+from app.bedrock import bedrock_runtime_client
 from app.settings import Settings
 
 TOOL_NAME = "report_level"
@@ -84,16 +83,7 @@ TOOL_CONFIG: dict[str, Any] = {
 
 def build_classifier_client(settings: Settings) -> BaseClient:
     """A Bedrock runtime client whose calls give up after SAFETY_TIMEOUT_S, with no retry."""
-    timeout = settings.safety_timeout_s
-    return boto3.client(
-        "bedrock-runtime",
-        region_name=settings.aws_region,
-        config=Config(
-            connect_timeout=timeout,
-            read_timeout=timeout,
-            retries={"max_attempts": 0},  # botocore counts retries, so 0 means one attempt
-        ),
-    )
+    return bedrock_runtime_client(settings.aws_region, settings.safety_timeout_s)
 
 
 class BedrockClassifier:

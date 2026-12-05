@@ -18,7 +18,7 @@ from app.budget import (
     PartNotFound,
     WeekExhausted,
 )
-from app.chat import ChatService, CheckInRequired
+from app.chat import TOO_SLOW_MESSAGE, ChatService, ChatTooSlow, CheckInRequired
 from app.clock import Clock
 from app.deletion import (
     RETRY_MESSAGE,
@@ -79,7 +79,10 @@ def _chat(request: Request, session: Session) -> ChatService:
         clock=state.clock,
         budget=_budget(request, session),
         crisis=_crisis(request, session),
-        graph=state.graph,
+        build_graph=state.build_graph,
+        checkpointer=state.checkpointer,
+        pool=state.graph_pool,
+        deadline_s=state.settings.chat_deadline_s,
         insight=state.insight,
         tracing=state.tracing,
     )
@@ -253,6 +256,8 @@ def chat(
         raise HTTPException(status_code=409, detail="part is not active") from exc
     except CheckInRequired as exc:
         raise HTTPException(status_code=409, detail="check-in required") from exc
+    except ChatTooSlow as exc:
+        raise HTTPException(status_code=503, detail=TOO_SLOW_MESSAGE) from exc
     if result.kind == "stop":
         return ChatStopOut(text=result.text)
     return ChatReplyOut(

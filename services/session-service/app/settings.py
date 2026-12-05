@@ -20,6 +20,13 @@ class Settings(BaseSettings):
     # The weekly reset is counted in this zone: each week starts at 00:00 on the signup weekday.
     week_timezone: str = "Asia/Jerusalem"
 
+    # Bedrock: each chat-model and embedding call gives up after this many seconds, with no
+    # automatic retry. The one citation retry in a reply is our own. The safety classifier keeps
+    # SAFETY_TIMEOUT_S: its fail-safe path must answer well before the chat deadline.
+    llm_timeout_s: float = 20.0
+    # The whole /chat request. Past it, the reply is not written and the client gets a 503.
+    chat_deadline_s: float = 25.0
+
     # Safety: the classifier reads the message with this many recent messages before it.
     safety_context_messages: int = 6
     # The classifier call gives up after this many seconds. A failure takes the fail-safe path.

@@ -1,22 +1,31 @@
-"""One chat turn: the budget counts the message, then the graph decides and answers.
+"""One chat turn: the graph answers within the deadline, and only then is the turn written.
 
-Order matters. The budget counts the message first, so the time before a crisis still counts. Then
-the graph runs safety and either the stop text or one model reply, and the crisis rules record the
-outcome. A message that uses up the week's budget is reported in the reply and to insight-service.
-Each cited source is saved as a citation row for the part: a research doc id or a memory key.
+The graph runs on a worker thread with what is left of CHAT_DEADLINE_S. Its checkpoint writes are
+buffered, so a reply that misses the deadline leaves nothing behind: no checkpoint, no budget time.
+A reply in time is written in this order: the budget counts the message (at its arrival time, so
+the time before a crisis still counts), the buffered checkpoints are flushed, the crisis rules
+record the outcome, and the citations are saved. A message that uses up the week's budget is
+reported in the reply and to insight-service. Each cited source is a citation row for the part.
 """
 
 from __future__ import annotations
 
+import contextvars
 import logging
+import time
 import uuid
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
 from langchain_core.messages import HumanMessage
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from sqlalchemy.orm import Session
 
+from app.agent.deferred import DeferredCheckpointer
 from app.budget import ACTIVE, Budget, PartNotActive
 from app.clock import Clock
 from app.db import Citation, User
@@ -28,9 +37,19 @@ from app.tracing import RISK_SCORES, ChatRun, Tracing
 
 logger = logging.getLogger(__name__)
 
+# Worker threads for graph runs. A run that misses its deadline keeps its worker until it ends.
+GRAPH_WORKERS = 16
+
 
 class CheckInRequired(Exception):
     """The part is in crisis. Only a check-in clears it."""
+
+
+TOO_SLOW_MESSAGE = "Taking too long, please try again"
+
+
+class ChatTooSlow(Exception):
+    """The reply did not finish within CHAT_DEADLINE_S. Nothing was written for the message."""
 
 
 @dataclass(frozen=True)
@@ -51,7 +70,10 @@ class ChatService:
         clock: Clock,
         budget: Budget,
         crisis: CrisisService,
-        graph: Any,
+        build_graph: Callable[[BaseCheckpointSaver], Any],
+        checkpointer: BaseCheckpointSaver,
+        pool: ThreadPoolExecutor,
+        deadline_s: float,
         insight: InsightClient,
         tracing: Tracing,
     ) -> None:
@@ -59,12 +81,16 @@ class ChatService:
         self._clock = clock
         self._budget = budget
         self._crisis = crisis
-        self._graph = graph
+        self._build_graph = build_graph
+        self._checkpointer = checkpointer
+        self._pool = pool
+        self._deadline_s = deadline_s
         self._insight = insight
         self._tracing = tracing
 
     def send(self, user: User, part_id: uuid.UUID, text: str) -> ChatResult:
-        """Raises PartNotFound or PartNotActive, or CheckInRequired while the part is in crisis."""
+        """Raises PartNotFound or PartNotActive, CheckInRequired while in crisis, or ChatTooSlow."""
+        started = time.monotonic()
         part = self._budget.part_for_user(user, part_id)
         if part.status != ACTIVE:
             raise PartNotActive()
@@ -72,18 +98,26 @@ class ChatService:
             raise CheckInRequired()
 
         careful_mode = part.careful_mode
-        week_closed = self._budget.record_message(part)
         now = self._clock()
         message = HumanMessage(content=text, additional_kwargs={"created_at": now.isoformat()})
         run = self._tracing.start_run(user, part.week_id)
+        deferred = DeferredCheckpointer(self._checkpointer)
+        graph = self._build_graph(deferred)
+        remaining = self._deadline_s - (time.monotonic() - started)
         with run.attributes():
-            state = self._graph.invoke(
+            state = self._run_before(
+                remaining,
+                graph,
                 {"messages": [message], "careful_mode": careful_mode, "user_id": str(user.id)},
-                config={
+                {
                     "configurable": {"thread_id": part.langgraph_thread_id},
                     "callbacks": run.callbacks,
                 },
             )
+
+        # The reply made its deadline: from here the turn is written. Nothing above has been.
+        week_closed = self._budget.record_message(part, at=now)
+        deferred.flush()
         level = Level(state["level"]) if state["level"] is not None else None
         assessment = Assessment(action=Action(state["action"]), level=level)
         self._crisis.record_outcome(user, part, assessment)
@@ -108,6 +142,28 @@ class ChatService:
             week_closed=week_closed,
             citations=citations,
         )
+
+    def _run_before(
+        self,
+        timeout_s: float,
+        graph: Any,
+        graph_input: dict[str, Any],
+        config: dict[str, Any],
+    ) -> dict[str, Any]:
+        """The graph's final state, if the run ends within timeout_s. Otherwise ChatTooSlow.
+
+        The run goes to a worker thread with a copy of this request's context, so the trace
+        attributes carry over. A run that misses the limit goes on until it ends, but its writes
+        stay in the deferred buffer, which nobody flushes.
+        """
+        future = self._pool.submit(
+            contextvars.copy_context().run, graph.invoke, graph_input, config=config
+        )
+        try:
+            return future.result(timeout=max(timeout_s, 0.0))
+        except FutureTimeout as exc:
+            future.cancel()  # a run still queued for a worker never starts
+            raise ChatTooSlow() from exc
 
     def _save_citations(
         self, part_id: uuid.UUID, citations: list[dict[str, Any]], now: datetime
