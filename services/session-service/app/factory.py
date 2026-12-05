@@ -24,6 +24,7 @@ from app.agent.memory_store import postgres_memory_store
 from app.chat import GRAPH_WORKERS
 from app.clock import Clock
 from app.db import create_schema
+from app.guardrail import Guardrail
 from app.insight_client import InsightClient
 from app.internal_api import router as internal_router
 from app.knowledge_client import KnowledgeClient
@@ -65,6 +66,7 @@ def create_session_app(
     embeddings: Embeddings,
     tracing: Tracing | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    guardrail: Guardrail | None = None,  # None: the Bedrock Guardrail is off
 ) -> FastAPI:
     check_time_limits(settings)
     graph_pool = ThreadPoolExecutor(max_workers=GRAPH_WORKERS, thread_name_prefix="chat-graph")
@@ -90,6 +92,7 @@ def create_session_app(
                     checkpointer=saver,
                     clock=clock,
                     settings=settings,
+                    guardrail=guardrail,
                 )
 
             app.state.build_graph = build_graph

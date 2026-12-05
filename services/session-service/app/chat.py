@@ -128,6 +128,8 @@ class ChatService:
             assessment,
             n_sources=len(state["sources"]),
             cited_ids=[citation["id"] for citation in citations],
+            guard_blocked=state["guard_blocked"],
+            guard_failed=state["guard_failed"],
         )
         if week_closed:
             self._tell_insight_week_closed(user, part.week_id)
@@ -189,12 +191,16 @@ class ChatService:
         *,
         n_sources: int,
         cited_ids: list[str],
+        guard_blocked: bool,
+        guard_failed: bool,
     ) -> None:
         """Numbers only, plus the cited ids. A failed classifier has no risk level, so no score."""
         if assessment.level is not None:
             run.score("risk_level", RISK_SCORES[assessment.level])
         run.score("classifier_failed", int(assessment.level is None))
         run.score("stopped", int(assessment.action is Action.STOP))
+        run.score("guardrail_blocked", int(guard_blocked))
+        run.score("guardrail_failed", int(guard_failed))
         run.score("has_citation", int(bool(cited_ids)))
         run.score("n_sources", n_sources)
         run.record_cited_ids(cited_ids)

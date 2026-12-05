@@ -28,7 +28,14 @@ from app.insight_client import InsightClient
 from app.safety.classifier import Level
 from app.service import AccountService
 from app.settings import Settings
-from fakes import FakeChatModel, FakeClassifier, FakeEmbeddings, FakeKnowledge, FakeSleep
+from fakes import (
+    FakeChatModel,
+    FakeClassifier,
+    FakeEmbeddings,
+    FakeGuardrail,
+    FakeKnowledge,
+    FakeSleep,
+)
 from helpers import (
     NOA_BIRTH_DATE,
     NOA_EMAIL,
@@ -94,6 +101,13 @@ def knowledge() -> FakeKnowledge:
 
 
 @pytest.fixture
+def guardrail() -> FakeGuardrail:
+    # Stands in for the Bedrock guardrail: no network. It passes everything unless a test blocks
+    # or fails it.
+    return FakeGuardrail()
+
+
+@pytest.fixture
 def sleep() -> FakeSleep:
     # Stands in for time.sleep: the account delete's second sweep waits with it, and no test waits.
     return FakeSleep()
@@ -123,6 +137,7 @@ def app(
     classifier: FakeClassifier,
     embeddings: FakeEmbeddings,
     sleep: FakeSleep,
+    guardrail: FakeGuardrail,
 ) -> FastAPI:
     return create_session_app(
         engine=engine,
@@ -134,6 +149,7 @@ def app(
         classifier=classifier,
         embeddings=embeddings,
         sleep=sleep,
+        guardrail=guardrail,
     )
 
 

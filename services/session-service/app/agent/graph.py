@@ -1,8 +1,10 @@
-"""The chat graph: safety first, then the fixed stop text, or retrieve sources and a verified reply.
+"""The chat graph: the safety node and the guardrail's input check run side by side. A stop wins;
+then a blocked message gets its fixed text; otherwise retrieve sources and write a verified reply,
+which the guardrail's output check passes before the user sees it.
 
 One run handles one user message. The caller adds the message to the state, and the checkpointer
-keeps the whole conversation under the week's thread id. A stop never calls the model or the
-knowledge service.
+keeps the whole conversation under the week's thread id. A stop or a blocked message never calls
+the model or the knowledge service.
 """
 
 from typing import Annotated, TypedDict
@@ -18,6 +20,7 @@ from app.agent.prompts import FALLBACK_TEXT, system_prompt
 from app.agent.retrieval import SOURCE_ADAPTER, Background, gather, recall
 from app.agent.verify import ReplyDraft, check
 from app.clock import Clock
+from app.guardrail import OFF_LIMITS_TEXT, PROMPT_ATTACK_TEXT, Guardrail, Source, screen
 from app.knowledge_client import KnowledgeClient
 from app.memories import MemoryService
 from app.safety.classifier import Classifier, Level, Turn
@@ -36,6 +39,8 @@ class ChatState(TypedDict):
     background: list[dict]  # the Background dicts the model may use, never cite (set by retrieve)
     citations: list[dict]  # the source dicts this reply cites; empty for a stop (set by respond)
     reply: str  # the text this turn shows the user
+    guard_blocked: bool  # the guardrail blocked this turn's message or reply (guard_input, respond)
+    guard_failed: bool  # a guardrail check failed and the turn went on (guard_input, respond)
 
 
 def text_of(message: BaseMessage) -> str:
@@ -60,6 +65,7 @@ def build_chat_graph(
     checkpointer: BaseCheckpointSaver,
     clock: Clock,
     settings: Settings,
+    guardrail: Guardrail | None = None,
 ) -> CompiledStateGraph:
     """Compiles the graph. Every message gets created_at from the clock, so history can show it."""
 
@@ -90,6 +96,19 @@ def build_chat_graph(
             "background": [],
             "citations": [],
         }
+
+    def guard_input(state: ChatState) -> dict:
+        # Runs beside the safety node. A stop still wins: the gate reads the safety result first.
+        checked = screen(guardrail, text_of(state["messages"][-1]), Source.INPUT)
+        return {"guard_blocked": checked.blocked, "guard_failed": checked.failed}
+
+    def gate(state: ChatState) -> dict:
+        return {}  # a join: the routing after it reads the results of both branches
+
+    def prompt_attack(state: ChatState) -> dict:
+        text = PROMPT_ATTACK_TEXT  # fixed text, and no model call
+        message = AIMessage(content=text, additional_kwargs=stamp())
+        return {"messages": [message], "reply": text, "citations": []}
 
     def stop(state: ChatState) -> dict:
         text = STOP_TEXT
@@ -134,23 +153,48 @@ def build_chat_graph(
         if verdict.feedback is None:
             text, cited = verdict.text, verdict.cited_ids
         citations = [source.model_dump() for source in sources if source.id in cited]
+        # The output check runs on the reply the user would see. A blocked reply is replaced, and
+        # its citations go with it, so the saved message and the reply always match.
+        checked = screen(guardrail, text, Source.OUTPUT)
+        if checked.blocked:
+            text, citations = OFF_LIMITS_TEXT, []
         message = AIMessage(
             content=text,
             additional_kwargs={**stamp(), "citations": citations},
         )
-        return {"messages": [message], "reply": text, "citations": citations}
+        return {
+            "messages": [message],
+            "reply": text,
+            "citations": citations,
+            "guard_blocked": checked.blocked,
+            "guard_failed": state["guard_failed"] or checked.failed,
+        }
 
     def route(state: ChatState) -> str:
-        return "stop" if state["action"] == Action.STOP.value else "retrieve"
+        if state["action"] == Action.STOP.value:
+            return "stop"
+        if state["guard_blocked"]:
+            return "prompt_attack"
+        return "retrieve"
 
     builder = StateGraph(ChatState)
     builder.add_node("safety", safety)
+    builder.add_node("guard_input", guard_input)
+    builder.add_node("gate", gate)
     builder.add_node("stop", stop)
+    builder.add_node("prompt_attack", prompt_attack)
     builder.add_node("retrieve", retrieve)
     builder.add_node("respond", respond)
     builder.add_edge(START, "safety")
-    builder.add_conditional_edges("safety", route, {"stop": "stop", "retrieve": "retrieve"})
+    builder.add_edge(START, "guard_input")
+    builder.add_edge(["safety", "guard_input"], "gate")  # waits for both branches
+    builder.add_conditional_edges(
+        "gate",
+        route,
+        {"stop": "stop", "prompt_attack": "prompt_attack", "retrieve": "retrieve"},
+    )
     builder.add_edge("retrieve", "respond")
     builder.add_edge("stop", END)
+    builder.add_edge("prompt_attack", END)
     builder.add_edge("respond", END)
     return builder.compile(checkpointer=checkpointer)

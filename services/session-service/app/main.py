@@ -4,6 +4,7 @@ from app.agent.llm import build_chat_model, build_embeddings
 from app.clock import utc_now
 from app.db import make_engine
 from app.factory import SERVICE_NAME, create_session_app
+from app.guardrail import build_guardrail
 from app.insight_client import InsightClient
 from app.knowledge_client import KnowledgeClient
 from app.safety.classifier import BedrockClassifier, build_classifier_client
@@ -25,6 +26,7 @@ app = create_session_app(
         context_messages=settings.safety_context_messages,
     ),
     tracing=Tracing.from_settings(settings),
+    guardrail=build_guardrail(settings),
 )
 
 __all__ = ["SERVICE_NAME", "app"]

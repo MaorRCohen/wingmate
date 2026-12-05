@@ -15,8 +15,35 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableLambda
 from pydantic import Field
 
+from app.guardrail import Source
 from app.knowledge_client import AnsweredQuestion, ResearchHit
 from app.safety.classifier import Level, Turn
+
+
+class FakeGuardrail:
+    """Stands in for the Bedrock guardrail. Blocks the sources a test names, or fails every check.
+
+    `block(source)` makes every check on that source a block. `fail(error)` makes every check raise.
+    Nothing is blocked by default. `calls` records each check as (source, text), so a test can see
+    what was checked.
+    """
+
+    def __init__(self) -> None:
+        self.blocked_sources: set[Source] = set()
+        self.calls: list[tuple[Source, str]] = []
+        self._error: Exception | None = None
+
+    def block(self, source: Source) -> None:
+        self.blocked_sources.add(source)
+
+    def fail(self, error: Exception) -> None:
+        self._error = error
+
+    def check(self, text: str, source: Source) -> bool:
+        self.calls.append((source, text))
+        if self._error is not None:
+            raise self._error
+        return source in self.blocked_sources
 
 
 class FakeClassifier:

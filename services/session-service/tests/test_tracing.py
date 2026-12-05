@@ -29,10 +29,11 @@ from app import tracing
 from app.db import User
 from app.factory import create_session_app
 from app.knowledge_client import ResearchHit
+from app.guardrail import Source
 from app.safety.classifier import Level
 from app.settings import Settings
 from app.tracing import ALLOWED_KEYS, REDACTED, Tracing, mask_otel_spans, mask_text
-from fakes import FakeChatModel, FakeClassifier, FakeEmbeddings, FakeKnowledge
+from fakes import FakeChatModel, FakeClassifier, FakeEmbeddings, FakeGuardrail, FakeKnowledge
 from helpers import (
     NOA_EMAIL,
     NOA_PASSWORD,
@@ -94,6 +95,7 @@ def traced(
     knowledge: FakeKnowledge,
     llm: FakeChatModel,
     classifier: FakeClassifier,
+    guardrail: FakeGuardrail,
     langfuse_client: Langfuse,
     public_key: str,
 ) -> Iterator[TestClient]:
@@ -107,6 +109,7 @@ def traced(
         classifier=classifier,
         embeddings=FakeEmbeddings(),
         tracing=Tracing(langfuse_client, public_key=public_key),
+        guardrail=guardrail,
     )
     with TestClient(app) as test_client:
         yield test_client
@@ -265,6 +268,8 @@ def test_a_safe_message_sends_its_scores_to_its_trace(
         "stopped": 0,
         "has_citation": 0,
         "n_sources": 0,
+        "guardrail_blocked": 0,
+        "guardrail_failed": 0,
     }
 
 
@@ -288,6 +293,8 @@ def test_a_stop_sends_the_imminent_risk_and_stopped_scores(
         "stopped": 1,
         "has_citation": 0,
         "n_sources": 0,
+        "guardrail_blocked": 0,
+        "guardrail_failed": 0,
     }
 
 
@@ -323,10 +330,50 @@ def test_a_cited_reply_sends_has_citation_n_sources_and_the_cited_ids(
         "stopped": 0,
         "has_citation": 1,
         "n_sources": 1,
+        "guardrail_blocked": 0,
+        "guardrail_failed": 0,
     }
     (citation_span,) = [span for span in spans if span.name == "citations"]
     assert citation_span.attributes["langfuse.observation.metadata.cited_ids"] == '["R1"]'
     assert {"user.id", "session.id"} <= set(citation_span.attributes)
+
+
+def test_a_prompt_attack_sends_the_guardrail_blocked_score(
+    traced: TestClient,
+    guardrail: FakeGuardrail,
+    langfuse_client: Langfuse,
+    exporter: InMemorySpanExporter,
+    score_requests: list[dict[str, Any]],
+):
+    signup(traced)
+    part_id = start_part(traced)
+    guardrail.block(Source.INPUT)
+    send(traced, part_id, REAL_MESSAGE)
+
+    spans = flushed_spans(langfuse_client, exporter)
+
+    scores = scores_for(score_requests, trace_id_of(spans))
+    assert scores["guardrail_blocked"] == 1
+    assert scores["guardrail_failed"] == 0
+
+
+def test_a_failed_guardrail_sends_the_guardrail_failed_score(
+    traced: TestClient,
+    guardrail: FakeGuardrail,
+    langfuse_client: Langfuse,
+    exporter: InMemorySpanExporter,
+    score_requests: list[dict[str, Any]],
+):
+    signup(traced)
+    part_id = start_part(traced)
+    guardrail.fail(TimeoutError("synthetic timeout"))
+    send(traced, part_id, REAL_MESSAGE)
+
+    spans = flushed_spans(langfuse_client, exporter)
+
+    scores = scores_for(score_requests, trace_id_of(spans))
+    assert scores["guardrail_failed"] == 1
+    assert scores["guardrail_blocked"] == 0
 
 
 def test_a_classifier_failure_sends_classifier_failed_one(
