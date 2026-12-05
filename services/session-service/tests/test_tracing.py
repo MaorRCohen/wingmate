@@ -377,7 +377,7 @@ def test_a_failed_guardrail_sends_the_guardrail_failed_score(
     assert scores["guardrail_blocked"] == 0
 
 
-def test_each_cited_card_sends_one_evidence_level_score(
+def test_one_evidence_score_for_the_weakest_cited_card(
     traced: TestClient,
     knowledge: FakeKnowledge,
     llm: FakeChatModel,
@@ -416,7 +416,24 @@ def test_each_cited_card_sends_one_evidence_level_score(
         for item in score_requests
         if item["traceId"] == trace_id and item["name"] == "evidence_level"
     ]
-    assert sorted(values) == [1.0, 3.0]  # low = 1, high = 3
+    assert values == [1.0]  # one score, for the low card: the weakest of the high and low cards
+
+
+def test_no_citation_sends_no_evidence_score_at_all(
+    traced: TestClient,
+    langfuse_client: Langfuse,
+    exporter: InMemorySpanExporter,
+    score_requests: list[dict[str, Any]],
+):
+    signup(traced)
+    part_id = start_part(traced)
+    send(traced, part_id, REAL_MESSAGE)
+
+    spans = flushed_spans(langfuse_client, exporter)
+
+    scores = scores_for(score_requests, trace_id_of(spans))
+    assert "evidence_level" not in scores
+    assert not [item for item in score_requests if item["name"] == "evidence_level"]
 
 
 def test_a_cited_card_with_an_unknown_level_sends_no_evidence_score(

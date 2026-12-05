@@ -73,7 +73,7 @@ def test_relevance_comes_first_so_a_clearly_more_relevant_card_is_cited_first(
 ):
     signup(client)
     part_id = start_part(client)
-    # 0.8 and 0.6 are different relevance bands: the medium card wins although the high one is
+    # 0.6 high scores 0.64 and 0.8 medium scores 0.82: the medium card wins although the high one is
     # better evidence.
     knowledge.research = [
         research_hit(1, score=0.6, level="high", title="Synthetic high-evidence study"),

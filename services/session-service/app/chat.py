@@ -201,16 +201,19 @@ class ChatService:
         guard_failed: bool,
     ) -> None:
         """Numbers only, plus the cited ids. A failed classifier has no risk level, so no score.
-        One evidence_level score per cited research card (high 3, medium 2, low 1)."""
+        One evidence_level score for the weakest cited research card (high 3, medium 2, low 1). No
+        cited research card means no evidence_level score at all."""
         if assessment.level is not None:
             run.score("risk_level", RISK_SCORES[assessment.level])
         run.score("classifier_failed", int(assessment.level is None))
         run.score("stopped", int(assessment.action is Action.STOP))
         run.score("guardrail_blocked", int(guard_blocked))
         run.score("guardrail_failed", int(guard_failed))
-        for level in cited_evidence_levels:
-            if level in EVIDENCE_SCORES:
-                run.score("evidence_level", EVIDENCE_SCORES[level])
+        known = [
+            EVIDENCE_SCORES[level] for level in cited_evidence_levels if level in EVIDENCE_SCORES
+        ]
+        if known:
+            run.score("evidence_level", min(known))  # the weakest cited research card
         run.score("has_citation", int(bool(cited_ids)))
         run.score("n_sources", n_sources)
         run.record_cited_ids(cited_ids)
