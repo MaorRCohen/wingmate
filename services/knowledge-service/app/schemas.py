@@ -44,10 +44,21 @@ class AnswerOut(BaseModel):
     findings: list[FindingOut]
 
 
+class AnsweredOut(BaseModel):
+    """One of the user's answers, with its question's text and the findings mapped to it."""
+
+    id: int
+    question_id: int
+    question_text: str
+    text: str
+    findings: list[FindingOut]
+
+
 class QuestionnaireOut(BaseModel):
     answered_count: int
     next_question: QuestionOut | None
     can_skip: bool
+    answers: list[AnsweredOut]  # in question order, best finding first within each answer
 
 
 class SearchIn(BaseModel):
@@ -55,6 +66,9 @@ class SearchIn(BaseModel):
 
     query: str = Field(min_length=1, max_length=1000)
     k: int = Field(default=3, ge=1, le=20)
+    # When set, the research docs behind this user's answer findings are candidates too, scored
+    # the same way. They come back beyond the k best library matches.
+    user_id: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class ResearchChunkOut(BaseModel):

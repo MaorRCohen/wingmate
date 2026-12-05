@@ -1,4 +1,7 @@
-"""HTTP routes. Each request gets its own database session."""
+"""HTTP routes. Each request gets its own database session.
+
+Every route here needs the internal token (X-Internal-Token). /health, in wingmate_common, does not.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +11,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from sqlalchemy.orm import Session
 
+from app.db import AnswerFinding, ResearchDoc
 from app.schemas import (
+    AnsweredOut,
     AnswerIn,
     AnswerOut,
     FindingOut,
@@ -18,8 +23,9 @@ from app.schemas import (
     SearchIn,
 )
 from app.service import KnowledgeService, QuestionNotFound
+from wingmate_common.internal import require_internal_token
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_internal_token)])
 
 UserId = Annotated[str, Path(min_length=1, max_length=64)]
 
@@ -39,6 +45,17 @@ def get_service(request: Request, session: SessionDep) -> KnowledgeService:
 ServiceDep = Annotated[KnowledgeService, Depends(get_service)]
 
 
+def _finding_out(finding: AnswerFinding, doc: ResearchDoc) -> FindingOut:
+    return FindingOut(
+        research_doc_id=doc.id,
+        title=doc.title,
+        publisher=doc.publisher,
+        url=doc.url,
+        evidence_level=doc.evidence_level,
+        finding=finding.finding,
+    )
+
+
 @router.get("/questions", response_model=list[QuestionOut], tags=["questionnaire"])
 def list_questions(service: ServiceDep) -> list[QuestionOut]:
     return [QuestionOut.model_validate(question) for question in service.list_questions()]
@@ -50,17 +67,7 @@ def save_answer(payload: AnswerIn, service: ServiceDep) -> AnswerOut:
         answer = service.save_answer(payload.user_id, payload.question_id, payload.text)
     except QuestionNotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    findings = [
-        FindingOut(
-            research_doc_id=doc.id,
-            title=doc.title,
-            publisher=doc.publisher,
-            url=doc.url,
-            evidence_level=doc.evidence_level,
-            finding=finding.finding,
-        )
-        for finding, doc in service.list_findings(answer.id)
-    ]
+    findings = [_finding_out(finding, doc) for finding, doc in service.list_findings(answer.id)]
     return AnswerOut(
         id=answer.id,
         user_id=answer.user_id,
@@ -79,10 +86,21 @@ def get_questionnaire(user_id: UserId, service: ServiceDep) -> QuestionnaireOut:
     next_question = (
         QuestionOut.model_validate(status.next_question) if status.next_question else None
     )
+    answers = [
+        AnsweredOut(
+            id=item.answer.id,
+            question_id=item.question.id,
+            question_text=item.question.text,
+            text=item.answer.text,
+            findings=[_finding_out(finding, doc) for finding, doc in item.findings],
+        )
+        for item in service.answered(user_id)
+    ]
     return QuestionnaireOut(
         answered_count=status.answered_count,
         next_question=next_question,
         can_skip=status.can_skip,
+        answers=answers,
     )
 
 
@@ -99,7 +117,7 @@ def search_research(payload: SearchIn, service: ServiceDep) -> list[ResearchChun
             chunk_text=hit.doc.chunk_text,
             score=hit.score,
         )
-        for hit in service.search(payload.query, payload.k)
+        for hit in service.search(payload.query, payload.k, payload.user_id)
     ]
 
 

@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from helpers import assert_error_format
+from helpers import assert_error_format, post_answer, question_ids
 
 CHUNK_FIELDS = {"id", "title", "publisher", "url", "evidence_level", "topic", "chunk_text", "score"}
 
@@ -57,3 +57,42 @@ def test_invalid_search_returns_structured_422(client: TestClient, payload: dict
     body = response.json()
     assert_error_format(body)
     assert body["error"]["code"] == "validation_error"
+
+
+def test_with_a_user_id_the_research_behind_that_users_findings_is_a_candidate(
+    client: TestClient, add_research_doc
+):
+    add_research_doc(title="Synthetic closer study", chunk_text="volcano lava geology eruption")
+    add_research_doc(title="Synthetic mapped study", chunk_text="moving city friends routine")
+    post_answer(client, "noa", question_ids(client)[0], "moving city friends routine")
+    mapped_ids = {
+        finding["research_doc_id"]
+        for answer in get_answers(client, "noa")
+        for finding in answer["findings"]
+    }
+
+    without_user = client.post("/research/search", json={"query": "volcano lava", "k": 1}).json()
+    with_user = client.post(
+        "/research/search", json={"query": "volcano lava", "k": 1, "user_id": "noa"}
+    ).json()
+
+    assert len(without_user) == 1
+    assert mapped_ids
+    assert mapped_ids <= {chunk["id"] for chunk in with_user}
+    assert with_user[0]["id"] == without_user[0]["id"]  # the best library match still comes first
+
+
+def test_the_findings_of_another_user_are_not_candidates(client: TestClient, add_research_doc):
+    add_research_doc(title="Synthetic closer study", chunk_text="volcano lava geology eruption")
+    add_research_doc(title="Synthetic mapped study", chunk_text="moving city friends routine")
+    post_answer(client, "noa", question_ids(client)[0], "moving city friends routine")
+
+    other = client.post(
+        "/research/search", json={"query": "volcano lava", "k": 1, "user_id": "someone-else"}
+    ).json()
+
+    assert len(other) == 1
+
+
+def get_answers(client: TestClient, user_id: str) -> list[dict]:
+    return client.get(f"/users/{user_id}/questionnaire").json()["answers"]

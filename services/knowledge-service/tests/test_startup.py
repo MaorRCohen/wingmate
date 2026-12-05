@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.db import Question, ResearchDoc
 from app.factory import create_knowledge_app
+from helpers import INTERNAL_HEADERS
 
 TABLES = {"question", "answer", "research_doc", "answer_finding"}
 
@@ -31,7 +32,7 @@ def test_startup_survives_an_embedding_outage_and_seeds_research_on_next_start(
     engine: Engine, embedder, db: Session
 ):
     outage_app = create_knowledge_app(engine=engine, embedder=UnavailableEmbedder())
-    with TestClient(outage_app) as client:
+    with TestClient(outage_app, headers=INTERNAL_HEADERS) as client:
         assert client.get("/health").status_code == 200
         assert len(client.get("/questions").json()) == 15
     assert db.scalar(select(func.count()).select_from(ResearchDoc)) == 0

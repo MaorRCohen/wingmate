@@ -53,3 +53,19 @@ def test_from_env_reads_model_and_region(monkeypatch):
 
     assert client.model_id == "custom.model-id"
     assert client.region == "eu-west-1"
+
+
+def test_from_env_defaults_the_model_id_in_code_when_unset(monkeypatch):
+    monkeypatch.delenv("EMBED_MODEL_ID", raising=False)
+
+    assert BedrockEmbeddingClient.from_env().model_id == MODEL_ID
+
+
+def test_from_env_treats_empty_values_as_unset(monkeypatch):
+    monkeypatch.setenv("EMBED_MODEL_ID", "")
+    monkeypatch.setenv("AWS_REGION", "")
+
+    client = BedrockEmbeddingClient.from_env()
+
+    assert client.model_id == MODEL_ID
+    assert client.region is None

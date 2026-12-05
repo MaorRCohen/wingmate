@@ -27,6 +27,7 @@
 | 7 | Doesn't come back for 24+ hours (minutes left) | Sends a reminder email |
 | 8 | — (fixed day each week) | Resets the 50 minutes and sends the weekly summary |
 | 9 | Opens "What I Know About You" | Shows everything it learned, with source and date; user edits or deletes |
+| 10 | Opens conversation history | Lists past weeks; shows a week's messages; deletes a week on request |
 | ⚠ | Sends any message with a sign of risk | Distress protocol: stops the conversation and shows human help (ERAN 1201) |
 
 ## 4. Service architecture
@@ -73,6 +74,7 @@ Design note: inspired by OpenClaw (open-source personal agent) — its "heartbea
 | FR9 | On a fixed day each week: reset the 50 minutes and send a weekly summary |
 | FR10 | "What I Know About You" page: view, edit and delete anything learned, with source and date; delete account removes everything |
 | FR11 | Distress protocol: on a risk sign, stop the conversation and show human help (ERAN 1201) |
+| FR12 | Conversation history: list past weeks, read a week's conversation (read-only, with citations), and delete a week's conversation |
 
 **Non-functional (NFR)**
 | Area | Requirement |
@@ -108,7 +110,7 @@ erDiagram
 
 | Entity | Key fields | Owner |
 |---|---|---|
-| **user** | id, email, birth_year (18+ check), consent_at, created_at | session-service |
+| **user** | id, email, password_hash, birth_year (18+ check on the full date at signup; only the year is stored), consent_at, terms_version, is_synthetic (set only by the seed script), created_at | session-service |
 | **week** | user_id, starts_on, minutes_used (max 50), closed_at | session-service |
 | **part** | week_id, langgraph_thread_id, started_at, ended_at, minutes, status (active / paused / closed) | session-service |
 | **memory** | LangGraph memory store, one namespace per user: kind (fact / goal / preference / feeling), text, embedding, source, updated_at | session-service |

@@ -6,6 +6,9 @@ from fastapi.testclient import TestClient
 
 NOA_TEXT = "I moved to a new city last month and I do not know anyone here yet."
 ERROR_FIELDS = {"code", "message", "request_id"}
+# Test value only, never a real secret.
+TEST_INTERNAL_TOKEN = "synthetic-internal-token-for-tests-only"
+INTERNAL_HEADERS = {"X-Internal-Token": TEST_INTERNAL_TOKEN}
 
 
 def post_answer(client: TestClient, user_id: str, question_id: int, text: str = NOA_TEXT):

@@ -13,10 +13,12 @@ from __future__ import annotations
 import logging
 import uuid
 from http import HTTPStatus
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger(__name__)
@@ -30,7 +32,9 @@ HTTP_ERROR_CODES: dict[int, str] = {
     404: "not_found",
     405: "method_not_allowed",
     409: "conflict",
+    422: "validation_error",  # also used by business rules that refuse input, such as the 18+ check
     429: "too_many_requests",
+    503: "service_unavailable",  # a dependency, such as knowledge-service, cannot be reached
 }
 
 
@@ -43,6 +47,26 @@ def _status_phrase(status_code: int) -> str:
         return HTTPStatus(status_code).phrase
     except ValueError:
         return "Error"
+
+
+class ErrorDetail(BaseModel):
+    code: str
+    message: str
+    request_id: str
+
+
+class ErrorResponse(BaseModel):
+    """The body of every error response. Swagger shows it for each documented status."""
+
+    error: ErrorDetail
+
+
+def error_responses(*status_codes: int) -> dict[int | str, dict[str, Any]]:
+    """The `responses` argument of a route: each status it can return, with the error body."""
+    return {
+        status: {"model": ErrorResponse, "description": _status_phrase(status)}
+        for status in status_codes
+    }
 
 
 def error_response(

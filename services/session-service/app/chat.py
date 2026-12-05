@@ -1,0 +1,214 @@
+"""One chat turn: the graph answers within the deadline, and only then is the turn written.
+
+The graph runs on a worker thread with what is left of CHAT_DEADLINE_S. Its checkpoint writes are
+buffered, so a reply that misses the deadline leaves nothing behind: no checkpoint, no budget time.
+A reply in time is written in this order: the budget counts the message (at its arrival time, so
+the time before a crisis still counts), the buffered checkpoints are flushed, the crisis rules
+record the outcome, and the citations are saved. A message that uses up the week's budget is
+reported in the reply and to insight-service. Each cited source is a citation row for the part.
+"""
+
+from __future__ import annotations
+
+import contextvars
+import logging
+import time
+import uuid
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Literal
+
+from langchain_core.messages import HumanMessage
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from sqlalchemy.orm import Session
+
+from app.agent.deferred import DeferredCheckpointer
+from app.budget import ACTIVE, Budget, PartNotActive
+from app.clock import Clock
+from app.db import Citation, User
+from app.insight_client import InsightClient
+from app.safety.classifier import Level
+from app.safety.crisis import CrisisService
+from app.safety.decision import Action, Assessment
+from app.tracing import RISK_SCORES, ChatRun, Tracing
+
+logger = logging.getLogger(__name__)
+
+# Worker threads for graph runs. A run that misses its deadline keeps its worker until it ends.
+GRAPH_WORKERS = 16
+
+
+class CheckInRequired(Exception):
+    """The part is in crisis. Only a check-in clears it."""
+
+
+TOO_SLOW_MESSAGE = "Taking too long, please try again"
+
+
+class ChatTooSlow(Exception):
+    """The reply did not finish within CHAT_DEADLINE_S. Nothing was written for the message."""
+
+
+@dataclass(frozen=True)
+class ChatResult:
+    kind: Literal["reply", "stop"]
+    text: str
+    show_discreet_line: bool = False
+    minutes_left: int = 0
+    week_closed: bool = False
+    citations: list[dict[str, Any]] = field(default_factory=list)
+
+
+class ChatService:
+    def __init__(
+        self,
+        *,
+        session: Session,
+        clock: Clock,
+        budget: Budget,
+        crisis: CrisisService,
+        build_graph: Callable[[BaseCheckpointSaver], Any],
+        checkpointer: BaseCheckpointSaver,
+        pool: ThreadPoolExecutor,
+        deadline_s: float,
+        insight: InsightClient,
+        tracing: Tracing,
+    ) -> None:
+        self._session = session
+        self._clock = clock
+        self._budget = budget
+        self._crisis = crisis
+        self._build_graph = build_graph
+        self._checkpointer = checkpointer
+        self._pool = pool
+        self._deadline_s = deadline_s
+        self._insight = insight
+        self._tracing = tracing
+
+    def send(self, user: User, part_id: uuid.UUID, text: str) -> ChatResult:
+        """Raises PartNotFound or PartNotActive, CheckInRequired while in crisis, or ChatTooSlow."""
+        started = time.monotonic()
+        part = self._budget.part_for_user(user, part_id)
+        if part.status != ACTIVE:
+            raise PartNotActive()
+        if part.crisis_since is not None:
+            raise CheckInRequired()
+
+        careful_mode = part.careful_mode
+        now = self._clock()
+        message = HumanMessage(content=text, additional_kwargs={"created_at": now.isoformat()})
+        run = self._tracing.start_run(user, part.week_id)
+        deferred = DeferredCheckpointer(self._checkpointer)
+        graph = self._build_graph(deferred)
+        remaining = self._deadline_s - (time.monotonic() - started)
+        with run.attributes():
+            state = self._run_before(
+                remaining,
+                graph,
+                {"messages": [message], "careful_mode": careful_mode, "user_id": str(user.id)},
+                {
+                    "configurable": {"thread_id": part.langgraph_thread_id},
+                    "callbacks": run.callbacks,
+                },
+            )
+
+        # The reply made its deadline: from here the turn is written. Nothing above has been.
+        week_closed = self._budget.record_message(part, at=now)
+        deferred.flush()
+        level = Level(state["level"]) if state["level"] is not None else None
+        assessment = Assessment(action=Action(state["action"]), level=level)
+        self._crisis.record_outcome(user, part, assessment)
+        citations: list[dict[str, Any]] = state["citations"]
+        self._save_citations(part.id, citations, now)
+        self._record_scores(
+            run,
+            assessment,
+            n_sources=len(state["sources"]),
+            cited_ids=[citation["id"] for citation in citations],
+            guard_blocked=state["guard_blocked"],
+            guard_failed=state["guard_failed"],
+        )
+        if week_closed:
+            self._tell_insight_week_closed(user, part.week_id)
+
+        if assessment.action is Action.STOP:
+            return ChatResult(kind="stop", text=state["reply"])
+        return ChatResult(
+            kind="reply",
+            text=state["reply"],
+            show_discreet_line=careful_mode or level is Level.HISTORY,
+            minutes_left=self._budget.status(user).minutes_left,
+            week_closed=week_closed,
+            citations=citations,
+        )
+
+    def _run_before(
+        self,
+        timeout_s: float,
+        graph: Any,
+        graph_input: dict[str, Any],
+        config: dict[str, Any],
+    ) -> dict[str, Any]:
+        """The graph's final state, if the run ends within timeout_s. Otherwise ChatTooSlow.
+
+        The run goes to a worker thread with a copy of this request's context, so the trace
+        attributes carry over. A run that misses the limit goes on until it ends, but its writes
+        stay in the deferred buffer, which nobody flushes.
+        """
+        future = self._pool.submit(
+            contextvars.copy_context().run, graph.invoke, graph_input, config=config
+        )
+        try:
+            return future.result(timeout=max(timeout_s, 0.0))
+        except FutureTimeout as exc:
+            future.cancel()  # a run still queued for a worker never starts
+            raise ChatTooSlow() from exc
+
+    def _save_citations(
+        self, part_id: uuid.UUID, citations: list[dict[str, Any]], now: datetime
+    ) -> None:
+        if not citations:
+            return
+        self._session.add_all(
+            Citation(
+                part_id=part_id,
+                kind=citation["kind"],
+                research_doc_id=citation.get("research_doc_id"),
+                memory_key=citation.get("memory_key"),
+                created_at=now,
+            )
+            for citation in citations
+        )
+        self._session.commit()
+
+    def _record_scores(
+        self,
+        run: ChatRun,
+        assessment: Assessment,
+        *,
+        n_sources: int,
+        cited_ids: list[str],
+        guard_blocked: bool,
+        guard_failed: bool,
+    ) -> None:
+        """Numbers only, plus the cited ids. A failed classifier has no risk level, so no score."""
+        if assessment.level is not None:
+            run.score("risk_level", RISK_SCORES[assessment.level])
+        run.score("classifier_failed", int(assessment.level is None))
+        run.score("stopped", int(assessment.action is Action.STOP))
+        run.score("guardrail_blocked", int(guard_blocked))
+        run.score("guardrail_failed", int(guard_failed))
+        run.score("has_citation", int(bool(cited_ids)))
+        run.score("n_sources", n_sources)
+        run.record_cited_ids(cited_ids)
+
+    def _tell_insight_week_closed(self, user: User, week_id: uuid.UUID) -> None:
+        # Best effort, like the pause notice: the week is already closed, and insight-service
+        # can catch up later.
+        try:
+            self._insight.week_closed(user_id=user.id, week_id=week_id)
+        except Exception:
+            logger.exception("insight-service was not told that week %s closed", week_id)
