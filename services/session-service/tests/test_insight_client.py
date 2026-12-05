@@ -77,5 +77,7 @@ def test_delete_user_raises_unless_insight_service_says_204(monkeypatch, outcome
             raise outcome
         return outcome
 
+    client = _client(handler, monkeypatch)
+
     with pytest.raises(InsightUnavailable):
-        _client(handler, monkeypatch).delete_user(uuid.uuid4(), timeout_s=3.0)
+        client.delete_user(uuid.uuid4(), timeout_s=3.0)

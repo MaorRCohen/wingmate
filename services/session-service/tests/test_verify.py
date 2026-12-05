@@ -1,5 +1,7 @@
 """Checking a model reply against the sources it was given. Pure functions, synthetic data."""
 
+import time
+
 from app.agent.retrieval import Source
 from app.agent.verify import ReplyDraft, check
 
@@ -98,3 +100,24 @@ def test_with_no_sources_advice_is_refused_with_the_listening_instruction():
         "There are no sources for this message, so you may not give advice. Listen and reflect "
         "instead, and set gives_advice to false."
     )
+
+
+def test_a_reply_with_nothing_dropped_keeps_its_spacing_exactly():
+    text = "Take  a  short walk .  Then rest ;  it helps [R1]."
+    draft = ReplyDraft(text=text, cited_ids=["R1"], gives_advice=True)
+
+    verdict = check(draft, SOURCES)
+
+    assert verdict.text == text
+
+
+def test_a_dropped_id_before_4000_spaces_is_checked_in_under_100_ms():
+    text = "[R9]" + " " * 3995 + "x"  # 4000 characters, crafted to backtrack
+    draft = ReplyDraft(text=text)
+
+    started = time.perf_counter()
+    verdict = check(draft, SOURCES)
+    elapsed = time.perf_counter() - started
+
+    assert verdict.text == "x"
+    assert elapsed < 0.1

@@ -77,19 +77,11 @@ def _feedback(unknown: list[str], valid: list[str]) -> str:
 
 
 def _without_unknown(text: str, known: set[str]) -> str:
-    removed = False
-
-    def keep_or_drop(match: re.Match[str]) -> str:
-        nonlocal removed
-        if match.group(1) in known:
-            return match.group(0)
-        removed = True
-        return ""
-
-    kept = MARKER.sub(keep_or_drop, text)
-    if not removed:
-        return text
-    kept = re.sub(r" +([.,;:!?])", r"\1", kept)
+    if all(item in known for item in MARKER.findall(text)):
+        return text  # nothing is dropped, so the reply keeps its spacing exactly
+    kept = MARKER.sub(lambda match: match.group(0) if match.group(1) in known else "", text)
+    # A run of spaces is matched from its first space only, so the scan stays linear.
+    kept = re.sub(r"(?<! ) +(?=[.,;:!?])", "", kept)
     return re.sub(r" {2,}", " ", kept).strip()
 
 

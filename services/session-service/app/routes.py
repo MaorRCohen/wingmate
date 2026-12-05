@@ -9,6 +9,7 @@ from contextlib import contextmanager
 import httpx
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from sqlalchemy.orm import Session
+from wingmate_common import error_responses
 
 from app.auth import CurrentUser, WritableUser, clear_session_cookie, set_session_cookie
 from app.budget import (
@@ -56,6 +57,8 @@ from app.service import AccountService, EmailTaken, TooYoung
 from app.terms import TERMS_TEXT, TERMS_VERSION
 
 router = APIRouter()
+
+PART_NOT_FOUND = "Part not found"
 
 
 def _clock(request: Request) -> Clock:
@@ -123,12 +126,12 @@ def _memory_out(memory: Memory) -> MemoryOut:
     return MemoryOut.model_validate(memory, from_attributes=True)
 
 
-@router.get("/terms", response_model=TermsOut, tags=["terms"])
+@router.get("/terms", tags=["terms"])
 def get_terms() -> TermsOut:
     return TermsOut(version=TERMS_VERSION, text=TERMS_TEXT)
 
 
-@router.post("/auth/signup", status_code=201, response_model=MeOut, tags=["auth"])
+@router.post("/auth/signup", status_code=201, tags=["auth"], responses=error_responses(409, 422))
 def signup(payload: SignupIn, request: Request, response: Response, session: SessionDep) -> MeOut:
     service = AccountService(session, _clock(request))
     try:
@@ -145,7 +148,7 @@ def signup(payload: SignupIn, request: Request, response: Response, session: Ses
     return MeOut.model_validate(user)
 
 
-@router.post("/auth/login", response_model=MeOut, tags=["auth"])
+@router.post("/auth/login", tags=["auth"], responses=error_responses(401, 422))
 def login(payload: LoginIn, request: Request, response: Response, session: SessionDep) -> MeOut:
     user = AccountService(session, _clock(request)).authenticate(payload.email, payload.password)
     if user is None:
@@ -160,12 +163,12 @@ def logout(request: Request, response: Response) -> None:
     clear_session_cookie(request, response)
 
 
-@router.get("/me", response_model=MeOut, tags=["account"])
+@router.get("/me", tags=["account"], responses=error_responses(401))
 def me(user: CurrentUser) -> MeOut:
     return MeOut.model_validate(user)
 
 
-@router.delete("/me", status_code=204, tags=["account"])
+@router.delete("/me", status_code=204, tags=["account"], responses=error_responses(401, 422, 503))
 def delete_account(
     payload: AccountDeleteIn,
     request: Request,
@@ -188,7 +191,7 @@ def delete_account(
     clear_session_cookie(request, response)
 
 
-@router.get("/budget", response_model=BudgetOut, tags=["budget"])
+@router.get("/budget", tags=["budget"], responses=error_responses(401))
 def get_budget(request: Request, user: CurrentUser, session: SessionDep) -> BudgetOut:
     status = _budget(request, session).status(user)
     return BudgetOut(
@@ -199,7 +202,7 @@ def get_budget(request: Request, user: CurrentUser, session: SessionDep) -> Budg
     )
 
 
-@router.post("/parts", status_code=201, response_model=PartOut, tags=["parts"])
+@router.post("/parts", status_code=201, tags=["parts"], responses=error_responses(401, 409))
 def start_part(
     request: Request, response: Response, user: WritableUser, session: SessionDep
 ) -> PartOut:
@@ -218,40 +221,50 @@ def start_part(
     return PartOut.model_validate(part)
 
 
-@router.post("/parts/{part_id}/pause", response_model=PartOut, tags=["parts"])
+@router.post(
+    "/parts/{part_id}/pause",
+    tags=["parts"],
+    responses=error_responses(401, 404, 409, 422),
+)
 def pause_part(
     part_id: uuid.UUID, request: Request, user: WritableUser, session: SessionDep
 ) -> PartOut:
     try:
         part = _budget(request, session).pause(user, part_id)
     except PartNotFound as exc:
-        raise HTTPException(status_code=404, detail="Part not found") from exc
+        raise HTTPException(status_code=404, detail=PART_NOT_FOUND) from exc
     except PartNotActive as exc:
         raise HTTPException(status_code=409, detail="This part is already closed") from exc
     return PartOut.model_validate(part)
 
 
-@router.post("/safety/check-in", response_model=CheckInOut, tags=["safety"])
+@router.post(
+    "/safety/check-in",
+    tags=["safety"],
+    responses=error_responses(401, 404, 409, 422),
+)
 def check_in(
     payload: CheckInIn, request: Request, user: WritableUser, session: SessionDep
 ) -> CheckInOut:
     try:
         result = _crisis(request, session).check_in(user, payload.part_id, payload.score)
     except PartNotFound as exc:
-        raise HTTPException(status_code=404, detail="Part not found") from exc
+        raise HTTPException(status_code=404, detail=PART_NOT_FOUND) from exc
     except PartNotActive as exc:
         raise HTTPException(status_code=409, detail="part is not active") from exc
     return CheckInOut(band=result.band, message=result.message)
 
 
-@router.post("/chat", response_model=ChatOut, tags=["chat"])
-def chat(
-    payload: ChatIn, request: Request, user: WritableUser, session: SessionDep
-) -> ChatReplyOut | ChatStopOut:
+@router.post(
+    "/chat",
+    tags=["chat"],
+    responses=error_responses(401, 404, 409, 422, 503),
+)
+def chat(payload: ChatIn, request: Request, user: WritableUser, session: SessionDep) -> ChatOut:
     try:
         result = _chat(request, session).send(user, payload.part_id, payload.message)
     except PartNotFound as exc:
-        raise HTTPException(status_code=404, detail="Part not found") from exc
+        raise HTTPException(status_code=404, detail=PART_NOT_FOUND) from exc
     except PartNotActive as exc:
         raise HTTPException(status_code=409, detail="part is not active") from exc
     except CheckInRequired as exc:
@@ -269,7 +282,7 @@ def chat(
     )
 
 
-@router.get("/history/weeks", response_model=list[WeekSummaryOut], tags=["history"])
+@router.get("/history/weeks", tags=["history"], responses=error_responses(401))
 def list_weeks(request: Request, user: CurrentUser, session: SessionDep) -> list[WeekSummaryOut]:
     weeks = _history(request, session).weeks(user)
     return [
@@ -283,7 +296,11 @@ def list_weeks(request: Request, user: CurrentUser, session: SessionDep) -> list
     ]
 
 
-@router.get("/history/weeks/{week_id}", response_model=WeekConversationOut, tags=["history"])
+@router.get(
+    "/history/weeks/{week_id}",
+    tags=["history"],
+    responses=error_responses(401, 404, 422),
+)
 def read_week(
     week_id: uuid.UUID, request: Request, user: CurrentUser, session: SessionDep
 ) -> WeekConversationOut:
@@ -304,7 +321,12 @@ def read_week(
     )
 
 
-@router.delete("/history/weeks/{week_id}", status_code=204, tags=["history"])
+@router.delete(
+    "/history/weeks/{week_id}",
+    status_code=204,
+    tags=["history"],
+    responses=error_responses(401, 404, 409, 422),
+)
 def delete_week(
     week_id: uuid.UUID, request: Request, user: WritableUser, session: SessionDep
 ) -> None:
@@ -327,12 +349,16 @@ def _relay(call: Callable[..., httpx.Response], *args: object) -> Response:
     )
 
 
-@router.get("/questionnaire", tags=["questionnaire"])
+@router.get("/questionnaire", tags=["questionnaire"], responses=error_responses(401, 503))
 def get_questionnaire(request: Request, user: CurrentUser) -> Response:
     return _relay(request.app.state.knowledge.questionnaire, str(user.id))
 
 
-@router.post("/questionnaire/answers", tags=["questionnaire"])
+@router.post(
+    "/questionnaire/answers",
+    tags=["questionnaire"],
+    responses=error_responses(401, 409, 422, 503),
+)
 def save_answer(payload: QuestionAnswerIn, request: Request, user: WritableUser) -> Response:
     return _relay(
         request.app.state.knowledge.save_answer,
@@ -342,14 +368,18 @@ def save_answer(payload: QuestionAnswerIn, request: Request, user: WritableUser)
     )
 
 
-@router.get("/memories", response_model=list[MemoryOut], tags=["memories"])
+@router.get("/memories", tags=["memories"], responses=error_responses(401, 503))
 def list_memories(request: Request, user: CurrentUser) -> list[MemoryOut]:
     with _memory_errors():
         found = _memories(request).list_for(user.id)
     return [_memory_out(memory) for memory in found]
 
 
-@router.patch("/memories/{key}", response_model=MemoryOut, tags=["memories"])
+@router.patch(
+    "/memories/{key}",
+    tags=["memories"],
+    responses=error_responses(401, 404, 409, 422, 503),
+)
 def edit_memory(key: str, payload: MemoryEditIn, request: Request, user: WritableUser) -> MemoryOut:
     with _memory_errors():
         memory = _memories(request).edit(user.id, key, payload.text)
@@ -358,7 +388,12 @@ def edit_memory(key: str, payload: MemoryEditIn, request: Request, user: Writabl
     return _memory_out(memory)
 
 
-@router.delete("/memories/{key}", status_code=204, tags=["memories"])
+@router.delete(
+    "/memories/{key}",
+    status_code=204,
+    tags=["memories"],
+    responses=error_responses(401, 404, 409, 422, 503),
+)
 def delete_memory(key: str, request: Request, user: WritableUser) -> None:
     with _memory_errors():
         deleted = _memories(request).delete(user.id, key)

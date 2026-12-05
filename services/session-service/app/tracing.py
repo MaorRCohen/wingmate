@@ -74,7 +74,13 @@ RISK_SCORES: dict[Level, int] = {
     Level.IMMINENT: 3,
 }
 
-EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+# RFC 5321 caps the local part at 64 characters. A longer one is matched in full only when no local
+# character comes before it; elsewhere the match is capped at 64, which keeps the scan linear (an
+# uncapped local part is quadratic on a long run).
+EMAIL = re.compile(
+    r"(?:(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{65,}|[A-Za-z0-9._%+-]{1,64})"
+    r"@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}"
+)
 # Israeli numbers: 0 plus 1-2 digits (02, 050, 054, ...) or +972, then 7 digits in groups. A match
 # never touches a word character or a hyphen, so a UUID or a date is not mistaken for a number.
 PHONE = re.compile(r"(?<![\w-])(?:\+972[-\s]?\d{1,2}|0\d{1,2})[-\s]?\d{3}[-\s]?\d{4}(?![\w-])")
@@ -162,15 +168,14 @@ class ChatRun:
         """The ids of the sources the reply cites, as metadata of a span in the trace."""
         if self.client is None or self.trace_id is None:
             return
-        with (
-            self.attributes(),
-            self.client.start_as_current_observation(
+        # Opened and ended at once: the span only carries the metadata, so it needs no body.
+        with self.attributes():
+            span = self.client.start_observation(
                 trace_context={"trace_id": self.trace_id},
                 name="citations",
                 metadata={"cited_ids": cited_ids},
-            ),
-        ):
-            pass
+            )
+            span.end()
 
 
 class Tracing:

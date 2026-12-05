@@ -149,7 +149,8 @@ def test_a_timeout_in_either_service_is_a_503_and_both_are_asked_once(
     assert len(knowledge.delete_requests) == 1
     assert insight.delete_user.call_count == 1
     row = stored_user(engine, noa_data["user_id"])
-    assert row is not None and row.deleting_at is not None
+    assert row is not None
+    assert row.deleting_at is not None
 
 
 def test_a_wrong_password_is_refused_and_nothing_changes(
@@ -164,7 +165,8 @@ def test_a_wrong_password_is_refused_and_nothing_changes(
     assert response.status_code == 401
     assert_error_format(response.json())
     row = stored_user(engine, noa_data["user_id"])
-    assert row is not None and row.deleting_at is None
+    assert row is not None
+    assert row.deleting_at is None
     assert knowledge.delete_requests == []
     insight.delete_user.assert_not_called()
 

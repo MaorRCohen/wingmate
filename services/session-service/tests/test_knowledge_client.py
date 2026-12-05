@@ -185,5 +185,7 @@ def test_delete_user_raises_unless_knowledge_service_says_204(monkeypatch, outco
             raise outcome
         return outcome
 
+    client = _client(handler, monkeypatch)
+
     with pytest.raises(KnowledgeUnavailable):
-        _client(handler, monkeypatch).delete_user(USER_ID, timeout_s=3.0)
+        client.delete_user(USER_ID, timeout_s=3.0)

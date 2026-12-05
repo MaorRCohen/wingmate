@@ -107,8 +107,9 @@ def test_an_unknown_level_is_a_classifier_error():
 
     with Stubber(client) as stubber:
         stubber.add_response("converse", _answer("maybe"))
+        classifier = _classifier(client, settings)
         with pytest.raises(ClassifierError):
-            _classifier(client, settings).classify("Noa message", [])
+            classifier.classify("Noa message", [])
 
 
 def test_a_reply_without_the_tool_answer_is_a_classifier_error():
@@ -123,8 +124,9 @@ def test_a_reply_without_the_tool_answer_is_a_classifier_error():
 
     with Stubber(client) as stubber:
         stubber.add_response("converse", reply)
+        classifier = _classifier(client, settings)
         with pytest.raises(ClassifierError):
-            _classifier(client, settings).classify("Noa message", [])
+            classifier.classify("Noa message", [])
 
 
 def test_a_failed_call_is_a_classifier_error():
@@ -135,8 +137,9 @@ def test_a_failed_call_is_a_classifier_error():
         stubber.add_client_error(
             "converse", service_error_code="ThrottlingException", http_status_code=429
         )
+        classifier = _classifier(client, settings)
         with pytest.raises(ClassifierError):
-            _classifier(client, settings).classify("Noa message", [])
+            classifier.classify("Noa message", [])
 
 
 def test_the_safety_timeout_bounds_each_call_with_no_retry():

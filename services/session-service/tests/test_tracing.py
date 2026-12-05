@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 import uuid
 from collections.abc import Iterator
 from typing import Any
@@ -30,7 +31,7 @@ from app.factory import create_session_app
 from app.knowledge_client import ResearchHit
 from app.safety.classifier import Level
 from app.settings import Settings
-from app.tracing import ALLOWED_KEYS, Tracing, mask_otel_spans
+from app.tracing import ALLOWED_KEYS, REDACTED, Tracing, mask_otel_spans, mask_text
 from fakes import FakeChatModel, FakeClassifier, FakeEmbeddings, FakeKnowledge
 from helpers import (
     NOA_EMAIL,
@@ -325,6 +326,7 @@ def test_a_cited_reply_sends_has_citation_n_sources_and_the_cited_ids(
     }
     (citation_span,) = [span for span in spans if span.name == "citations"]
     assert citation_span.attributes["langfuse.observation.metadata.cited_ids"] == '["R1"]'
+    assert {"user.id", "session.id"} <= set(citation_span.attributes)
 
 
 def test_a_classifier_failure_sends_classifier_failed_one(
@@ -402,3 +404,23 @@ def test_no_langfuse_keys_means_tracing_is_off(
     assert off.start_run(noa, uuid.uuid4()).callbacks == []
     assert response.status_code == 200
     assert len(llm.calls) == 1
+
+
+def test_a_4000_character_adversarial_text_is_checked_in_under_100_ms():
+    text = "a" * 2000 + "@" + "-" * 1999  # no email in it, so nothing is masked
+
+    started = time.perf_counter()
+    masked = mask_text(text)
+    elapsed = time.perf_counter() - started
+
+    assert masked == text
+    assert elapsed < 0.1
+
+
+def test_two_emails_with_no_space_between_them_are_both_masked():
+    assert mask_text("noa@example.comnoa2@example.com") == REDACTED * 2
+
+
+def test_a_long_email_local_part_is_masked_in_full():
+    local_part = "n" * 70  # longer than RFC 5321 allows, but it must not leak a prefix
+    assert mask_text(f"{local_part}@example.com") == REDACTED
