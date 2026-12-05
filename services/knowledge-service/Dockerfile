@@ -14,6 +14,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY shared/ /app/shared/
 COPY knowledge-service/app/ /app/app/
+COPY knowledge-service/data/ /app/data/
+# The migrate script (python -m app.migrate) runs these before the service starts.
+COPY knowledge-service/alembic.ini ./alembic.ini
+COPY knowledge-service/migrations/ ./migrations/
 
 USER wingmate
 EXPOSE 8000

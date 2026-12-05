@@ -29,7 +29,9 @@ from helpers import (
 )
 
 
-def research_hit(doc_id: int, *, score: float, level: str = "rct", title: str = "") -> ResearchHit:
+def research_hit(
+    doc_id: int, *, score: float, level: str = "medium", title: str = ""
+) -> ResearchHit:
     return ResearchHit(
         id=doc_id,
         title=title or f"Synthetic study {doc_id}",
@@ -66,22 +68,25 @@ def test_research_below_the_threshold_is_neither_shown_to_the_model_nor_cited(
     assert body["citations"] == []
 
 
-def test_research_is_ranked_by_evidence_as_well_as_similarity(
+def test_relevance_comes_first_so_a_clearly_more_relevant_card_is_cited_first(
     client: TestClient, llm: FakeChatModel, knowledge: FakeKnowledge
 ):
     signup(client)
     part_id = start_part(client)
-    # 0.8 x observational (0.6) = 0.48 ranks below 0.6 x meta-analysis (1.0) = 0.6.
+    # 0.6 high scores 0.64 and 0.8 medium scores 0.82: the medium card wins although the high one is
+    # better evidence.
     knowledge.research = [
-        research_hit(1, score=0.8, level="observational", title="Synthetic cohort study"),
-        research_hit(2, score=0.6, level="meta_analysis", title="Synthetic meta-analysis"),
+        research_hit(1, score=0.6, level="high", title="Synthetic high-evidence study"),
+        research_hit(2, score=0.8, level="medium", title="Synthetic medium-evidence study"),
     ]
 
     send(client, part_id, "I moved here last month.")
 
     prompt = system_prompt(llm)
-    assert prompt.index("Synthetic meta-analysis") < prompt.index("Synthetic cohort study")
-    assert "[R1] Synthetic meta-analysis" in prompt
+    assert prompt.index("Synthetic medium-evidence study") < prompt.index(
+        "Synthetic high-evidence study"
+    )
+    assert "[R1] Synthetic medium-evidence study" in prompt
 
 
 def test_an_unknown_id_is_dropped_from_the_text_and_the_citations(
@@ -260,7 +265,7 @@ def test_the_research_behind_a_users_answer_is_cited_as_research(
             "kind": "research",
             "title": "Synthetic study for an answer",
             "url": None,
-            "evidence_level": "rct",
+            "evidence_level": "medium",
             "excerpt": "Synthetic excerpt 40.",
         }
     ]
@@ -289,7 +294,7 @@ def test_cited_sources_are_saved_returned_and_shown_in_the_week_history(
             "kind": "research",
             "title": "Synthetic study four",
             "url": None,
-            "evidence_level": "rct",
+            "evidence_level": "medium",
             "excerpt": "Synthetic excerpt 4.",
         }
     ]

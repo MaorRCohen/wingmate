@@ -313,7 +313,7 @@ def test_a_cited_reply_sends_has_citation_n_sources_and_the_cited_ids(
             id=4,
             title="Synthetic study four",
             url=None,
-            evidence_level="rct",
+            evidence_level="high",
             chunk_text="Synthetic excerpt.",
             score=0.5,
         )
@@ -332,6 +332,7 @@ def test_a_cited_reply_sends_has_citation_n_sources_and_the_cited_ids(
         "n_sources": 1,
         "guardrail_blocked": 0,
         "guardrail_failed": 0,
+        "evidence_level": 3,  # high, as one score per cited card
     }
     (citation_span,) = [span for span in spans if span.name == "citations"]
     assert citation_span.attributes["langfuse.observation.metadata.cited_ids"] == '["R1"]'
@@ -374,6 +375,93 @@ def test_a_failed_guardrail_sends_the_guardrail_failed_score(
     scores = scores_for(score_requests, trace_id_of(spans))
     assert scores["guardrail_failed"] == 1
     assert scores["guardrail_blocked"] == 0
+
+
+def test_one_evidence_score_for_the_weakest_cited_card(
+    traced: TestClient,
+    knowledge: FakeKnowledge,
+    llm: FakeChatModel,
+    langfuse_client: Langfuse,
+    exporter: InMemorySpanExporter,
+    score_requests: list[dict[str, Any]],
+):
+    signup(traced)
+    part_id = start_part(traced)
+    knowledge.research = [
+        ResearchHit(
+            id=4,
+            title="Synthetic high study",
+            url=None,
+            evidence_level="high",
+            chunk_text="Synthetic excerpt.",
+            score=0.6,
+        ),
+        ResearchHit(
+            id=5,
+            title="Synthetic low study",
+            url=None,
+            evidence_level="low",
+            chunk_text="Synthetic excerpt.",
+            score=0.62,
+        ),
+    ]
+    llm.drafts = [{"text": "Two studies help [R1] and [R2].", "cited_ids": ["R1", "R2"]}]
+    send(traced, part_id, REAL_MESSAGE)
+
+    spans = flushed_spans(langfuse_client, exporter)
+
+    trace_id = trace_id_of(spans)
+    values = [
+        item["value"]
+        for item in score_requests
+        if item["traceId"] == trace_id and item["name"] == "evidence_level"
+    ]
+    assert values == [1.0]  # one score, for the low card: the weakest of the high and low cards
+
+
+def test_no_citation_sends_no_evidence_score_at_all(
+    traced: TestClient,
+    langfuse_client: Langfuse,
+    exporter: InMemorySpanExporter,
+    score_requests: list[dict[str, Any]],
+):
+    signup(traced)
+    part_id = start_part(traced)
+    send(traced, part_id, REAL_MESSAGE)
+
+    spans = flushed_spans(langfuse_client, exporter)
+
+    scores = scores_for(score_requests, trace_id_of(spans))
+    assert "evidence_level" not in scores
+    assert not [item for item in score_requests if item["name"] == "evidence_level"]
+
+
+def test_a_cited_card_with_an_unknown_level_sends_no_evidence_score(
+    traced: TestClient,
+    knowledge: FakeKnowledge,
+    llm: FakeChatModel,
+    langfuse_client: Langfuse,
+    exporter: InMemorySpanExporter,
+    score_requests: list[dict[str, Any]],
+):
+    signup(traced)
+    part_id = start_part(traced)
+    knowledge.research = [
+        ResearchHit(
+            id=4,
+            title="Synthetic study with an old level",
+            url=None,
+            evidence_level="rct",
+            chunk_text="Synthetic excerpt.",
+            score=0.5,
+        )
+    ]
+    llm.drafts = [{"text": "A study helps [R1].", "cited_ids": ["R1"]}]
+    send(traced, part_id, REAL_MESSAGE)
+
+    spans = flushed_spans(langfuse_client, exporter)
+
+    assert "evidence_level" not in scores_for(score_requests, trace_id_of(spans))
 
 
 def test_a_classifier_failure_sends_classifier_failed_one(

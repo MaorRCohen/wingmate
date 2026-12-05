@@ -74,6 +74,10 @@ RISK_SCORES: dict[Level, int] = {
     Level.IMMINENT: 3,
 }
 
+# The evidence level of a cited research card as an ordered number. One score per response carries
+# the weakest cited card. A level this map does not know (for example an old value) is ignored.
+EVIDENCE_SCORES: dict[str, int] = {"high": 3, "medium": 2, "low": 1}
+
 # RFC 5321 caps the local part at 64 characters. A longer one is matched in full only when no local
 # character comes before it; elsewhere the match is capped at 64, which keeps the scan linear (an
 # uncapped local part is quadratic on a long run).

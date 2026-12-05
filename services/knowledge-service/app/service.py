@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import Select, delete, func, select
 from sqlalchemy.orm import Session
 
 from app.db import Answer, AnswerFinding, Question, ResearchDoc, utc_now
@@ -124,24 +124,39 @@ class KnowledgeService:
             can_skip=required_answered >= REQUIRED_QUESTION_COUNT,
         )
 
-    def search(self, query: str, k: int, user_id: str | None = None) -> list[SearchHit]:
+    def search(
+        self,
+        query: str,
+        k: int,
+        user_id: str | None = None,
+        types: list[str] | None = None,
+    ) -> list[SearchHit]:
         """The k most similar research docs, best first.
 
         With user_id, the docs behind that user's answer findings are candidates as well, scored
         the same way, even when they are not among the k best. The caller applies its own threshold.
+        With types, only cards that share at least one of those types are candidates, on both paths.
         """
         vector = self._embedder.embed(query)
         distance = ResearchDoc.embedding.cosine_distance(vector)
+
+        def of_types(statement: Select) -> Select:
+            return statement.where(ResearchDoc.types.overlap(types)) if types else statement
+
         rows = self._session.execute(
-            select(ResearchDoc, distance.label("distance")).order_by(distance).limit(k)
+            of_types(select(ResearchDoc, distance.label("distance")))
+            .order_by(distance)
+            .limit(k)
         ).all()
         hits = {doc.id: SearchHit(doc=doc, score=1.0 - float(dist)) for doc, dist in rows}
         if user_id is not None:
             mapped = self._session.execute(
-                select(ResearchDoc, distance.label("distance"))
-                .join(AnswerFinding, AnswerFinding.research_doc_id == ResearchDoc.id)
-                .join(Answer, AnswerFinding.answer_id == Answer.id)
-                .where(Answer.user_id == user_id)
+                of_types(
+                    select(ResearchDoc, distance.label("distance"))
+                    .join(AnswerFinding, AnswerFinding.research_doc_id == ResearchDoc.id)
+                    .join(Answer, AnswerFinding.answer_id == Answer.id)
+                    .where(Answer.user_id == user_id)
+                )
             ).all()
             for doc, dist in mapped:
                 hits.setdefault(doc.id, SearchHit(doc=doc, score=1.0 - float(dist)))

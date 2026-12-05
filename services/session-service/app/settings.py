@@ -51,15 +51,10 @@ class Settings(BaseSettings):
     # Memory: a new fact replaces an existing memory of the same kind when their similarity is at
     # least this. Design default: a clinician reviews it before launch.
     memory_replace_similarity: float = 0.9
-    # Ranking weight per evidence level. Research is ranked by similarity x this weight. The levels
-    # are the library's vocabulary; these defaults are design choices a clinician reviews.
-    evidence_weights: dict[str, float] = {
-        "meta_analysis": 1.0,
-        "rct": 0.9,
-        "observational": 0.6,
-        "expert_opinion": 0.4,
-        "placeholder": 0.5,  # the seed chunks only, until the vetted library replaces them
-    }
+    # Added to a research card's similarity to rank it: score = similarity + this bonus for its
+    # evidence_level (high, medium, low). The threshold stays on the raw similarity. Design
+    # defaults: a clinician reviews them before launch.
+    evidence_bonus: dict[str, float] = {"high": 0.04, "medium": 0.02, "low": 0.0}
 
     # Postgres for the session schema. Compose sets DATABASE_URL to the postgres service.
     database_url: str = "postgresql+psycopg://localhost:5432/wingmate"

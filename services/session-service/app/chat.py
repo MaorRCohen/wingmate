@@ -33,7 +33,7 @@ from app.insight_client import InsightClient
 from app.safety.classifier import Level
 from app.safety.crisis import CrisisService
 from app.safety.decision import Action, Assessment
-from app.tracing import RISK_SCORES, ChatRun, Tracing
+from app.tracing import EVIDENCE_SCORES, RISK_SCORES, ChatRun, Tracing
 
 logger = logging.getLogger(__name__)
 
@@ -128,6 +128,11 @@ class ChatService:
             assessment,
             n_sources=len(state["sources"]),
             cited_ids=[citation["id"] for citation in citations],
+            cited_evidence_levels=[
+                citation["evidence_level"]
+                for citation in citations
+                if citation["kind"] == "research"
+            ],
             guard_blocked=state["guard_blocked"],
             guard_failed=state["guard_failed"],
         )
@@ -191,16 +196,24 @@ class ChatService:
         *,
         n_sources: int,
         cited_ids: list[str],
+        cited_evidence_levels: list[str],
         guard_blocked: bool,
         guard_failed: bool,
     ) -> None:
-        """Numbers only, plus the cited ids. A failed classifier has no risk level, so no score."""
+        """Numbers only, plus the cited ids. A failed classifier has no risk level, so no score.
+        One evidence_level score for the weakest cited research card (high 3, medium 2, low 1). No
+        cited research card means no evidence_level score at all."""
         if assessment.level is not None:
             run.score("risk_level", RISK_SCORES[assessment.level])
         run.score("classifier_failed", int(assessment.level is None))
         run.score("stopped", int(assessment.action is Action.STOP))
         run.score("guardrail_blocked", int(guard_blocked))
         run.score("guardrail_failed", int(guard_failed))
+        known = [
+            EVIDENCE_SCORES[level] for level in cited_evidence_levels if level in EVIDENCE_SCORES
+        ]
+        if known:
+            run.score("evidence_level", min(known))  # the weakest cited research card
         run.score("has_citation", int(bool(cited_ids)))
         run.score("n_sources", n_sources)
         run.record_cited_ids(cited_ids)

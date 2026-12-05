@@ -84,6 +84,16 @@ jobs:
       - name: Lint (ruff)
         run: ruff check services/knowledge-service services/shared
 
+      - name: Migrations on an empty database (migrate script, then alembic check)
+        # The schema must come from the migrations alone: the script reaches head on an empty
+        # database, and the models match the result. A model change with no revision fails here.
+        working-directory: services/knowledge-service
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          python -m app.migrate
+          alembic check
+
       - name: Test (pytest, real Postgres with pgvector)
         working-directory: services/knowledge-service
         run: pytest

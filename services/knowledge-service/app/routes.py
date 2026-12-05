@@ -22,7 +22,7 @@ from app.schemas import (
     ResearchChunkOut,
     SearchIn,
 )
-from app.service import KnowledgeService, QuestionNotFound
+from app.service import KnowledgeService, QuestionNotFound, SearchHit
 from wingmate_common.internal import require_internal_token
 
 router = APIRouter(dependencies=[Depends(require_internal_token)])
@@ -106,19 +106,36 @@ def get_questionnaire(user_id: UserId, service: ServiceDep) -> QuestionnaireOut:
 
 @router.post("/research/search", response_model=list[ResearchChunkOut], tags=["research"])
 def search_research(payload: SearchIn, service: ServiceDep) -> list[ResearchChunkOut]:
-    return [
-        ResearchChunkOut(
-            id=hit.doc.id,
-            title=hit.doc.title,
-            publisher=hit.doc.publisher,
-            url=hit.doc.url,
-            evidence_level=hit.doc.evidence_level,
-            topic=hit.doc.topic,
-            chunk_text=hit.doc.chunk_text,
-            score=hit.score,
-        )
-        for hit in service.search(payload.query, payload.k, payload.user_id)
-    ]
+    hits = service.search(payload.query, payload.k, payload.user_id, payload.types)
+    return [_chunk_out(hit) for hit in hits]
+
+
+def _chunk_out(hit: SearchHit) -> ResearchChunkOut:
+    doc = hit.doc
+    return ResearchChunkOut(
+        id=doc.id,
+        card_id=doc.card_id,
+        title=doc.title,
+        kind=doc.kind,
+        publisher=doc.publisher,
+        url=doc.url,
+        sources=doc.sources,
+        read=doc.read,
+        license=doc.license,
+        finding=doc.finding,
+        agent_can_offer=doc.agent_can_offer,
+        tags=doc.tags,
+        evidence=doc.evidence,
+        evidence_level=doc.evidence_level,
+        study_design=doc.study_design,
+        sample_size=doc.sample_size,
+        n_studies=doc.n_studies,
+        types=doc.types,
+        mention_to_user=doc.mention_to_user,
+        topic=doc.topic,
+        chunk_text=doc.chunk_text,
+        score=hit.score,
+    )
 
 
 @router.delete("/users/{user_id}", status_code=204, tags=["users"])

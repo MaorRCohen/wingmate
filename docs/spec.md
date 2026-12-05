@@ -82,10 +82,10 @@ Design note: inspired by OpenClaw (open-source personal agent) — its "heartbea
 | Safety & compliance | Distress protocol passes 100% of a fixed set of risk-scenario tests in CI · "AI, not a licensed therapist" shown on every conversation screen · 18+ only |
 | Security | Authenticated API (session/JWT) · each user can access only their own data · only session-service is exposed to the internet · secrets only in GitHub Secrets / `.env` on the server, never in the repo |
 | Privacy | Full account delete within 1 minute · user data never used to train models · sensitive text masked in Langfuse · no personal details sent in web-search queries · the demo uses synthetic data only |
-| Grounding | Every answer that gives advice cites a source; research library contains only vetted, legally usable sources, each tagged with an evidence level; web results are always labeled as external |
+| Grounding | Every answer that gives advice cites a source; research library contains only vetted, legally usable sources, each tagged with an evidence level; search is ranked by relevance first; evidence level only breaks ties between similarly relevant cards; web results are always labeled as external |
 | Performance | Reply < 8 s (p95) · part summary ready < 30 s, run in the background so the user never waits |
 | Reliability | Every service has a `/health` endpoint · structured errors on every failure · a failed summary is retried by the hourly job · a missed scheduled job runs on the next tick |
-| Observability | Every agent run is traced in Langfuse (steps, sources used, tokens, cost, latency) |
+| Observability | Every agent run is traced in Langfuse (steps, sources used, tokens, cost, latency) · one `evidence_level` score per response: the weakest cited research card (high 3, medium 2, low 1); no score when no research card is cited |
 | Testability | All external dependencies (Bedrock, web search, email) mocked in tests · tests run in CI on every PR |
 | Cost | Cheap Bedrock model by default · cost per 50-minute week tracked |
 | Data | Tests, CI and repo use synthetic data only (persona "Noa") |
@@ -119,7 +119,7 @@ erDiagram
 | **question** | id, order, text, depth (short / deeper), is_required (first 10) | knowledge-service |
 | **answer** | user_id, question_id, text, answered_at | knowledge-service |
 | **answer_finding** | answer_id, research_doc_id, finding (what the research says for this kind of answer) | knowledge-service |
-| **research_doc** | title, publisher, url, evidence_level, topic (loneliness treatment / AI in mental health), chunk_text, embedding | knowledge-service |
+| **research_doc** | card_id, title, kind (research / team_knowledge), sources ([{label, url}]), finding, agent_can_offer, tags, types (understanding / solution; can be both), evidence_level (high / medium / low), study_design, sample_size, n_studies, mention_to_user, embedding | knowledge-service |
 | **summary** | part_id or week_id, text, created_at | insight-service |
 | **task** | week_id, text, status (open / done / skipped), user_report | insight-service |
 | **notification** | user_id, type (reminder / weekly summary), sent_at | insight-service |
@@ -151,19 +151,19 @@ flowchart TB
   S & N --> LF[Langfuse Cloud]
   subgraph GH["GitHub Actions"]
     CI[CI on every PR: lint + tests with mocks]
-    CD[CD on merge to main: SSH → git pull → docker compose up --build]
+    CD[CD on merge to main: SSH → pg_dump backup → git pull → docker compose up --build]
   end
   CD --> EC2
 ```
 
 | Component | Role |
 |---|---|
-| **EC2 + Docker Compose** | Runs the 3 services and Postgres as containers; only session-service is exposed to the internet |
+| **EC2 + Docker Compose** | Runs the 3 services and Postgres as containers, plus knowledge-migrate: a one-shot service that applies knowledge-service's Alembic migrations before it starts; only session-service is exposed to the internet |
 | **Postgres + pgvector** | The only database: one schema per service, LangGraph checkpoints and memory store, vector search for memories and research; data kept in a Docker volume |
 | **Amazon Bedrock** | LLM and embeddings; access through the EC2 IAM role, so no API key to store |
 | **SES** | Sends reminder and weekly-summary emails |
 | **Scheduled jobs** | Inside insight-service ("heartbeat", inspired by OpenClaw): hourly reminders and summary retries; weekly reset and summary |
-| **GitHub Actions** | CI runs lint and tests on every PR; CD on merge to `main` connects to EC2 over SSH and rebuilds the containers; secrets (DB password, Langfuse and web-search keys) come from GitHub Secrets into a `.env` file on EC2 |
+| **GitHub Actions** | CI runs lint and tests on every PR; CD on merge to `main` connects to EC2 over SSH, takes a pg_dump backup (last 5 kept), and rebuilds the containers; secrets (DB password, Langfuse and web-search keys) come from GitHub Secrets into a `.env` file on EC2 |
 | **External** | Web search API, Langfuse Cloud (traces) |
 
 ## 8. Test plan

@@ -1,9 +1,10 @@
 """What one message may cite, and what the model knows about the user.
 
 Research and the user's own memories are what the model may cite. Research is kept above the
-relevance threshold, ranked by similarity x evidence weight, and capped. The research behind the
-user's answer findings is in the same pool: knowledge-service adds it to the search when it gets
-the user id. Memories are kept above the same threshold, most similar first, and capped at 5
+relevance threshold (on the raw similarity), ranked by similarity plus a small evidence bonus, and
+capped. The research behind the user's answer findings is in the same pool:
+knowledge-service adds it to the search when it gets the user id. Memories are kept above
+the same threshold, most similar first, and capped at 5
 ([M1..M5]). The user's answers are background for the prompt: never a source, never cited.
 A knowledge-service or memory-store failure means nothing of that kind, never an error for the user.
 """
@@ -76,12 +77,19 @@ def research_sources(
     hits: Sequence[ResearchHit],
     *,
     min_relevance: float,
-    weights: Mapping[str, float],
+    bonus: Mapping[str, float],
 ) -> list[Source]:
+    """Keeps the hits whose raw similarity is at least min_relevance, and ranks them by
+    similarity + the evidence bonus for their level, then by similarity. An unknown level gets no
+    bonus. The score is rounded to 9 decimals so that an exact tie is a tie, not a float accident.
+    """
     usable = [hit for hit in hits if hit.score >= min_relevance]
     ranked = sorted(
         usable,
-        key=lambda hit: hit.score * weights.get(hit.evidence_level, 0.0),
+        key=lambda hit: (
+            round(hit.score + bonus.get(hit.evidence_level, 0.0), 9),
+            hit.score,
+        ),
         reverse=True,
     )
     return [
@@ -138,7 +146,7 @@ def gather(
         lambda: research_sources(
             knowledge.search(query, RESEARCH_CANDIDATES, user_id),
             min_relevance=settings.min_relevance,
-            weights=settings.evidence_weights,
+            bonus=settings.evidence_bonus,
         ),
     )
     background = _or_empty(
