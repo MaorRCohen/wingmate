@@ -66,8 +66,9 @@ def text_of(message: BaseMessage) -> str:
 def blocked_input_update(state: ChatState) -> list[AnyMessage]:
     """When the guardrail blocked this turn's message, the thread gets BLOCKED_INPUT_TEXT in its
     place. The stored message has the same id, so it is replaced and the original text is no longer
-    in the thread. Empty when the input was not blocked."""
-    if not state["guard_blocked"]:
+    in the thread. Empty when the input was not blocked, and empty for a safety stop: a message that
+    triggered the distress protocol is kept verbatim, because the classifier reads it as context."""
+    if not state["guard_blocked"] or state["action"] == Action.STOP.value:
         return []
     original = state["messages"][-1]
     placeholder = HumanMessage(
