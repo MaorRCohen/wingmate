@@ -97,13 +97,27 @@ def db(engine: Engine) -> Iterator[Session]:
 
 @pytest.fixture
 def add_research_doc(db: Session, embedder: FakeEmbeddingClient) -> Callable[..., int]:
+    """Adds a synthetic card of its own. It has no DOI source, so it exists only in tests."""
+    card_ids = iter(range(1000, 10_000))
+
     def _add(*, title: str, chunk_text: str) -> int:
         doc = ResearchDoc(
+            card_id=next(card_ids),
+            kind="research",
+            sources=[],
+            read=None,
+            license=None,
+            finding=chunk_text,
+            agent_can_offer="Synthetic offer.",
+            tags=["synthetic"],
+            evidence="Synthetic evidence note",
+            types=["understanding"],
+            mention_to_user=None,
             title=title,
             publisher="synthetic test source",
             url=None,
-            evidence_level="test",
-            topic="loneliness treatment",
+            evidence_level="Synthetic evidence note",
+            topic="synthetic",
             chunk_text=chunk_text,
             embedding=embedder.embed(chunk_text),
         )

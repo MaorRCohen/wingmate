@@ -16,11 +16,12 @@ def test_startup_creates_the_knowledge_tables(client: TestClient, engine: Engine
     assert TABLES <= tables
 
 
-def test_startup_seeds_15_questions_and_3_placeholder_research_docs(
-    client: TestClient, db: Session
-):
+def test_startup_seeds_15_questions_and_the_29_library_cards(client: TestClient, db: Session):
     assert db.scalar(select(func.count()).select_from(Question)) == 15
-    assert db.scalar(select(func.count()).select_from(ResearchDoc)) == 3
+    assert db.scalar(select(func.count()).select_from(ResearchDoc)) == 29
+    assert db.scalar(
+        select(func.count()).select_from(ResearchDoc).where(ResearchDoc.card_id.is_(None))
+    ) == 0
 
 
 class UnavailableEmbedder:
@@ -40,7 +41,7 @@ def test_startup_survives_an_embedding_outage_and_seeds_research_on_next_start(
     with TestClient(create_knowledge_app(engine=engine, embedder=embedder)):
         pass
 
-    assert db.scalar(select(func.count()).select_from(ResearchDoc)) == 3
+    assert db.scalar(select(func.count()).select_from(ResearchDoc)) == 29
 
 
 def test_restarting_does_not_duplicate_seed_data(app, db: Session):
@@ -50,4 +51,4 @@ def test_restarting_does_not_duplicate_seed_data(app, db: Session):
         pass
 
     assert db.scalar(select(func.count()).select_from(Question)) == 15
-    assert db.scalar(select(func.count()).select_from(ResearchDoc)) == 3
+    assert db.scalar(select(func.count()).select_from(ResearchDoc)) == 29

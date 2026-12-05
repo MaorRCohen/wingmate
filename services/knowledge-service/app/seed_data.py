@@ -1,32 +1,17 @@
-"""PLACEHOLDER seed data for knowledge-service. Replace it in later PRs.
+"""PLACEHOLDER questions for knowledge-service. Replace them in a later PR.
 
-- PLACEHOLDER_QUESTIONS are generic open-ended prompts, not the final questionnaire.
-- PLACEHOLDER_RESEARCH_DOCS are synthetic chunks, NOT research. They have no URLs and must never
-  be shown to users as sources.
-
-The real questionnaire and the vetted research library come in a later PR.
+PLACEHOLDER_QUESTIONS are generic open-ended prompts, not the final questionnaire. The research
+library is not here: it is the cards file (app/research_library.py).
 """
 
 from __future__ import annotations
 
 from typing import TypedDict
 
-PLACEHOLDER_NOTE = "placeholder - not real research"
-
-
 class SeedQuestion(TypedDict):
     order: int
     text: str
     depth: str
-
-
-class SeedResearchDoc(TypedDict):
-    title: str
-    publisher: str
-    url: str | None
-    evidence_level: str
-    topic: str
-    chunk_text: str
 
 
 # Ordered from short, easy questions to deeper ones. The first 10 are required.
@@ -73,42 +58,5 @@ PLACEHOLDER_QUESTIONS: list[SeedQuestion] = [
         "order": 15,
         "text": "What would you most like to change about your relationships, and why?",
         "depth": "deeper",
-    },
-]
-
-# Synthetic chunks for wiring tests only. Each one says it is a placeholder.
-PLACEHOLDER_RESEARCH_DOCS: list[SeedResearchDoc] = [
-    {
-        "title": "Synthetic chunk 1 (placeholder - not real research)",
-        "publisher": PLACEHOLDER_NOTE,
-        "url": None,
-        "evidence_level": "placeholder",
-        "topic": "loneliness treatment",
-        "chunk_text": (
-            "placeholder - not real research. Synthetic text for wiring tests: "
-            "daily routines and small everyday contact with people."
-        ),
-    },
-    {
-        "title": "Synthetic chunk 2 (placeholder - not real research)",
-        "publisher": PLACEHOLDER_NOTE,
-        "url": None,
-        "evidence_level": "placeholder",
-        "topic": "AI in mental health",
-        "chunk_text": (
-            "placeholder - not real research. Synthetic text for wiring tests: "
-            "an assistant should point the user back to people they can see in person."
-        ),
-    },
-    {
-        "title": "Synthetic chunk 3 (placeholder - not real research)",
-        "publisher": PLACEHOLDER_NOTE,
-        "url": None,
-        "evidence_level": "placeholder",
-        "topic": "loneliness treatment",
-        "chunk_text": (
-            "placeholder - not real research. Synthetic text for wiring tests: "
-            "writing about feelings in one's own words."
-        ),
     },
 ]

@@ -40,8 +40,21 @@
   - Blocked input: the thread keeps "[message blocked]" in place of the user's message (same message id, so history and the model's context show the placeholder, never the original). Not when the safety STOP fired: a message that triggered the distress protocol is always kept verbatim, because the classifier reads it as context for later turns.
   - Fail open: each ApplyGuardrail call gives up at GUARDRAIL_TIMEOUT_S (default 3). The check runs on a worker, so the turn stops waiting at that time even if the client does not. A check that errors or times out continues the turn and scores guardrail_failed=1; it is never a 503. Distress stays fail-safe (the safety node). Langfuse scores on every /chat run: guardrail_blocked, guardrail_failed (0/1).
 
+## knowledge-service decisions (research library)
+- The library is services/knowledge-service/data/research_cards.json (29 cards, Hebrew, version 1). The file is the source of truth; it is validated by pydantic (app/research_library.py) and loaded at startup as an upsert by card_id. A card that changed is re-embedded; an unchanged one is not; a card removed from the file is removed. An invalid file stops the service from starting.
+- Validation: every research card has at least one https://doi.org/ source; the team_knowledge card has none; types are understanding and/or solution, unique; card ids are unique.
+- Embedding text: title, finding, agent_can_offer (Bedrock Titan, through the existing embedder).
+- Cards are in Hebrew, not English: users and the chat are Hebrew. More languages go to the backlog.
+- Types: understanding is open from the start; solution is unlocked later (session-service's gating, the next step). Some cards have both types. POST /research/search takes an optional types list; a card matches when it shares at least one type; omitted = every card. The filter applies to the answer-finding candidates too.
+- Our own wording for every card, with a link to the source. Copyright-safe in a public repo.
+- The older response fields (publisher, url, evidence_level, topic, chunk_text) are kept and filled from the card, so session-service's ResearchHit keeps working: publisher = source labels, url = first source, evidence_level = the card's evidence text, topic = first tag, chunk_text = the finding.
+- Known gap (session-service, next step): session-service ranks research by evidence_level weights (meta_analysis, rct, observational, expert_opinion, placeholder). Card evidence is free Hebrew text, which is not a weight key, so until it is mapped, session-service gives cards weight 0.
+- docs/spec.md describes research_doc with the old fields and an evidence-level tag per source. This PR extends the table; the spec is not edited here.
+- The placeholder research rows are gone: they have no card_id and the loader removes them. Answer findings that pointed at them cascade. Saved answers stay.
+
 ## Known limitations
 - Langfuse keeps masked traces (UUID only, no content) after an account delete.
+- An existing knowledge schema from before this change has no card columns, and create_all does not add them: drop the knowledge schema (this also drops saved questionnaire answers) or write a migration before deploying.
 - HTTP without TLS in the demo.
 - No DB migrations yet: a new column such as user.deleting_at needs a fresh session schema.
 - The LangGraph checkpoint tables keep older checkpoints. A blocked message is replaced in the latest thread state, but its original text still sits in older checkpoint_blobs and checkpoint_writes rows. These are internal versions of the user's own data, removed on account delete.

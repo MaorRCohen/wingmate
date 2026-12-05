@@ -14,6 +14,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY shared/ /app/shared/
 COPY knowledge-service/app/ /app/app/
+COPY knowledge-service/data/ /app/data/
 
 USER wingmate
 EXPOSE 8000

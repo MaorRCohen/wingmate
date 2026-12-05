@@ -3,7 +3,27 @@ from fastapi.testclient import TestClient
 
 from helpers import assert_error_format, post_answer, question_ids
 
-CHUNK_FIELDS = {"id", "title", "publisher", "url", "evidence_level", "topic", "chunk_text", "score"}
+CHUNK_FIELDS = {
+    "id",
+    "card_id",
+    "title",
+    "kind",
+    "publisher",
+    "url",
+    "sources",
+    "read",
+    "license",
+    "finding",
+    "agent_can_offer",
+    "tags",
+    "evidence",
+    "evidence_level",
+    "types",
+    "mention_to_user",
+    "topic",
+    "chunk_text",
+    "score",
+}
 
 
 def test_search_returns_top_k_chunks_with_metadata(client: TestClient):

@@ -69,14 +69,32 @@ class SearchIn(BaseModel):
     # When set, the research docs behind this user's answer findings are candidates too, scored
     # the same way. They come back beyond the k best library matches.
     user_id: str | None = Field(default=None, min_length=1, max_length=64)
+    # A card matches when it shares at least one of these types. Omitted = every card.
+    types: list[Literal["understanding", "solution"]] | None = Field(default=None, min_length=1)
+
+
+class SourceOut(BaseModel):
+    label: str
+    url: str
 
 
 class ResearchChunkOut(BaseModel):
-    id: int
+    id: int  # the research_doc row
+    card_id: int | None
     title: str
+    kind: str | None
     publisher: str
     url: str | None
-    evidence_level: str
-    topic: str
-    chunk_text: str
+    sources: list[SourceOut] | None
+    read: str | None
+    license: str | None
+    finding: str | None
+    agent_can_offer: str | None
+    tags: list[str] | None
+    evidence: str | None
+    evidence_level: str  # the card's evidence text, as written (kept for the older response shape)
+    types: list[str] | None
+    mention_to_user: str | None
+    topic: str  # the card's first tag (kept for the older response shape)
+    chunk_text: str  # the card's finding, the text that is cited
     score: float

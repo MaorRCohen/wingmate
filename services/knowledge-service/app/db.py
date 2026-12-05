@@ -23,6 +23,7 @@ from sqlalchemy import (
     create_engine,
 )
 from sqlalchemy import text as sql_text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -63,7 +64,11 @@ class Answer(Base):
 
 
 class ResearchDoc(Base):
-    """One row per research chunk. chunk_text is what gets embedded and cited."""
+    """One row per research card (see app/research_library.py). The finding is what gets cited.
+
+    The card columns are nullable only for the old placeholder rows, which have no card_id. The
+    library load removes those rows, so every row a search returns is a card.
+    """
 
     __tablename__ = "research_doc"
     __table_args__ = (
@@ -73,15 +78,30 @@ class ResearchDoc(Base):
             postgresql_using="hnsw",
             postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
+        Index("ix_research_doc_types", "types", postgresql_using="gin"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    card_id: Mapped[int | None] = mapped_column(Integer, unique=True, nullable=True)
     title: Mapped[str] = mapped_column(Text)
+    # The older response fields, filled from the card: publisher from the source labels, url from
+    # the first source, evidence_level from the card's evidence text, topic from its first tag,
+    # chunk_text from its finding.
     publisher: Mapped[str] = mapped_column(Text)
     url: Mapped[str | None] = mapped_column(Text, nullable=True)
-    evidence_level: Mapped[str] = mapped_column(String(64))
-    topic: Mapped[str] = mapped_column(String(64))
+    evidence_level: Mapped[str] = mapped_column(Text)
+    topic: Mapped[str] = mapped_column(Text)
     chunk_text: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    sources: Mapped[list[dict] | None] = mapped_column(JSONB, nullable=True)
+    read: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    license: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    finding: Mapped[str | None] = mapped_column(Text, nullable=True)
+    agent_can_offer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tags: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
+    evidence: Mapped[str | None] = mapped_column(Text, nullable=True)
+    types: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
+    mention_to_user: Mapped[str | None] = mapped_column(Text, nullable=True)
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM))
 
 
