@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from app.db import Answer, AnswerFinding, ResearchDoc, create_schema
+from app.db import Answer, AnswerFinding, ResearchDoc
 from app.research_library import (
     CARDS_PATH,
     ResearchCard,
@@ -160,7 +160,6 @@ def test_duplicate_card_ids_in_the_file_are_refused():
 def test_loading_the_library_twice_creates_each_card_once_and_embeds_once(
     engine: Engine, db: Session, embedder
 ):
-    create_schema(engine)
     cards = real_library().cards
 
     load_research_library(db, embedder, cards)
@@ -175,7 +174,6 @@ def test_loading_the_library_twice_creates_each_card_once_and_embeds_once(
 def test_a_changed_card_is_updated_and_embedded_again(
     engine: Engine, db: Session, embedder
 ):
-    create_schema(engine)
     cards = real_library().cards
     load_research_library(db, embedder, cards)
     before = len(embedder.calls)
@@ -191,7 +189,6 @@ def test_a_changed_card_is_updated_and_embedded_again(
 
 
 def test_a_loaded_card_keeps_its_evidence_fields(engine: Engine, db: Session, embedder):
-    create_schema(engine)
     load_research_library(db, embedder, real_library().cards)
     card = real_library().cards[0]
 
@@ -204,7 +201,6 @@ def test_a_loaded_card_keeps_its_evidence_fields(engine: Engine, db: Session, em
 
 
 def test_a_card_removed_from_the_file_leaves_the_library(engine: Engine, db: Session, embedder):
-    create_schema(engine)
     cards = real_library().cards
     load_research_library(db, embedder, cards)
 

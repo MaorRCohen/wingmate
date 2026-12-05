@@ -9,3 +9,4 @@ Each row: what the AI suggested, what was decided, and why.
 | Card type understanding/solution | understanding open from start, solution unlocked later; some cards both | agent must understand before offering solutions |
 | Original excerpts vs our own wording | our own wording for all cards + link | copyright-safe in a public repo |
 | Evidence ranking: free-text parsing or computed by rule | structured evidence_level as approved per card; relevance first: similarity + a small bonus (high +0.04, medium +0.02, low 0), threshold on raw similarity; one Langfuse score for the weakest cited card | robust, testable, keeps my per-card approvals; a bonus under 0.05 keeps relevance in charge |
+| Server schema change: drop schema / manual ALTER at startup / Alembic | Alembic + stamp the existing DB + one-shot migrate service + CI check + pg_dump backup | no data loss, versioned, deploy stops if a migration fails, industry practice |

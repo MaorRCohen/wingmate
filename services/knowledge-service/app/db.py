@@ -22,7 +22,6 @@ from sqlalchemy import (
     UniqueConstraint,
     create_engine,
 )
-from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -66,8 +65,8 @@ class Answer(Base):
 class ResearchDoc(Base):
     """One row per research card (see app/research_library.py). The finding is what gets cited.
 
-    The card columns are nullable only for the old placeholder rows, which have no card_id. The
-    library load removes those rows, so every row a search returns is a card.
+    The card columns are nullable, so a row without a card_id is allowed by the schema. The library
+    load removes any such row, so every row a search returns is a card.
     """
 
     __tablename__ = "research_doc"
@@ -130,9 +129,11 @@ def make_engine(database_url: str) -> Engine:
     return create_engine(database_url, pool_pre_ping=True)
 
 
-def create_schema(engine: Engine) -> None:
-    """Create the pgvector extension, the schema and all tables. Safe to run on every start."""
-    with engine.begin() as connection:
-        connection.execute(sql_text("CREATE EXTENSION IF NOT EXISTS vector"))
-        connection.execute(sql_text(f"CREATE SCHEMA IF NOT EXISTS {SCHEMA}"))
-    Base.metadata.create_all(engine)
+def include_in_autogenerate(name: str | None, type_: str, parent_names: dict) -> bool:
+    """Alembic autogenerate looks only at the knowledge schema. Other services get their own later.
+
+    Alembic passes None for the default schema, which is not ours, so it is left out.
+    """
+    if type_ == "schema":
+        return name == SCHEMA
+    return True

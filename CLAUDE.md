@@ -54,10 +54,11 @@
 - docs/spec.md describes research_doc with the old fields and an evidence-level tag per source. This PR extends the table; the spec is not edited here.
 - The loader rejects a card without evidence_level, and a team_knowledge card marked high.
 - The placeholder research rows are gone: they have no card_id and the loader removes them. Answer findings that pointed at them cascade. Saved answers stay.
+- Schema (server): Alembic migrations in services/knowledge-service/migrations, version table in the knowledge schema. The migrate script (app/migrate.py) stamps an existing main-era schema at 001_baseline, then upgrades to head. A one-shot knowledge-migrate service runs it before knowledge-service starts; deploy.yml takes a pg_dump backup first (last 5 kept); CI runs the script on an empty database, then alembic check. The app never creates tables. Migrations are frozen: a schema change is a new revision. Why: no data loss, versioned, the deploy stops if a migration fails.
 
 ## Known limitations
 - Langfuse keeps masked traces (UUID only, no content) after an account delete.
-- An existing knowledge schema from before this change has no card columns, and create_all does not add them: drop the knowledge schema (this also drops saved questionnaire answers) or write a migration before deploying.
+- A local knowledge schema made by an earlier build of this branch (card columns, no version table) fails migration 002 because the columns exist: drop the local knowledge schema. The EC2 server (main's schema) is stamped and upgraded automatically.
 - HTTP without TLS in the demo.
-- No DB migrations yet: a new column such as user.deleting_at needs a fresh session schema.
+- Only knowledge-service has migrations (Alembic). session-service has none yet: a new column such as user.deleting_at needs a fresh session schema.
 - The LangGraph checkpoint tables keep older checkpoints. A blocked message is replaced in the latest thread state, but its original text still sits in older checkpoint_blobs and checkpoint_writes rows. These are internal versions of the user's own data, removed on account delete.

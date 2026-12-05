@@ -1,19 +1,25 @@
+import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, inspect, select
+from sqlalchemy import func, inspect, select, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session
 
-from app.db import Question, ResearchDoc
+from app.db import SCHEMA, Question, ResearchDoc
 from app.factory import create_knowledge_app
 from helpers import INTERNAL_HEADERS
 
-TABLES = {"question", "answer", "research_doc", "answer_finding"}
 
+def test_startup_never_creates_the_schema(app, engine: Engine):
+    # The migrations create the schema (app/migrate.py). Startup only seeds, so on a database that
+    # has not been migrated it fails rather than creating tables.
+    with engine.begin() as connection:
+        connection.execute(text(f"DROP SCHEMA {SCHEMA} CASCADE"))
 
-def test_startup_creates_the_knowledge_tables(client: TestClient, engine: Engine):
-    tables = set(inspect(engine).get_table_names(schema="knowledge"))
+    with pytest.raises(ProgrammingError), TestClient(app, headers=INTERNAL_HEADERS):
+        pass
 
-    assert TABLES <= tables
+    assert inspect(engine).get_table_names(schema=SCHEMA) == []
 
 
 def test_startup_seeds_15_questions_and_the_29_library_cards(client: TestClient, db: Session):

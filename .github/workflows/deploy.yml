@@ -1,7 +1,8 @@
 name: Deploy
 
 # CD: on push to main (or a manual run from main), run CI first. If CI passes,
-# SSH to EC2, write .env from GitHub Secrets, pull main, rebuild the stack, then
+# SSH to EC2, write .env from GitHub Secrets, back up the database (pg_dump, last 5 kept),
+# pull main, rebuild the stack (knowledge-migrate applies the schema migrations first), then
 # check /health on every service. Any failure fails the job.
 
 on:
@@ -61,6 +62,34 @@ jobs:
             printf 'LANGFUSE_HOST=%s\n' "$LANGFUSE_HOST"
           } | ssh -i "$RUNNER_TEMP/ec2_key" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
               "ubuntu@$EC2_HOST" 'umask 077 && cat > ~/wingmate/.env'
+
+      - name: Back up the database on EC2 (pg_dump, keep the last 5)
+        # Before the rebuild, so a bad migration can be undone from this dump. The dump runs inside
+        # the postgres container with its own environment: no credential or connection string is
+        # written to this workflow or its logs. A failed backup fails the deploy.
+        run: |
+          ssh -i "$RUNNER_TEMP/ec2_key" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
+              "ubuntu@$EC2_HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          umask 077
+          cd ~/wingmate
+          if [ -z "$(docker compose ps -aq postgres)" ]; then
+            echo "No postgres container yet (first deploy): nothing to back up."
+            exit 0
+          fi
+          docker compose up -d postgres >/dev/null
+          mkdir -p ~/backups
+          chmod 700 ~/backups
+          name="wingmate-$(date -u +%Y%m%dT%H%M%SZ).dump"
+          if ! docker compose exec -T postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' </dev/null > ~/backups/"$name".partial; then
+            rm -f ~/backups/"$name".partial
+            echo "Backup failed. The deploy stops here." >&2
+            exit 1
+          fi
+          mv ~/backups/"$name".partial ~/backups/"$name"
+          ls -1t ~/backups/wingmate-*.dump | tail -n +6 | xargs -r rm -f --
+          echo "Backed up to ~/backups/$name (the last 5 are kept)."
+          REMOTE
 
       - name: Pull main and rebuild on EC2
         run: |

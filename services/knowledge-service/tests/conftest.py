@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from app.db import SCHEMA, ResearchDoc, make_engine
 from app.embeddings import EMBEDDING_DIM
 from app.factory import create_knowledge_app
+from app.migrate import migrate
 from helpers import INTERNAL_HEADERS, TEST_INTERNAL_TOKEN
 
 
@@ -60,6 +61,7 @@ def engine(database_url: str) -> Iterator[Engine]:
     engine = make_engine(database_url)
     with engine.begin() as connection:
         connection.execute(text(f"DROP SCHEMA IF EXISTS {SCHEMA} CASCADE"))
+    migrate(engine)  # the schema comes from the migrations, as it does on the server
     yield engine
     engine.dispose()
 
@@ -84,7 +86,7 @@ def app(engine: Engine, embedder: FakeEmbeddingClient) -> FastAPI:
 @pytest.fixture
 def client(app: FastAPI) -> Iterator[TestClient]:
     # Sends the internal token with every request, as session-service does.
-    # Entering the client runs the startup hook: create tables and seed placeholder data.
+    # Entering the client runs the startup hook: seed the questions and the research library.
     with TestClient(app, headers=INTERNAL_HEADERS) as test_client:
         yield test_client
 
