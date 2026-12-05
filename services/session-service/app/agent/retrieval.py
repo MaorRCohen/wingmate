@@ -1,9 +1,10 @@
 """What one message may cite, and what the model knows about the user.
 
 Research and the user's own memories are what the model may cite. Research is kept above the
-relevance threshold, ranked by similarity x evidence weight, and capped. The research behind the
-user's answer findings is in the same pool: knowledge-service adds it to the search when it gets
-the user id. Memories are kept above the same threshold, most similar first, and capped at 5
+relevance threshold, ranked by relevance first (the evidence level breaks ties within a relevance
+band), and capped. The research behind the user's answer findings is in the same pool:
+knowledge-service adds it to the search when it gets the user id. Memories are kept above
+the same threshold, most similar first, and capped at 5
 ([M1..M5]). The user's answers are background for the prompt: never a source, never cited.
 A knowledge-service or memory-store failure means nothing of that kind, never an error for the user.
 """
@@ -11,6 +12,7 @@ A knowledge-service or memory-store failure means nothing of that kind, never an
 from __future__ import annotations
 
 import logging
+import math
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -77,11 +79,22 @@ def research_sources(
     *,
     min_relevance: float,
     weights: Mapping[str, float],
+    tie_band: float,
 ) -> list[Source]:
+    """Ranks by relevance first. Similarities are grouped into bands of tie_band (0.05 by default).
+
+    Sort key, highest first: the relevance band, then the evidence weight (high, medium, low), then
+    the similarity itself. So a card in a higher band always wins. Within a band the evidence level
+    decides, and within one level the more similar card comes first. An unknown level weighs 0.
+    """
     usable = [hit for hit in hits if hit.score >= min_relevance]
     ranked = sorted(
         usable,
-        key=lambda hit: hit.score * weights.get(hit.evidence_level, 0.0),
+        key=lambda hit: (
+            math.floor(round(hit.score / tie_band, 6)),
+            weights.get(hit.evidence_level, 0.0),
+            hit.score,
+        ),
         reverse=True,
     )
     return [
@@ -139,6 +152,7 @@ def gather(
             knowledge.search(query, RESEARCH_CANDIDATES, user_id),
             min_relevance=settings.min_relevance,
             weights=settings.evidence_weights,
+            tie_band=settings.evidence_tie_band,
         ),
     )
     background = _or_empty(

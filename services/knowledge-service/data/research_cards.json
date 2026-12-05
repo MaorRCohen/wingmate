@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "language": "he",
   "cards": [
     {
@@ -24,7 +24,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": "\"יש מחקר גדול שמצא ש...\""
+      "mention_to_user": "\"יש מחקר גדול שמצא ש...\"",
+      "evidence_level": "high",
+      "study_design": "meta_analysis",
+      "sample_size": null,
+      "n_studies": 20
     },
     {
       "id": 2,
@@ -47,7 +51,11 @@
       "types": [
         "solution"
       ],
-      "mention_to_user": "\"סקירה של עשרות מחקרים מצאה ש...\""
+      "mention_to_user": "\"סקירה של עשרות מחקרים מצאה ש...\"",
+      "evidence_level": "medium",
+      "study_design": "meta_analysis",
+      "sample_size": null,
+      "n_studies": 28
     },
     {
       "id": 3,
@@ -71,7 +79,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "high",
+      "study_design": "meta_analysis",
+      "sample_size": null,
+      "n_studies": 39
     },
     {
       "id": 4,
@@ -95,7 +107,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": "\"יש תוכנית מאוסטרליה שעשו בדיוק את זה...\""
+      "mention_to_user": "\"יש תוכנית מאוסטרליה שעשו בדיוק את זה...\"",
+      "evidence_level": "medium",
+      "study_design": "rct",
+      "sample_size": 120,
+      "n_studies": null
     },
     {
       "id": 5,
@@ -118,7 +134,11 @@
       "types": [
         "solution"
       ],
-      "mention_to_user": "\"יש מחקר מאוסטרליה שמצא שצעירים שהצטרפו לקבוצה קבועה הרגישו הרבה פחות בודדים, וזה החזיק גם אחרי שנה.\""
+      "mention_to_user": "\"יש מחקר מאוסטרליה שמצא שצעירים שהצטרפו לקבוצה קבועה הרגישו הרבה פחות בודדים, וזה החזיק גם אחרי שנה.\"",
+      "evidence_level": "high",
+      "study_design": "rct",
+      "sample_size": 174,
+      "n_studies": null
     },
     {
       "id": 6,
@@ -142,7 +162,11 @@
         "understanding",
         "solution"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "medium",
+      "study_design": "meta_analysis",
+      "sample_size": 30062,
+      "n_studies": 56
     },
     {
       "id": 7,
@@ -165,7 +189,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": "\"מאז 7 באוקטובר הרבה יותר אנשים בארץ מדברים על בדידות, את ממש לא לבד בזה.\""
+      "mention_to_user": "\"מאז 7 באוקטובר הרבה יותר אנשים בארץ מדברים על בדידות, את ממש לא לבד בזה.\"",
+      "evidence_level": "medium",
+      "study_design": "observational",
+      "sample_size": 17523,
+      "n_studies": null
     },
     {
       "id": 8,
@@ -189,7 +217,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "medium",
+      "study_design": "longitudinal",
+      "sample_size": 710,
+      "n_studies": null
     },
     {
       "id": 9,
@@ -212,7 +244,11 @@
       "types": [
         "solution"
       ],
-      "mention_to_user": "\"במחקר על מפונים ראו שמי ששמר על קשר עם הקהילה, אפילו בווידאו, הרגיש פחות לבד.\""
+      "mention_to_user": "\"במחקר על מפונים ראו שמי ששמר על קשר עם הקהילה, אפילו בווידאו, הרגיש פחות לבד.\"",
+      "evidence_level": "medium",
+      "study_design": "cross_sectional",
+      "sample_size": 243,
+      "n_studies": null
     },
     {
       "id": 10,
@@ -235,7 +271,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "high",
+      "study_design": "meta_analysis",
+      "sample_size": null,
+      "n_studies": 20
     },
     {
       "id": 11,
@@ -259,7 +299,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "medium",
+      "study_design": "experience_sampling",
+      "sample_size": 106,
+      "n_studies": null
     },
     {
       "id": 12,
@@ -283,7 +327,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "medium",
+      "study_design": "experience_sampling",
+      "sample_size": 215,
+      "n_studies": null
     },
     {
       "id": 13,
@@ -307,7 +355,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "high",
+      "study_design": "cross_sectional",
+      "sample_size": 7314,
+      "n_studies": null
     },
     {
       "id": 14,
@@ -331,7 +383,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "high",
+      "study_design": "longitudinal",
+      "sample_size": 1010,
+      "n_studies": null
     },
     {
       "id": 15,
@@ -354,7 +410,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "high",
+      "study_design": "meta_analysis",
+      "sample_size": null,
+      "n_studies": 75
     },
     {
       "id": 16,
@@ -377,7 +437,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "high",
+      "study_design": "meta_analysis",
+      "sample_size": 93668,
+      "n_studies": 113
     },
     {
       "id": 17,
@@ -401,7 +465,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "high",
+      "study_design": "meta_analysis",
+      "sample_size": 79722,
+      "n_studies": 224
     },
     {
       "id": 18,
@@ -424,7 +492,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "medium",
+      "study_design": "narrative_review",
+      "sample_size": null,
+      "n_studies": null
     },
     {
       "id": 19,
@@ -447,7 +519,11 @@
       "types": [
         "solution"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "medium",
+      "study_design": "scoping_review",
+      "sample_size": null,
+      "n_studies": null
     },
     {
       "id": 20,
@@ -471,7 +547,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": "\"מחקר עולמי גדול מצא שבדידות נפוצה במיוחד דווקא אצל צעירים.\""
+      "mention_to_user": "\"מחקר עולמי גדול מצא שבדידות נפוצה במיוחד דווקא אצל צעירים.\"",
+      "evidence_level": "high",
+      "study_design": "cross_sectional",
+      "sample_size": 46054,
+      "n_studies": null
     },
     {
       "id": 21,
@@ -494,7 +574,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": "\"יש מחקר שמראה שהרבה צעירים מרגישים ככה היום, אז את ממש לא לבד בזה. וזה גם משהו שאפשר לשנות.\""
+      "mention_to_user": "\"יש מחקר שמראה שהרבה צעירים מרגישים ככה היום, אז את ממש לא לבד בזה. וזה גם משהו שאפשר לשנות.\"",
+      "evidence_level": "high",
+      "study_design": "meta_analysis",
+      "sample_size": 124855,
+      "n_studies": 345
     },
     {
       "id": 22,
@@ -518,7 +602,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "high",
+      "study_design": "systematic_review",
+      "sample_size": null,
+      "n_studies": 34
     },
     {
       "id": 23,
@@ -541,7 +629,11 @@
       "types": [
         "solution"
       ],
-      "mention_to_user": "\"יש מחקרים שמצאו שתרגול מיינדפולנס יכול להקל על תחושת בדידות.\""
+      "mention_to_user": "\"יש מחקרים שמצאו שתרגול מיינדפולנס יכול להקל על תחושת בדידות.\"",
+      "evidence_level": "low",
+      "study_design": "umbrella_review",
+      "sample_size": null,
+      "n_studies": 7
     },
     {
       "id": 24,
@@ -576,7 +668,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": "רק אם המשתמש שואל, ותמיד עם ההסתייגות."
+      "mention_to_user": "רק אם המשתמש שואל, ותמיד עם ההסתייגות.",
+      "evidence_level": "medium",
+      "study_design": "mixed",
+      "sample_size": null,
+      "n_studies": null
     },
     {
       "id": 25,
@@ -600,7 +696,11 @@
       "types": [
         "solution"
       ],
-      "mention_to_user": "\"יש מחקר על סטודנטים שמצא שאפילו הליכה קצרה ביום עוזרת כשקשה.\""
+      "mention_to_user": "\"יש מחקר על סטודנטים שמצא שאפילו הליכה קצרה ביום עוזרת כשקשה.\"",
+      "evidence_level": "high",
+      "study_design": "rct",
+      "sample_size": 1282,
+      "n_studies": null
     },
     {
       "id": 26,
@@ -624,7 +724,11 @@
         "understanding",
         "solution"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "high",
+      "study_design": "longitudinal",
+      "sample_size": 957,
+      "n_studies": null
     },
     {
       "id": 27,
@@ -647,7 +751,11 @@
       "types": [
         "understanding"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "medium",
+      "study_design": "systematic_review",
+      "sample_size": null,
+      "n_studies": 12
     },
     {
       "id": 28,
@@ -670,7 +778,11 @@
       "types": [
         "solution"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "low",
+      "study_design": "systematic_review",
+      "sample_size": null,
+      "n_studies": 9
     },
     {
       "id": 29,
@@ -689,7 +801,11 @@
         "understanding",
         "solution"
       ],
-      "mention_to_user": null
+      "mention_to_user": null,
+      "evidence_level": "low",
+      "study_design": "team_knowledge",
+      "sample_size": null,
+      "n_studies": null
     }
   ]
 }

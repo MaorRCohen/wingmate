@@ -91,8 +91,11 @@ class ResearchChunkOut(BaseModel):
     finding: str | None
     agent_can_offer: str | None
     tags: list[str] | None
-    evidence: str | None
-    evidence_level: str  # the card's evidence text, as written (kept for the older response shape)
+    evidence: str | None  # the Hebrew explanation of the evidence, as written
+    evidence_level: str  # high, medium or low: the structured level session-service ranks by
+    study_design: str | None
+    sample_size: int | None
+    n_studies: int | None
     types: list[str] | None
     mention_to_user: str | None
     topic: str  # the card's first tag (kept for the older response shape)

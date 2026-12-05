@@ -85,10 +85,10 @@ class ResearchDoc(Base):
     card_id: Mapped[int | None] = mapped_column(Integer, unique=True, nullable=True)
     title: Mapped[str] = mapped_column(Text)
     # The older response fields, filled from the card: publisher from the source labels, url from
-    # the first source, evidence_level from the card's evidence text, topic from its first tag,
-    # chunk_text from its finding.
+    # the first source, topic from the first tag, chunk_text from the finding.
     publisher: Mapped[str] = mapped_column(Text)
     url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The structured level, high, medium or low: what session-service ranks by.
     evidence_level: Mapped[str] = mapped_column(Text)
     topic: Mapped[str] = mapped_column(Text)
     chunk_text: Mapped[str] = mapped_column(Text)
@@ -99,7 +99,11 @@ class ResearchDoc(Base):
     finding: Mapped[str | None] = mapped_column(Text, nullable=True)
     agent_can_offer: Mapped[str | None] = mapped_column(Text, nullable=True)
     tags: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
+    # The Hebrew explanation of the evidence, as written. Not used for ranking.
     evidence: Mapped[str | None] = mapped_column(Text, nullable=True)
+    study_design: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    sample_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    n_studies: Mapped[int | None] = mapped_column(Integer, nullable=True)
     types: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
     mention_to_user: Mapped[str | None] = mapped_column(Text, nullable=True)
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM))

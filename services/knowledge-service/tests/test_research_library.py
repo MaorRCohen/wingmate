@@ -43,15 +43,19 @@ def synthetic_research_card(**overrides) -> dict:
         "evidence": "Synthetic evidence note",
         "types": ["understanding"],
         "mention_to_user": None,
+        "evidence_level": "high",
+        "study_design": "rct",
+        "sample_size": 120,
+        "n_studies": None,
     }
     card.update(overrides)
     return card
 
 
-def test_the_cards_file_is_version_1_in_hebrew_with_29_cards():
+def test_the_cards_file_is_version_2_in_hebrew_with_29_cards():
     library = real_library()
 
-    assert library.version == 1
+    assert library.version == 2
     assert library.language == "he"
     assert len(library.cards) == 29
 
@@ -75,6 +79,56 @@ def test_every_card_has_only_known_types_and_at_least_one():
     for card in real_library().cards:
         assert card.types
         assert set(card.types) <= {"understanding", "solution"}
+
+
+def test_every_card_has_an_evidence_level_study_design_and_counts_from_the_file():
+    for card in real_library().cards:
+        assert card.evidence_level in {"high", "medium", "low"}
+        assert card.study_design
+        assert card.sample_size is None or card.sample_size >= 1
+        assert card.n_studies is None or card.n_studies >= 1
+
+
+def test_a_team_card_is_low_evidence_by_rule():
+    (team,) = [card for card in real_library().cards if card.kind == "team_knowledge"]
+
+    assert team.evidence_level == "low"
+
+
+def test_a_card_without_an_evidence_level_is_refused():
+    data = synthetic_research_card()
+    del data["evidence_level"]
+
+    with pytest.raises(ValidationError):
+        ResearchCard.model_validate(data)
+
+
+def test_an_evidence_level_outside_high_medium_low_is_refused():
+    with pytest.raises(ValidationError):
+        ResearchCard.model_validate(synthetic_research_card(evidence_level="very high"))
+
+
+def test_a_team_card_marked_high_is_refused():
+    data = synthetic_research_card(
+        kind="team_knowledge",
+        sources=[],
+        study_design="team_knowledge",
+        evidence_level="high",
+    )
+
+    with pytest.raises(ValidationError, match="low"):
+        ResearchCard.model_validate(data)
+
+
+def test_a_team_card_marked_low_is_accepted():
+    data = synthetic_research_card(
+        kind="team_knowledge",
+        sources=[],
+        study_design="team_knowledge",
+        evidence_level="low",
+    )
+
+    assert ResearchCard.model_validate(data).evidence_level == "low"
 
 
 def test_a_research_card_without_a_doi_source_is_refused():
@@ -134,6 +188,19 @@ def test_a_changed_card_is_updated_and_embedded_again(
     assert doc.finding == "Synthetic changed finding."
     assert doc.chunk_text == "Synthetic changed finding."
     assert len(embedder.calls) == before + 1
+
+
+def test_a_loaded_card_keeps_its_evidence_fields(engine: Engine, db: Session, embedder):
+    create_schema(engine)
+    load_research_library(db, embedder, real_library().cards)
+    card = real_library().cards[0]
+
+    doc = db.scalar(select(ResearchDoc).where(ResearchDoc.card_id == card.id))
+    assert doc.evidence_level == card.evidence_level
+    assert doc.study_design == card.study_design
+    assert doc.sample_size == card.sample_size
+    assert doc.n_studies == card.n_studies
+    assert doc.evidence == card.evidence  # the Hebrew explanation, as written
 
 
 def test_a_card_removed_from_the_file_leaves_the_library(engine: Engine, db: Session, embedder):
