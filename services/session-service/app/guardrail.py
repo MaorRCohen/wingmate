@@ -4,8 +4,8 @@ prompt attacks) and the model's reply (OUTPUT, for diagnosis and medication advi
 The guardrail is an extra layer, not the safety rule. Distress is handled by the safety node, which
 fails safe. Each check gives up after GUARDRAIL_TIMEOUT_S. A check that fails or times out lets the
 turn go on (fail open), and the turn records guardrail_failed. Configuration: GUARDRAIL_ID and
-GUARDRAIL_VERSION. Both empty means off. The guardrail's rules are created once by
-scripts/create_guardrail.py.
+GUARDRAIL_VERSION, with code defaults in app/settings.py. Empty means off. The guardrail's rules are
+created once by scripts/create_guardrail.py.
 """
 
 from __future__ import annotations

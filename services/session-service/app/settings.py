@@ -36,11 +36,13 @@ class Settings(BaseSettings):
     checkin_help_max: int = 3
     checkin_careful_max: int = 6
 
-    # Bedrock Guardrail, an extra layer on top of the safety node. Empty id = off (tests and local
-    # runs need nothing). Both or neither: an id without a version refuses to start. Each
-    # ApplyGuardrail call gives up at GUARDRAIL_TIMEOUT_S and then the turn continues (fail open).
-    guardrail_id: str = ""
-    guardrail_version: str = ""
+    # Bedrock Guardrail, an extra layer on top of the safety node: the guardrail created in AWS by
+    # scripts/create_guardrail.py. The id and version are not secrets, so they are code defaults.
+    # Both or neither: an id without a version refuses to start. Empty = off. Tests override both
+    # to empty. Each ApplyGuardrail call gives up at GUARDRAIL_TIMEOUT_S and then the turn continues
+    # (fail open).
+    guardrail_id: str = "hbvww9glmw10"
+    guardrail_version: str = "1"
     guardrail_timeout_s: float = 3.0
 
     # Retrieval: a research result or a memory is used only when its similarity to the message is at

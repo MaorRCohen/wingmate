@@ -27,8 +27,15 @@ def no_guardrail_environment(monkeypatch):
     monkeypatch.delenv("GUARDRAIL_VERSION", raising=False)
 
 
-def test_the_guardrail_is_off_when_no_id_is_set():
-    assert build_guardrail(Settings()) is None
+def test_the_guardrail_is_off_when_both_ids_are_empty():
+    assert build_guardrail(Settings(guardrail_id="", guardrail_version="")) is None
+
+
+def test_the_shared_test_settings_keep_the_guardrail_off(settings):
+    # The real guardrail is created in AWS and is the default, so the tests override it to empty.
+    assert settings.guardrail_id == ""
+    assert settings.guardrail_version == ""
+    assert build_guardrail(settings) is None
 
 
 def test_an_id_without_a_version_refuses_to_start():

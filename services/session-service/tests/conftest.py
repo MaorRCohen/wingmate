@@ -73,7 +73,13 @@ def clock() -> FakeClock:
 
 @pytest.fixture
 def settings() -> Settings:
-    return Settings(jwt_secret=TEST_JWT_SECRET, cookie_secure=False)
+    # The Bedrock Guardrail is off in tests: its id is a code default, so it is overridden here.
+    return Settings(
+        jwt_secret=TEST_JWT_SECRET,
+        cookie_secure=False,
+        guardrail_id="",
+        guardrail_version="",
+    )
 
 
 @pytest.fixture

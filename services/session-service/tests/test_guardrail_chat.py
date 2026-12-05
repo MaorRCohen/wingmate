@@ -298,7 +298,13 @@ def test_a_slow_guardrail_gives_a_normal_reply_within_the_deadline(
     sleep: FakeSleep,
     guardrail: FakeGuardrail,
 ):
-    settings = Settings(jwt_secret=TEST_JWT_SECRET, cookie_secure=False, guardrail_timeout_s=0.2)
+    settings = Settings(
+        jwt_secret=TEST_JWT_SECRET,
+        cookie_secure=False,
+        guardrail_id="",
+        guardrail_version="",
+        guardrail_timeout_s=0.2,
+    )
     gate = threading.Event()
     guardrail.hold(gate)  # every check now takes longer than GUARDRAIL_TIMEOUT_S
     app = create_session_app(

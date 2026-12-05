@@ -21,6 +21,9 @@ SETTING_ENV_VARS = [
     "SAFETY_TIMEOUT_S",
     "CHECKIN_HELP_MAX",
     "CHECKIN_CAREFUL_MAX",
+    "GUARDRAIL_ID",
+    "GUARDRAIL_VERSION",
+    "GUARDRAIL_TIMEOUT_S",
 ]
 
 
@@ -41,6 +44,14 @@ def test_defaults_come_from_code():
     assert settings.knowledge_url == "http://knowledge-service:8000"
     assert settings.insight_url == "http://insight-service:8000"
     assert settings.langfuse_host == "https://cloud.langfuse.com"
+
+
+def test_the_guardrail_defaults_are_the_one_created_in_aws():
+    settings = Settings()
+
+    assert settings.guardrail_id == "hbvww9glmw10"
+    assert settings.guardrail_version == "1"
+    assert settings.guardrail_timeout_s == 3.0
 
 
 def test_database_and_cookie_defaults_come_from_code():
