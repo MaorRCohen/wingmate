@@ -27,6 +27,8 @@ from sqlalchemy import (
     false,
 )
 from sqlalchemy.engine import Engine
+
+from wingmate_common.migrations import autogenerate_filter
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 SCHEMA = "session"
@@ -173,11 +175,5 @@ LANGGRAPH_TABLES = frozenset(
 )
 
 
-def include_in_autogenerate(name: str | None, type_: str, parent_names: dict) -> bool:
-    """Alembic autogenerate looks at the session tables only: not other schemas, and not the
-    LangGraph tables. Alembic passes None for the default schema, which is not ours."""
-    if type_ == "schema":
-        return name == SCHEMA
-    if type_ == "table":
-        return name not in LANGGRAPH_TABLES
-    return True
+# Autogenerate looks at the session tables only: not other schemas, not LangGraph's.
+include_in_autogenerate = autogenerate_filter(SCHEMA, ignored_tables=LANGGRAPH_TABLES)

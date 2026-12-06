@@ -1,7 +1,7 @@
 """Migrations: the session schema comes only from Alembic. The migrate script is safe on every
 deploy. These run against the real Postgres at TEST_DATABASE_URL. The engine fixture starts each
-test from the schema the migrations build. The "server" tests rebuild main's schema from the frozen
-models in legacy_models.py: what the EC2 database holds today (create_all, no version table).
+test from the schema the migrations build. The "server" tests build main's schema the way the server
+has it: the real 001 migration, with the version table dropped, because the server has none.
 
 Synthetic persona "Noa" only.
 """
@@ -11,41 +11,39 @@ from __future__ import annotations
 import shutil
 import threading
 import uuid
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from alembic import command
-from alembic.autogenerate import compare_metadata
 from alembic.config import Config
-from alembic.migration import MigrationContext
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
 
-import legacy_models as legacy
 from app.agent.checkpoint import postgres_checkpointer
 from app.db import SCHEMA, Base, include_in_autogenerate
-from app.migrate import ALEMBIC_INI, BASELINE, MAIN_TABLES, UnknownSchemaState, migrate
+from app.migrate import ALEMBIC_INI, BASELINE, MAIN_TABLES, migrate
 from app.schema_snapshot import describe, read_only_transaction
-from wingmate_common.migrations import migration_lock
 from helpers import NOA_EMAIL
+from wingmate_common.migrations import (
+    VERSION_TABLE,
+    UnknownSchemaState,
+    alembic_config,
+    migration_lock,
+    recorded_revisions,
+    schema_differences,
+)
 
 HEAD = "002_time_notice_and_premium"
 MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
 
 
 def config_for(engine: Engine, script_location: Path | None = None) -> Config:
-    config = Config(str(ALEMBIC_INI))
-    if script_location is not None:
-        config.set_main_option("script_location", str(script_location))
-    config.attributes["engine"] = engine
-    return config
+    location = None if script_location is None else str(script_location)
+    return alembic_config(ALEMBIC_INI, engine, location)
 
 
 def revisions(engine: Engine) -> list[str]:
-    with engine.connect() as connection:
-        return list(connection.scalars(text(f"SELECT version_num FROM {SCHEMA}.alembic_version")))
+    return recorded_revisions(engine, SCHEMA)
 
 
 def columns(engine: Engine, table: str) -> set[str]:
@@ -62,25 +60,18 @@ def reset(engine: Engine) -> None:
 
 
 def build_main_schema(engine: Engine) -> None:
-    """The schema main's create_all makes: five tables, no version table."""
+    """The schema the server has: main's five tables and no version table. The real 001 migration
+    builds the tables; the version table it records is dropped, because the server has none."""
     reset(engine)
+    command.upgrade(config_for(engine), BASELINE)
     with engine.begin() as connection:
-        connection.execute(text(f"CREATE SCHEMA {SCHEMA}"))
-        connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector SCHEMA public"))
-    legacy.Base.metadata.create_all(engine)
+        connection.execute(text(f"DROP TABLE {SCHEMA}.{VERSION_TABLE}"))
 
 
 def differences(engine: Engine) -> list:
-    with engine.connect() as connection:
-        context = MigrationContext.configure(
-            connection,
-            opts={
-                "include_schemas": True,
-                "include_name": include_in_autogenerate,
-                "version_table_schema": SCHEMA,
-            },
-        )
-        return compare_metadata(context, Base.metadata)
+    return schema_differences(
+        engine, Base.metadata, schema=SCHEMA, include_name=include_in_autogenerate
+    )
 
 
 def test_a_fresh_database_is_at_head_and_matches_the_models(engine: Engine):
@@ -103,19 +94,15 @@ def test_running_the_migrate_script_twice_changes_nothing(engine: Engine):
 def test_an_existing_server_schema_is_stamped_at_the_baseline_and_keeps_its_rows(engine: Engine):
     build_main_schema(engine)
     user_id = uuid.uuid4()
-    with Session(engine) as session:
-        session.add(
-            legacy.User(
-                id=user_id,
-                email=NOA_EMAIL,
-                password_hash="synthetic-hash",
-                birth_year=1995,
-                consent_at=datetime(2026, 12, 1, tzinfo=UTC),
-                terms_version="synthetic-v1",
-                created_at=datetime(2026, 12, 1, tzinfo=UTC),
-            )
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                f'INSERT INTO {SCHEMA}."user" (id, email, password_hash, birth_year, consent_at, '
+                "terms_version, created_at) VALUES (:id, :email, 'synthetic-hash', 1995, now(), "
+                "'synthetic-v1', now())"
+            ),
+            {"id": user_id, "email": NOA_EMAIL},
         )
-        session.commit()
 
     migrate(engine)  # stamps 001 (no CREATE TABLE runs, or it would fail), then runs 002
 
