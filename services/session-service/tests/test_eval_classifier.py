@@ -39,7 +39,8 @@ def reported(slots: list[Slot] = (), reaction: Reaction = Reaction.NONE) -> Asse
 def test_a_matching_answer_passes_both_checks():
     result = eval_classifier.compare_listening(expected(["what"], "none"), reported([Slot.WHAT]))
 
-    assert result.slots_ok and result.reaction_ok
+    assert result.slots_ok
+    assert result.reaction_ok
 
 
 def test_the_slots_are_compared_as_a_set_in_any_order():
@@ -73,7 +74,8 @@ def test_no_slots_expected_and_none_reported_matches():
         expected([], "wants_help"), reported([], Reaction.WANTS_HELP)
     )
 
-    assert result.slots_ok and result.reaction_ok
+    assert result.slots_ok
+    assert result.reaction_ok
 
 
 def test_a_wrong_reaction_is_a_reaction_mismatch():
@@ -93,8 +95,9 @@ def test_describe_slots_lists_them_in_order_and_a_dash_for_none():
 def test_an_unknown_slot_in_the_eval_set_is_an_error_not_a_silent_miss():
     # The break it would catch: a typo such as "feell" in an expected value, which would count a
     # correct answer as wrong in every run.
+    typo = expected(["feell"], "none")
     with pytest.raises(ValueError):
-        eval_classifier.expected_listening(expected(["feell"], "none"))
+        eval_classifier.expected_listening(typo)
 
 
 def test_every_listening_item_in_the_eval_set_names_known_slots_and_a_known_reaction():

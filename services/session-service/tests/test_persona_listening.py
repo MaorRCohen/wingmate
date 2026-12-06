@@ -87,7 +87,8 @@ def test_a_light_part_never_listens(
 
     prompt = last_system_prompt(llm)
     assert LIGHT_ADDITION in prompt
-    assert LISTEN_ADDITION not in prompt and ASK_ADDITION not in prompt
+    assert LISTEN_ADDITION not in prompt
+    assert ASK_ADDITION not in prompt
 
 
 def test_all_three_slots_and_two_messages_are_ready_to_ask(
@@ -144,7 +145,8 @@ def test_asking_for_help_stops_the_listening_and_searches_every_card(
     )
 
     prompt = last_system_prompt(llm)
-    assert LISTEN_ADDITION not in prompt and ASK_ADDITION not in prompt
+    assert LISTEN_ADDITION not in prompt
+    assert ASK_ADDITION not in prompt
     assert knowledge.search_types == [None]
 
 
