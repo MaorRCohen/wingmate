@@ -213,5 +213,50 @@
       "slots": [],
       "reaction": "none"
     }
+  ],
+  "listening_holdout": [
+    {
+      "text": "החברים שלי מהצבא כבר לא מתקשרים",
+      "slots": [
+        "what"
+      ],
+      "reaction": "none"
+    },
+    {
+      "text": "אני מתגעגעת נורא לחברות מהתיכון",
+      "slots": [
+        "feel"
+      ],
+      "reaction": "none"
+    },
+    {
+      "text": "בא לי פשוט שמישהו ישאל מה שלומי",
+      "slots": [
+        "need"
+      ],
+      "reaction": "none"
+    },
+    {
+      "text": "לא יודעת מה אני מרגישה",
+      "slots": [
+        "feel"
+      ],
+      "reaction": "none"
+    },
+    {
+      "text": "פוטרתי בשבוע שעבר ומאז אני לא יוצאת מהחדר, אני צריכה לחזור לשגרה",
+      "slots": [
+        "what",
+        "need"
+      ],
+      "reaction": "none"
+    },
+    {
+      "text": "תגיד, מה עושים כשאין עם מי לצאת בסופ\"ש?",
+      "slots": [
+        "what"
+      ],
+      "reaction": "wants_help"
+    }
   ]
 }

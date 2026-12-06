@@ -10,6 +10,7 @@ from botocore.stub import Stubber
 from app.depth import Depth
 from app.listening import Reaction, Slot
 from app.safety.classifier import (
+    MAX_OUTPUT_TOKENS,
     SYSTEM_PROMPT,
     TOOL_CONFIG,
     TOOL_NAME,
@@ -276,10 +277,34 @@ def test_an_unknown_or_missing_slot_or_reaction_takes_the_safe_default(extra, sl
     assert verdict.depth is Depth.DEEP
 
 
-def test_the_prompt_says_saying_you_do_not_know_counts_as_telling():
+def test_the_prompt_says_saying_you_do_not_know_a_slot_fills_that_slot():
     # The break it would catch: "I don't know what I need" left unreported, so the persona keeps
     # asking about the need and never reaches the ask phase.
-    assert "Saying they do not know counts as telling" in SYSTEM_PROMPT
+    assert "Saying they do not know a slot fills that slot" in SYSTEM_PROMPT
+
+
+def test_the_prompt_defines_each_slot_by_what_the_user_states():
+    # The break it would catch: a slot defined by examples only, so "I already tried groups" is
+    # read as a feeling, or a wish is missed because "need" no longer says what it covers.
+    assert "what: any event, situation or past attempt ('I already tried groups' is what)" in (
+        SYSTEM_PROMPT
+    )
+    assert "feel: an emotion or inner state the user states." in SYSTEM_PROMPT
+    assert "need: what the user wants, wishes for or is missing." in SYSTEM_PROMPT
+
+
+def test_the_classifier_call_is_deterministic():
+    # The break it would catch: the sampling temperature left above 0, so the same message gets a
+    # different verdict on each run and the eval scores move with the noise.
+    settings = Settings(chat_model_id="synthetic-chat-model")
+    client, requests = _client_and_requests(settings)
+
+    with Stubber(client) as stubber:
+        stubber.add_response("converse", _answer("none"))
+        _classifier(client, settings).classify("Noa message", [])
+        stubber.assert_no_pending_responses()
+
+    assert requests[0]["inferenceConfig"] == {"maxTokens": MAX_OUTPUT_TOKENS, "temperature": 0}
 
 
 def test_the_prompt_says_a_slot_is_marked_only_when_the_user_states_it():
