@@ -19,6 +19,17 @@ from app.agent.retrieval import MemorySource, Source
 # A source id as the model writes it in the text: a letter and a number in square brackets.
 MARKER = re.compile(r"\[([A-Z]\d+)\]")
 
+# The agent never mentions minutes, the budget, payment or Premium: the app shows those. English
+# words match whole, Hebrew words by their stem, so "בדקות" and "לתשלום" are caught too.
+MINUTES_OR_MONEY = re.compile(
+    r"\b(minutes?|budget|payments?|pay|premium)\b|דקות|דקה|תקציב|תשלום|לשלם|מנוי|פרימיום|פרמיום",
+    re.IGNORECASE,
+)
+MINUTES_OR_MONEY_FEEDBACK = (
+    "Do not mention minutes, the budget, payment or Premium: the app shows those. Rewrite the "
+    "reply without them, talking about the user's life instead."
+)
+
 
 class ReplyDraft(BaseModel):
     """The model's reply, as a structured output. Its field descriptions go to the model."""
@@ -35,6 +46,11 @@ class ReplyDraft(BaseModel):
         default=False,
         description="True only when the reply suggests a method or a step.",
     )
+    agreed_task: str | None = Field(
+        default=None,
+        description="Only in the last minutes of the week: the one small real-world task the user "
+        "has agreed to in this conversation, in their own words. Otherwise null.",
+    )
 
 
 @dataclass(frozen=True)
@@ -50,7 +66,12 @@ def check(draft: ReplyDraft, sources: Sequence[Source | MemorySource]) -> Verdic
     named = [*draft.cited_ids, *MARKER.findall(draft.text)]
     cited = [source_id for source_id in valid if source_id in named]
     unknown = _unique(item for item in named if item not in known)
-    feedback = _feedback(unknown, valid) if draft.gives_advice and not cited else None
+    parts: list[str] = []
+    if draft.gives_advice and not cited:
+        parts.append(_feedback(unknown, valid))
+    if MINUTES_OR_MONEY.search(draft.text):
+        parts.append(MINUTES_OR_MONEY_FEEDBACK)
+    feedback = " ".join(parts) or None
     return Verdict(
         text=_without_unknown(draft.text, known),
         cited_ids=cited,

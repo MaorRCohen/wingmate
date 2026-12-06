@@ -2,6 +2,8 @@
 
 import time
 
+import pytest
+
 from app.agent.retrieval import Source
 from app.agent.verify import ReplyDraft, check
 
@@ -121,3 +123,21 @@ def test_a_dropped_id_before_4000_spaces_is_checked_in_under_100_ms():
 
     assert verdict.text == "x"
     assert elapsed < 0.1
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    ["5 minutes", "the budget", "a payment", "Premium", "premium", "דקות", "דקה", "תשלום", "מנוי"],
+)
+def test_a_reply_that_names_minutes_or_money_is_asked_again(phrase):
+    # The break it would catch: the agent says the minutes or talks about paying, after a safety
+    # rule says it never does. The reply is asked again, once, and never shown as it is.
+    verdict = check(ReplyDraft(text=f"Synthetic reply about {phrase}."), [])
+
+    assert verdict.feedback is not None
+    assert "minutes" in verdict.feedback
+    assert "Premium" in verdict.feedback
+
+
+def test_a_clean_reply_that_names_no_minutes_or_money_has_no_feedback():
+    assert check(ReplyDraft(text="Synthetic: how was your day?"), []).feedback is None

@@ -161,6 +161,7 @@ def test_a_second_failed_reply_gets_the_fallback_text_and_no_citations(
         "week_closed": False,
         "citations": [],
         "week_end_message": None,
+        "time_notice": None,
     }
     assert thread_messages(client, part_id)[-1].content == FALLBACK_TEXT
 
@@ -240,6 +241,7 @@ def test_a_questionnaire_answer_is_background_and_never_a_source(
         "week_closed": False,
         "citations": [],
         "week_end_message": None,
+        "time_notice": None,
     }
     assert saved_citations(engine, part_id) == []
 

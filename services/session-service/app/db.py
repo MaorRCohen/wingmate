@@ -50,6 +50,8 @@ class User(Base):
     # Set when the user asks to delete the account. Every write is refused from then on; the
     # delete itself can be retried until the row goes.
     deleting_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # The demo flag for Premium. There is no payment behind it; it is set by hand for the demo.
+    is_premium: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class Week(Base):
@@ -66,6 +68,10 @@ class Week(Base):
     starts_on: Mapped[date] = mapped_column(Date)
     seconds_used: Mapped[int] = mapped_column(Integer, default=0)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # The 10-minute notice is shown once per week; this is set when it is shown.
+    time_notice_shown: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
+    )
 
 
 class Part(Base):
@@ -141,8 +147,21 @@ def make_engine(database_url: str) -> Engine:
     return create_engine(database_url, pool_pre_ping=True)
 
 
+# Columns added after their table first existed. create_all only creates missing tables, so each
+# added column is also added here, with IF NOT EXISTS: an older server database keeps its rows and
+# gets the column with its default. A constant default is added without rewriting the table.
+ADDED_COLUMNS = (
+    f'ALTER TABLE {SCHEMA}."user" ADD COLUMN IF NOT EXISTS deleting_at timestamptz',
+    f'ALTER TABLE {SCHEMA}."user" ADD COLUMN IF NOT EXISTS is_premium boolean NOT NULL '
+    "DEFAULT false",
+    f"ALTER TABLE {SCHEMA}.week ADD COLUMN IF NOT EXISTS time_notice_shown boolean NOT NULL "
+    "DEFAULT false",
+)
+
+
 def create_schema(engine: Engine) -> None:
-    """Create the schema and all tables. Safe to run on every start.
+    """Create the schema and all tables, and add any column an older database lacks. Safe to run
+    on every start.
 
     The pgvector extension goes into public, the same place knowledge-service puts it. The store
     looks for it on the search path, and the store's own setup must not create a second copy in
@@ -152,3 +171,6 @@ def create_schema(engine: Engine) -> None:
         connection.execute(sql_text(f"CREATE SCHEMA IF NOT EXISTS {SCHEMA}"))
         connection.execute(sql_text("CREATE EXTENSION IF NOT EXISTS vector SCHEMA public"))
     Base.metadata.create_all(engine)
+    with engine.begin() as connection:
+        for statement in ADDED_COLUMNS:
+            connection.execute(sql_text(statement))

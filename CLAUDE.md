@@ -44,11 +44,14 @@
   - Blocked input: the thread keeps "[message blocked]" in place of the user's message (same message id, so history and the model's context show the placeholder, never the original). Not when the safety STOP fired: a message that triggered the distress protocol is always kept verbatim, because the classifier reads it as context for later turns.
   - Fail open: each ApplyGuardrail call gives up at GUARDRAIL_TIMEOUT_S (default 3). The check runs on a worker, so the turn stops waiting at that time even if the client does not. A check that errors or times out continues the turn and scores guardrail_failed=1; it is never a 503. Distress stays fail-safe (the safety node). Langfuse scores on every /chat run: guardrail_blocked, guardrail_failed (0/1).
 
-## session-service persona and week end (fix/persona-safe-space)
+## session-service persona, week end and last 10 minutes (fix/persona-safe-space)
 - Safe space: in every reply where it fits, the persona conveys that this is a safe space, in varied words (never one fixed phrase). The persona never mentions minutes, the budget, payment or Premium; the UI shows those.
 - Week end: a reply that uses up the 50 minutes sends `week_end_message` (app/week_end.py: one fixed warm text, with the reset day in Hebrew = the weekday of signup in WEEK_TIMEZONE). It is an app text, not a model reply. It is null on every other reply.
 - Distress before payment: if any risk alert exists in the part (a stop, or the history line), `week_end_message` is never sent in that part. The clock still stops in crisis.
 - Always deep + library, even with no emotional words: evacuation or displacement, war, reserve duty, loss of a loved one, any forced move (classifier prompt). Unsure still means needs_library true.
+- 10-minute notice: `time_notice` on a /chat reply, once a week (week.time_notice_shown), the first reply with minutes left at 10 or less. Texts in app/time_notice.py. Never for is_premium users; never on the reply that closes the week; a stop does not use it up. After any risk alert in the part the text is the short one and premium_link is null.
+- Wrap-up (last 10 minutes): when the message leaves 10 minutes or less, the user is not Premium, no risk alert is in the part and the message is a plain turn, the agent gets WRAP_UP_ADDITION. It opens in its own words, summarizes, and agrees with the user on one small real-world task. The task is saved in graph state as agreed_task (only on a reply the user sees) for insight-service at week close (PR 6).
+- Reply check: a reply that names minutes, the budget, payment or Premium (Hebrew stems too) is asked again once, then FALLBACK_TEXT. is_premium is a demo flag only; there is no payment.
 
 ## knowledge-service decisions (research library)
 - The library is services/knowledge-service/data/research_cards.json (29 cards, Hebrew, version 1). The file is the source of truth; it is validated by pydantic (app/research_library.py) and loaded at startup as an upsert by card_id. A card that changed is re-embedded; an unchanged one is not; a card removed from the file is removed. An invalid file stops the service from starting.
@@ -71,5 +74,5 @@
 - Langfuse keeps masked traces (UUID only, no content) after an account delete.
 - A local knowledge schema made by an earlier build of this branch (card columns, no version table) fails migration 002 because the columns exist: drop the local knowledge schema. The EC2 server (main's schema) is stamped and upgraded automatically.
 - HTTP without TLS in the demo.
-- Only knowledge-service has migrations (Alembic). session-service has none yet: a new column such as user.deleting_at needs a fresh session schema.
+- Only knowledge-service has migrations (Alembic). session-service has none yet: new tables come from create_all, and each new column is added on start with ALTER ... ADD COLUMN IF NOT EXISTS (ADDED_COLUMNS in app/db.py). Add every new column there too.
 - The LangGraph checkpoint tables keep older checkpoints. A blocked message is replaced in the latest thread state, but its original text still sits in older checkpoint_blobs and checkpoint_writes rows. These are internal versions of the user's own data, removed on account delete.

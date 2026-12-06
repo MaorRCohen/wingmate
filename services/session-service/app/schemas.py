@@ -117,6 +117,13 @@ class MemoryCitationOut(BaseModel):
 CitationOut = Annotated[ResearchCitationOut | MemoryCitationOut, Field(discriminator="kind")]
 
 
+class TimeNoticeOut(BaseModel):
+    """The one-time notice at 10 minutes or less. premium_link is absent after a risk alert."""
+
+    text: str
+    premium_link: str | None = None
+
+
 class ChatReplyOut(BaseModel):
     type: Literal["reply"] = "reply"
     text: str
@@ -126,6 +133,8 @@ class ChatReplyOut(BaseModel):
     citations: list[CitationOut]
     # Set only when this reply used up the week's free minutes, and no safety alert is in the part.
     week_end_message: str | None = None
+    # Set once a week, the first reply at 10 minutes or less. Not for Premium users.
+    time_notice: TimeNoticeOut | None = None
 
 
 class ChatStopOut(BaseModel):

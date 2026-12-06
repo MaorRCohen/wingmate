@@ -35,12 +35,13 @@ from app.safety.crisis import CrisisService
 from app.schemas import (
     AccountDeleteIn,
     BudgetOut,
-    CheckInIn,
-    CheckInOut,
     ChatIn,
     ChatOut,
     ChatReplyOut,
     ChatStopOut,
+    CheckInIn,
+    CheckInOut,
+    HistoryMessageOut,
     LoginIn,
     MemoryEditIn,
     MemoryOut,
@@ -49,7 +50,7 @@ from app.schemas import (
     QuestionAnswerIn,
     SignupIn,
     TermsOut,
-    HistoryMessageOut,
+    TimeNoticeOut,
     WeekConversationOut,
     WeekSummaryOut,
 )
@@ -280,6 +281,13 @@ def chat(payload: ChatIn, request: Request, user: WritableUser, session: Session
         week_closed=result.week_closed,
         citations=result.citations,
         week_end_message=result.week_end_message,
+        time_notice=(
+            None
+            if result.time_notice is None
+            else TimeNoticeOut(
+                text=result.time_notice.text, premium_link=result.time_notice.premium_link
+            )
+        ),
     )
 
 

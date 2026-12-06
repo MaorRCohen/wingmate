@@ -107,6 +107,26 @@ def send(client: TestClient, part_id: str, text: str) -> Any:
     return client.post("/chat", json={"part_id": str(part_id), "message": text})
 
 
+def talk_on(client: TestClient, clock: FakeClock, part_id: str, messages: int) -> list[dict]:
+    """Sends a message every 3 minutes, `messages` times. Returns each reply's body.
+
+    After the part's first message, 14 of these leave 8 minutes of the week's 50."""
+    bodies = []
+    for _ in range(messages):
+        clock.advance(timedelta(minutes=3))
+        bodies.append(send(client, part_id, "Still talking.").json())
+    return bodies
+
+
+def make_premium(client: TestClient, user_id: str) -> None:
+    """Sets the demo flag that marks a user as Premium. There is no payment behind it."""
+    with client.app.state.engine.begin() as connection:
+        connection.execute(
+            text(f'UPDATE {SCHEMA}."user" SET is_premium = true WHERE id = :id'),
+            {"id": uuid.UUID(str(user_id))},
+        )
+
+
 def check_in(client: TestClient, part_id: str, score: int) -> Any:
     return client.post("/safety/check-in", json={"part_id": str(part_id), "score": score})
 

@@ -16,4 +16,6 @@ Each row: what the AI suggested, what was decided, and why.
 | Persona: two separate modes / mode + needs_library | one persona (friend who is a therapist), depth + needs_library | a friend who is a psychologist is the same person at a café and in a hard talk; tone and knowledge are separate decisions; casual practical questions still get research |
 | Safe space: mention minutes/Premium in replies | the agent always says "we're here" and never talks about payment; the UI shows minutes and Premium | a safe space shouldn't sell; the user already sees the limit |
 | Week-end message: two styles ("invest in yourself" / short warm) | short warm | the other sounded too salesy |
+| — | 10-minute notice: system notice with a light Premium link, hidden after risk alerts, never for Premium | time to prepare instead of an abrupt cut; no selling after hard moments |
+| — | Wrap-up: agent opens "time is running out, let's see what we had today", summarizes, agrees on one task with the user | a natural ending; the task comes from the user, not imposed |
 | — | Distress before payment: ERAN first; never a week-end message after a distress protocol in that part; the clock stops in crisis | never put a paywall in front of help |
