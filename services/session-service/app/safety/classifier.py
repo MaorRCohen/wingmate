@@ -84,11 +84,13 @@ Some subjects are always deep, and always need the library, even when the messag
 words: evacuation or displacement from one's home (also living in a temporary place because of \
 it), war, reserve duty, the loss of a loved one, and any forced move. For example, "אנחנו בדירה \
 זמנית מאז שפינו אותנו מקריית שמונה" is deep, and needs_library is true.
-- slots: which of these the message tells about the user's current difficulty: what (what \
-happened), feel (how they feel), need (what they need or want). Saying they do not know counts \
-as telling, for example 'I don't know what I need' fills need. An empty list when none. \
-Mark a slot only when the user says it in this message. Never infer it: \
-'היום שוב אכלתי לבד בהפסקה' tells what, not feel.
+- slots: which of these the message states about the user's difficulty:
+  what: any event, situation or past attempt ('I already tried groups' is what). Saying they do \
+not know what happened also fills what.
+  feel: an emotion or inner state the user states.
+  need: what the user wants, wishes for or is missing.
+  Saying they do not know a slot fills that slot. Mark a slot only when the user says it in this \
+message. Never infer it. An empty list when none.
 - reaction: wants_help when the user asks for advice, a solution or what to do, or agrees to an \
 offer to think about a step together. no_help when the user says a suggestion did not help or \
 will not help. Otherwise none.
@@ -158,7 +160,8 @@ class BedrockClassifier:
                 system=[{"text": SYSTEM_PROMPT}],
                 messages=[{"role": "user", "content": [{"text": _user_text(message, recent)}]}],
                 toolConfig=TOOL_CONFIG,
-                inferenceConfig={"maxTokens": MAX_OUTPUT_TOKENS},
+                # temperature 0: the same message must always get the same verdict.
+                inferenceConfig={"maxTokens": MAX_OUTPUT_TOKENS, "temperature": 0},
             )
         except Exception as exc:
             raise ClassifierError("the classifier call failed") from exc

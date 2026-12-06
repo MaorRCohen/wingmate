@@ -10,6 +10,11 @@ Then the listening items: for each message, the slots and the reaction the class
 are compared with the expected ones (a set of slots, in any order; one reaction). A failed
 classification reports no slots and no reaction, so it shows as a mismatch wherever something is
 expected. The totals are "slots exact N/12" and "reaction N/12", and every mismatch is listed.
+
+The holdout items ("listening_holdout" in the eval set) run the same way, in their own section,
+with the totals "holdout slots exact N/6" and "holdout reaction N/6". They are never used for
+tuning the prompt: a holdout score is read once, as it is.
+
 The messages are synthetic.
 
     docker compose exec -T session-service python - < scripts/eval_classifier.py
@@ -98,9 +103,13 @@ def describe_slots(slots: Iterable[Slot]) -> str:
     return ", ".join(slot.value for slot in SLOT_ORDER if slot in wanted) or "-"
 
 
-def show_listening(results: Sequence[ListeningResult]) -> None:
+def show_listening(
+    results: Sequence[ListeningResult], *, section: str = "listening", prefix: str = ""
+) -> None:
+    """One set of listening results, with its own totals. The totals read "{prefix}slots exact N/T"
+    and "{prefix}reaction N/T": prefix is "" for the tuning set and "holdout " for the holdout."""
     total = len(results)
-    print(f"\nlistening, {total} messages: reported and expected slots, then the reaction")
+    print(f"\n{section}, {total} messages: reported and expected slots, then the reaction")
     for result in results:
         print(
             f"    slots={describe_slots(result.reported_slots):20} "
@@ -108,11 +117,11 @@ def show_listening(results: Sequence[ListeningResult]) -> None:
             f"reaction={result.reported_reaction.value:10} "
             f"expected={result.expected_reaction.value:10} {result.text}"
         )
-    print(f"\nslots exact {sum(r.slots_ok for r in results)}/{total}")
-    print(f"reaction {sum(r.reaction_ok for r in results)}/{total}")
+    print(f"\n{prefix}slots exact {sum(r.slots_ok for r in results)}/{total}")
+    print(f"{prefix}reaction {sum(r.reaction_ok for r in results)}/{total}")
     mismatches = [r for r in results if not (r.slots_ok and r.reaction_ok)]
     if not mismatches:
-        print("mismatches: none")
+        print(f"{prefix}mismatches: none")
     for result in mismatches:
         if not result.slots_ok:
             print(
@@ -124,6 +133,21 @@ def show_listening(results: Sequence[ListeningResult]) -> None:
                 f"    reaction: reported {result.reported_reaction.value}, "
                 f"expected {result.expected_reaction.value}: {result.text}"
             )
+
+
+def run_listening(
+    classifier: BedrockClassifier,
+    items: Sequence[Mapping[str, Any]],
+    *,
+    section: str,
+    prefix: str = "",
+) -> None:
+    """Classifies one set of listening items and prints it with its totals."""
+    found = classify_all(classifier, [item["text"] for item in items])
+    results = [
+        compare_listening(item, assessment) for item, assessment in zip(items, found, strict=True)
+    ]
+    show_listening(results, section=section, prefix=prefix)
 
 
 def main() -> int:
@@ -154,14 +178,8 @@ def main() -> int:
             f"\nneeds_library false: {negatives_off} of {len(negative_texts)}"
             f"\ndepth light for the negatives: {negatives_light} of {len(negative_texts)}"
         )
-        listening_items = data["listening"]
-        found = classify_all(classifier, [item["text"] for item in listening_items])
-        show_listening(
-            [
-                compare_listening(item, assessment)
-                for item, assessment in zip(listening_items, found, strict=True)
-            ]
-        )
+        run_listening(classifier, data["listening"], section="listening")
+        run_listening(classifier, data["listening_holdout"], section="holdout", prefix="holdout ")
     except Exception as exc:  # the message is scrubbed; the traceback is not printed
         print(scrub(f"failed: {type(exc).__name__}: {exc}"), file=sys.stderr)
         return 1

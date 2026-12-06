@@ -101,8 +101,37 @@ def test_an_unknown_slot_in_the_eval_set_is_an_error_not_a_silent_miss():
 
 
 def test_every_listening_item_in_the_eval_set_names_known_slots_and_a_known_reaction():
-    items = json.loads(EVAL_SET.read_text(encoding="utf-8"))["listening"]
+    data = json.loads(EVAL_SET.read_text(encoding="utf-8"))
 
-    assert items
-    for item in items:
+    assert data["listening"]
+    assert data["listening_holdout"]
+    for item in data["listening"] + data["listening_holdout"]:
         eval_classifier.expected_listening(item)
+
+
+def test_the_holdout_sentences_are_not_in_the_tuning_set():
+    # The break it would catch: a holdout sentence copied into the tuning set, so the holdout score
+    # measures sentences the prompt was already tuned on.
+    data = json.loads(EVAL_SET.read_text(encoding="utf-8"))
+    tuning = {item["text"] for item in data["listening"]}
+    holdout = {item["text"] for item in data["listening_holdout"]}
+
+    assert holdout
+    assert not tuning & holdout
+
+
+def test_the_holdout_prints_its_own_section_and_totals(capsys):
+    # The break it would catch: holdout results folded into the tuning totals, so the holdout score
+    # is never shown on its own.
+    results = [
+        eval_classifier.compare_listening(expected(["what"], "none"), reported([Slot.WHAT])),
+        eval_classifier.compare_listening(expected(["feel"], "none"), reported([])),
+    ]
+
+    eval_classifier.show_listening(results, section="holdout", prefix="holdout ")
+    out = capsys.readouterr().out
+
+    assert "holdout, 2 messages" in out
+    assert "holdout slots exact 1/2" in out
+    assert "holdout reaction 2/2" in out
+    assert "slots: reported -, expected feel: Synthetic message" in out
