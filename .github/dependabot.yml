@@ -1,0 +1,36 @@
+# Keeps the supply chain current. One weekly PR per ecosystem: every update of an ecosystem is in
+# the same group, so a week brings at most three PRs. A Dependabot PR that changes a dependency file
+# fails the "dependency locks are current" job until scripts/lock_deps.sh is run on its branch.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directories:
+      - "/services/session-service"
+      - "/services/knowledge-service"
+      - "/services/insight-service"
+      - "/services/shared"
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories:
+      - "/services/session-service"
+      - "/services/knowledge-service"
+      - "/services/insight-service"
+      - "/"
+    schedule:
+      interval: weekly
+    groups:
+      docker:
+        patterns: ["*"]

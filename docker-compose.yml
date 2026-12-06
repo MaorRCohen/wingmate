@@ -5,10 +5,27 @@ name: wingmate
 # All settings come from the .env file (copy .env.example to .env).
 
 services:
+  # One-shot: applies the session schema migrations (app/migrate.py), then exits. Same image as
+  # session-service. session-service starts only after this exits with code 0, so a failed migration
+  # stops the stack before the service runs against the wrong schema.
+  session-migrate:
+    build:
+      context: ./services
+      dockerfile: session-service/Dockerfile
+    image: wingmate-session-service
+    command: ["python", "-m", "app.migrate"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   session-service:
     build:
       context: ./services
       dockerfile: session-service/Dockerfile
+    image: wingmate-session-service
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
@@ -17,6 +34,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      session-migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   insight-service:
@@ -61,7 +80,8 @@ services:
     restart: unless-stopped
 
   postgres:
-    image: pgvector/pgvector:pg16
+    # pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
     env_file: .env
     volumes:
       - pgdata:/var/lib/postgresql/data

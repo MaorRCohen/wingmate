@@ -24,6 +24,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.engine import Engine
+
+from wingmate_common.migrations import autogenerate_filter
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.embeddings import EMBEDDING_DIM
@@ -148,11 +150,5 @@ def make_engine(database_url: str) -> Engine:
     return create_engine(database_url, pool_pre_ping=True)
 
 
-def include_in_autogenerate(name: str | None, type_: str, parent_names: dict) -> bool:
-    """Alembic autogenerate looks only at the knowledge schema. Other services get their own later.
-
-    Alembic passes None for the default schema, which is not ours, so it is left out.
-    """
-    if type_ == "schema":
-        return name == SCHEMA
-    return True
+# Autogenerate looks at the knowledge schema only (see wingmate_common.migrations).
+include_in_autogenerate = autogenerate_filter(SCHEMA)

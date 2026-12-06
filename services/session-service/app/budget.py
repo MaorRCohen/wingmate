@@ -67,11 +67,16 @@ def reset_moment(day: date, zone: ZoneInfo) -> datetime:
     return datetime.combine(day, time.min, tzinfo=zone)
 
 
+def reset_weekday(signed_up_at: datetime, zone: ZoneInfo) -> int:
+    """The weekday a user's weeks reset on: the signup weekday in the zone (Monday is 0)."""
+    return signed_up_at.astimezone(zone).weekday()
+
+
 def week_window(signed_up_at: datetime, now: datetime, zone: ZoneInfo) -> WeekWindow:
     """The week that contains `now`. Its reset day is the weekday of signup, read in the zone."""
-    reset_weekday = signed_up_at.astimezone(zone).weekday()
+    day_of_reset = reset_weekday(signed_up_at, zone)
     local_now = now.astimezone(zone)
-    days_since_reset = (local_now.weekday() - reset_weekday) % 7
+    days_since_reset = (local_now.weekday() - day_of_reset) % 7
     starts_on = local_now.date() - timedelta(days=days_since_reset)
     return WeekWindow(
         starts_on=starts_on,
@@ -119,6 +124,10 @@ class Budget:
         self._session.commit()
         return part, True
 
+    def reset_weekday_for(self, user: User) -> int:
+        """The weekday the user's weeks reset on (datetime.weekday() numbering)."""
+        return reset_weekday(user.created_at, self._zone)
+
     def record_message(self, part: Part, at: datetime | None = None) -> bool:
         """Counts the time since the last message. True when this message closes the week.
 
@@ -129,12 +138,7 @@ class Budget:
             raise PartNotActive()
         week = self._session.get(Week, part.week_id)
         now = at if at is not None else self._clock()
-        gap = 0  # the first message of a part adds nothing
-        # While the part is in crisis, time is not counted: the gap is 0 until a check-in clears it.
-        if part.last_activity_at is not None and part.crisis_since is None:
-            elapsed = int((now - part.last_activity_at).total_seconds())
-            gap = max(0, min(elapsed, self._idle_cap_seconds))
-        added = min(gap, WEEK_BUDGET_SECONDS - week.seconds_used)  # never past the budget
+        added = self._added_seconds(part, week, now)
         part.seconds += added
         week.seconds_used += added
         part.last_activity_at = now
@@ -145,6 +149,32 @@ class Budget:
             part.ended_at = now
         self._session.commit()
         return closes_week
+
+    def minutes_left_after(self, part: Part, at: datetime) -> int:
+        """The minutes left once a message arriving at `at` is counted. Nothing is written."""
+        week = self._session.get(Week, part.week_id)
+        added = self._added_seconds(part, week, at)
+        return max(0, WEEK_BUDGET_SECONDS - week.seconds_used - added) // 60
+
+    def claim_time_notice(self, part: Part) -> bool:
+        """True the first time this is asked in the week, and records that the notice is shown.
+        False after that."""
+        week = self._session.get(Week, part.week_id)
+        if week.time_notice_shown:
+            return False
+        week.time_notice_shown = True
+        self._session.commit()
+        return True
+
+    def _added_seconds(self, part: Part, week: Week, now: datetime) -> int:
+        """The seconds a message arriving at `now` adds: the gap since the part's previous message,
+        capped at the idle cap and at what the budget has left. The first message of a part adds
+        nothing, and so does any message while the part is in crisis."""
+        if part.last_activity_at is None or part.crisis_since is not None:
+            return 0
+        elapsed = int((now - part.last_activity_at).total_seconds())
+        gap = max(0, min(elapsed, self._idle_cap_seconds))
+        return min(gap, WEEK_BUDGET_SECONDS - week.seconds_used)  # never past the budget
 
     def part_for_user(self, user: User, part_id: uuid.UUID) -> Part:
         part = self._session.scalar(

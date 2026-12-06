@@ -2,6 +2,8 @@
 
 import time
 
+import pytest
+
 from app.agent.retrieval import Source
 from app.agent.verify import ReplyDraft, check
 
@@ -121,3 +123,41 @@ def test_a_dropped_id_before_4000_spaces_is_checked_in_under_100_ms():
 
     assert verdict.text == "x"
     assert elapsed < 0.1
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Premium",
+        "premium",
+        "פרימיום",
+        "Wingmate",
+        "המנוי שלך",
+        "הדקות שלנו",
+        "נשארו לנו 10 דקות",
+        "נשארו לך עוד 5 דקות",
+    ],
+)
+def test_a_reply_that_talks_about_our_app_is_asked_again(phrase):
+    # The break it would catch: the agent sells or counts the app's time, after a safety rule says
+    # it never does. The reply is asked again, once, and never shown as it is.
+    verdict = check(ReplyDraft(text=f"Synthetic reply: {phrase}."), [])
+
+    assert verdict.feedback is not None
+    assert "Premium" in verdict.feedback
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Budget and membership advice is ordinary speech, not the app.
+        "כדאי לתכנן תקציב חודשי ולבדוק אם שווה להמשיך במנוי לחדר הכושר.",
+        "אפשר לנסות עשר דקות של הליכה ביום, בלי לחץ.",
+        "The payment for the course is due on Friday.",
+        "Try ten minutes of walking, and budget a little each month.",
+    ],
+)
+def test_general_words_about_money_and_time_are_fine(text):
+    # The break it would catch: a rule that bans "budget" or "minutes" in general also bans
+    # ordinary advice about a monthly budget or a gym membership.
+    assert check(ReplyDraft(text=text), []).feedback is None

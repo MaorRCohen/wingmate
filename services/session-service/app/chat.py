@@ -28,13 +28,15 @@ from sqlalchemy.orm import Session
 from app.agent.deferred import DeferredCheckpointer
 from app.budget import ACTIVE, Budget, PartNotActive
 from app.clock import Clock
-from app.db import Citation, User
+from app.db import Citation, Part, User
 from app.depth import Depth
 from app.insight_client import InsightClient
 from app.safety.classifier import Level
 from app.safety.crisis import CrisisService
 from app.safety.decision import Action, Assessment
+from app.time_notice import NOTICE_MINUTES, TimeNotice, time_notice
 from app.tracing import EVIDENCE_SCORES, RISK_SCORES, ChatRun, Tracing
+from app.week_end import week_end_message
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +63,8 @@ class ChatResult:
     minutes_left: int = 0
     week_closed: bool = False
     citations: list[dict[str, Any]] = field(default_factory=list)
+    week_end_message: str | None = None  # only when this reply closed the week by budget
+    time_notice: TimeNotice | None = None  # the one-time notice, when this reply is the first at 10
 
 
 class ChatService:
@@ -114,6 +118,7 @@ class ChatService:
                     "careful_mode": careful_mode,
                     "user_id": str(user.id),
                     "part_id": str(part.id),
+                    "wrap_up": self._last_minutes(user, part, now),
                 },
                 {
                     "configurable": {"thread_id": part.langgraph_thread_id},
@@ -156,14 +161,44 @@ class ChatService:
 
         if assessment.action is Action.STOP:
             return ChatResult(kind="stop", text=state["reply"])
+        # Distress before payment: once any safety alert is in this part (the alert just recorded
+        # counts), the week-end message is held back. The help comes first.
+        week_end = None
+        if week_closed and not self._crisis.part_has_alert(part):
+            week_end = week_end_message(self._budget.reset_weekday_for(user))
+        minutes_left = self._budget.status(user).minutes_left
         return ChatResult(
             kind="reply",
             text=state["reply"],
             show_discreet_line=careful_mode or level is Level.HISTORY,
-            minutes_left=self._budget.status(user).minutes_left,
+            minutes_left=minutes_left,
             week_closed=week_closed,
             citations=citations,
+            week_end_message=week_end,
+            time_notice=self._time_notice(user, part, week_closed, minutes_left),
         )
+
+    def _last_minutes(self, user: User, part: Part, now: datetime) -> bool:
+        """True when this message leaves the user within the last NOTICE_MINUTES of the week. Only
+        for a user who is not Premium, and only when no risk alert is in the part: the agent then
+        wraps the talk up."""
+        return (
+            not user.is_premium
+            and self._budget.minutes_left_after(part, at=now) <= NOTICE_MINUTES
+            and not self._crisis.part_has_alert(part)
+        )
+
+    def _time_notice(
+        self, user: User, part: Part, week_closed: bool, minutes_left: int
+    ) -> TimeNotice | None:
+        """The notice, once a week, the first time the minutes left are NOTICE_MINUTES or less. Not
+        for Premium users, and not on the reply that closes the week. Only a reply the user gets
+        uses up the notice, so a stop does not."""
+        if week_closed or user.is_premium or minutes_left > NOTICE_MINUTES:
+            return None
+        if not self._budget.claim_time_notice(part):
+            return None
+        return time_notice(after_alert=self._crisis.part_has_alert(part))
 
     def _run_before(
         self,

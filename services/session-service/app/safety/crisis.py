@@ -11,6 +11,7 @@ import uuid
 from dataclasses import dataclass
 from enum import StrEnum
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.budget import ACTIVE, Budget, PartNotActive
@@ -64,6 +65,14 @@ class CrisisService:
         if assessment.action is Action.STOP and part.crisis_since is None:
             part.crisis_since = self._clock()
         self._session.commit()
+
+    def part_has_alert(self, part: Part) -> bool:
+        """True once the distress protocol or a history line has been shown in this part. Stays true
+        after a check-in clears the crisis."""
+        return (
+            self._session.scalar(select(RiskAlert.id).where(RiskAlert.part_id == part.id).limit(1))
+            is not None
+        )
 
     def check_in(self, user: User, part_id: uuid.UUID, score: int) -> CheckInResult:
         part = self._budget.part_for_user(user, part_id)
