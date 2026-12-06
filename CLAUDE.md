@@ -44,6 +44,12 @@
   - Blocked input: the thread keeps "[message blocked]" in place of the user's message (same message id, so history and the model's context show the placeholder, never the original). Not when the safety STOP fired: a message that triggered the distress protocol is always kept verbatim, because the classifier reads it as context for later turns.
   - Fail open: each ApplyGuardrail call gives up at GUARDRAIL_TIMEOUT_S (default 3). The check runs on a worker, so the turn stops waiting at that time even if the client does not. A check that errors or times out continues the turn and scores guardrail_failed=1; it is never a 503. Distress stays fail-safe (the safety node). Langfuse scores on every /chat run: guardrail_blocked, guardrail_failed (0/1).
 
+## session-service persona and week end (fix/persona-safe-space)
+- Safe space: in every reply where it fits, the persona conveys that this is a safe space, in varied words (never one fixed phrase). The persona never mentions minutes, the budget, payment or Premium; the UI shows those.
+- Week end: a reply that uses up the 50 minutes sends `week_end_message` (app/week_end.py: one fixed warm text, with the reset day in Hebrew = the weekday of signup in WEEK_TIMEZONE). It is an app text, not a model reply. It is null on every other reply.
+- Distress before payment: if any risk alert exists in the part (a stop, or the history line), `week_end_message` is never sent in that part. The clock still stops in crisis.
+- Always deep + library, even with no emotional words: evacuation or displacement, war, reserve duty, loss of a loved one, any forced move (classifier prompt). Unsure still means needs_library true.
+
 ## knowledge-service decisions (research library)
 - The library is services/knowledge-service/data/research_cards.json (29 cards, Hebrew, version 1). The file is the source of truth; it is validated by pydantic (app/research_library.py) and loaded at startup as an upsert by card_id. A card that changed is re-embedded; an unchanged one is not; a card removed from the file is removed. An invalid file stops the service from starting.
 - Validation: every research card has at least one https://doi.org/ source; the team_knowledge card has none; types are understanding and/or solution, unique; card ids are unique.

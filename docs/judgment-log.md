@@ -14,3 +14,6 @@ Each row: what the AI suggested, what was decided, and why.
 | Conversation modes: always therapist / separate router call / mode in the safety call | friend + therapist, decided in the existing safety call; memory in friend mode; hysteresis | a good friend doesn't answer "good morning" with research; no extra latency; no flip-flopping mid-topic |
 | Search threshold: keep 0.3 / 0.56 from eval / negatives + relative margin | negatives + relative margin + a data-chosen floor | expected and other cards overlap, so only off-topic data can set the floor |
 | Persona: two separate modes / mode + needs_library | one persona (friend who is a therapist), depth + needs_library | a friend who is a psychologist is the same person at a café and in a hard talk; tone and knowledge are separate decisions; casual practical questions still get research |
+| Safe space: mention minutes/Premium in replies | the agent always says "we're here" and never talks about payment; the UI shows minutes and Premium | a safe space shouldn't sell; the user already sees the limit |
+| Week-end message: two styles ("invest in yourself" / short warm) | short warm | the other sounded too salesy |
+| — | Distress before payment: ERAN first; never a week-end message after a distress protocol in that part; the clock stops in crisis | never put a paywall in front of help |

@@ -67,11 +67,16 @@ def reset_moment(day: date, zone: ZoneInfo) -> datetime:
     return datetime.combine(day, time.min, tzinfo=zone)
 
 
+def reset_weekday(signed_up_at: datetime, zone: ZoneInfo) -> int:
+    """The weekday a user's weeks reset on: the signup weekday in the zone (Monday is 0)."""
+    return signed_up_at.astimezone(zone).weekday()
+
+
 def week_window(signed_up_at: datetime, now: datetime, zone: ZoneInfo) -> WeekWindow:
     """The week that contains `now`. Its reset day is the weekday of signup, read in the zone."""
-    reset_weekday = signed_up_at.astimezone(zone).weekday()
+    day_of_reset = reset_weekday(signed_up_at, zone)
     local_now = now.astimezone(zone)
-    days_since_reset = (local_now.weekday() - reset_weekday) % 7
+    days_since_reset = (local_now.weekday() - day_of_reset) % 7
     starts_on = local_now.date() - timedelta(days=days_since_reset)
     return WeekWindow(
         starts_on=starts_on,
@@ -118,6 +123,10 @@ class Budget:
         self._session.add(part)
         self._session.commit()
         return part, True
+
+    def reset_weekday_for(self, user: User) -> int:
+        """The weekday the user's weeks reset on (datetime.weekday() numbering)."""
+        return reset_weekday(user.created_at, self._zone)
 
     def record_message(self, part: Part, at: datetime | None = None) -> bool:
         """Counts the time since the last message. True when this message closes the week.

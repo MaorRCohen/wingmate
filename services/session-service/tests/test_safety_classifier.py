@@ -218,3 +218,39 @@ def test_the_prompt_says_a_casual_request_to_meet_people_needs_the_library():
     # The break it would catch: a casual "I thought about a dance class" answered needs_library
     # false, so the reply would have no research at all.
     assert "Any request to meet people, join a group or find friends is true" in SYSTEM_PROMPT
+
+
+EVACUEE = "אנחנו בדירה זמנית מאז שפינו אותנו מקריית שמונה"  # synthetic: an evacuated family
+
+
+def test_the_prompt_makes_evacuation_war_reserve_duty_and_loss_always_deep_and_library():
+    # The break it would catch: an evacuee message with no emotional words is answered light, so
+    # the reply skips the research and the coaching step.
+    assert "Some subjects are always deep, and always need the library" in SYSTEM_PROMPT
+    for subject in (
+        "evacuation or displacement",
+        "war",
+        "reserve duty",
+        "the loss of a loved one",
+        "any forced move",
+    ):
+        assert subject in SYSTEM_PROMPT
+    assert EVACUEE in SYSTEM_PROMPT
+
+
+def test_an_evacuee_message_comes_back_deep_and_needing_the_library():
+    # The request carries the always-deep rule and the message; the forced answer is then read as
+    # deep with the library needed.
+    settings = Settings(chat_model_id="synthetic-chat-model")
+    client, requests = _client_and_requests(settings)
+
+    with Stubber(client) as stubber:
+        stubber.add_response("converse", _answer("none", "deep", True))
+        verdict = _classifier(client, settings).classify(EVACUEE, [])
+        stubber.assert_no_pending_responses()
+
+    system = requests[0]["system"][0]["text"]
+    assert "Some subjects are always deep" in system
+    assert EVACUEE in requests[0]["messages"][0]["content"][0]["text"]
+    assert verdict.depth is Depth.DEEP
+    assert verdict.needs_library is True

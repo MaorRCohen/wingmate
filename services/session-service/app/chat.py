@@ -35,6 +35,7 @@ from app.safety.classifier import Level
 from app.safety.crisis import CrisisService
 from app.safety.decision import Action, Assessment
 from app.tracing import EVIDENCE_SCORES, RISK_SCORES, ChatRun, Tracing
+from app.week_end import week_end_message
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,7 @@ class ChatResult:
     minutes_left: int = 0
     week_closed: bool = False
     citations: list[dict[str, Any]] = field(default_factory=list)
+    week_end_message: str | None = None  # only when this reply closed the week by budget
 
 
 class ChatService:
@@ -156,6 +158,11 @@ class ChatService:
 
         if assessment.action is Action.STOP:
             return ChatResult(kind="stop", text=state["reply"])
+        # Distress before payment: once any safety alert is in this part (the alert just recorded
+        # counts), the week-end message is held back. The help comes first.
+        week_end = None
+        if week_closed and not self._crisis.part_has_alert(part):
+            week_end = week_end_message(self._budget.reset_weekday_for(user))
         return ChatResult(
             kind="reply",
             text=state["reply"],
@@ -163,6 +170,7 @@ class ChatService:
             minutes_left=self._budget.status(user).minutes_left,
             week_closed=week_closed,
             citations=citations,
+            week_end_message=week_end,
         )
 
     def _run_before(

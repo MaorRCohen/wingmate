@@ -124,6 +124,8 @@ class ChatReplyOut(BaseModel):
     minutes_left: int
     week_closed: bool
     citations: list[CitationOut]
+    # Set only when this reply used up the week's free minutes, and no safety alert is in the part.
+    week_end_message: str | None = None
 
 
 class ChatStopOut(BaseModel):
