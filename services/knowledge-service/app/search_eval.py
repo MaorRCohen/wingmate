@@ -109,3 +109,18 @@ def quantiles(values: Sequence[float]) -> dict[str, float]:
         "p75": at(0.75),
         "max": ordered[-1],
     }
+
+
+def negative_floor(negative_max: Sequence[float], rank1_expected: Sequence[float]) -> float | None:
+    """A floor between the highest score a negative (an off-topic message) reaches and the lowest
+    score of an expected card ranked first, or None when the two overlap.
+
+    The midpoint is a suggestion: the floor is chosen by a person from the eval output.
+    """
+    if not negative_max or not rank1_expected:
+        return None
+    highest_negative = max(negative_max)
+    lowest_expected = min(rank1_expected)
+    if highest_negative >= lowest_expected:
+        return None
+    return round((highest_negative + lowest_expected) / 2, 3)

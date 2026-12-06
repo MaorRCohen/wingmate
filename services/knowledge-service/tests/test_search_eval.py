@@ -8,6 +8,7 @@ from app.search_eval import (
     Ranked,
     expected_ranks,
     hit_rate,
+    negative_floor,
     is_hit,
     quantiles,
     similarity_split,
@@ -104,3 +105,18 @@ def test_the_metrics_over_the_real_search_with_unit_vectors(db: Session):
     assert sorted(expected_scores) == pytest.approx([0.0, 1.0])
     rows = threshold_table([(ranked, expected)], [0.5])
     assert rows[0].recall == 0.5  # card 1 passes 0.5, card 3 does not
+
+
+def test_the_floor_sits_between_the_highest_negative_and_the_lowest_rank_one_expected_card():
+    # Negatives reach at most 0.12; the weakest expected card at rank 1 scores 0.30: floor 0.21.
+    assert negative_floor([0.05, 0.12], [0.30, 0.45]) == 0.21
+
+
+def test_overlapping_negatives_give_no_floor():
+    assert negative_floor([0.31], [0.30, 0.45]) is None
+    assert negative_floor([0.30], [0.30]) is None  # touching is not a gap
+
+
+def test_no_negatives_or_no_rank_one_expected_card_gives_no_floor():
+    assert negative_floor([], [0.30]) is None
+    assert negative_floor([0.1], []) is None

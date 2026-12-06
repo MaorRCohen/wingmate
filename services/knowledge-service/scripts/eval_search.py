@@ -28,6 +28,7 @@ from app.search_eval import (
     expected_ranks,
     hit_rate,
     is_hit,
+    negative_floor,
     quantiles,
     similarity_split,
     suggest_threshold,
@@ -37,6 +38,7 @@ from app.service import KnowledgeService
 
 EVAL_PATH = Path("data") / "eval_queries.json"
 CURRENT_THRESHOLD = 0.3  # session-service min_relevance, shown for reference only
+CURRENT_FLOOR = 0.3  # the absolute floor of the research safety net (min_relevance), for reference
 THRESHOLDS = [round(0.10 + 0.01 * step, 2) for step in range(51)]
 SHOWN = [round(0.20 + 0.02 * step, 2) for step in range(16)]  # 0.20 to 0.50, in the table
 SECRET_HINTS = ("PASSWORD", "SECRET", "TOKEN", "KEY", "URL")
@@ -50,15 +52,18 @@ def scrub(text: str) -> str:
     return text
 
 
-def load_cases() -> list[Case]:
+def load_cases() -> tuple[list[Case], list[str]]:
     data = json.loads(EVAL_PATH.read_text(encoding="utf-8"))
-    return [
+    cases = [
         Case(id=item["id"], query=item["query"], expected=frozenset(item["expected_cards"]))
         for item in data["queries"]
     ]
+    return cases, list(data.get("negatives", []))
 
 
-def report(session: Session, embedder: BedrockEmbeddingClient, cases: list[Case]) -> None:
+def report(
+    session: Session, embedder: BedrockEmbeddingClient, cases: list[Case], negatives: list[str]
+) -> None:
     total = session.scalar(select(func.count()).select_from(ResearchDoc))
     service = KnowledgeService(session, embedder)
     print(f"model: {embedder.model_id}; cards: {total}; eval queries: {len(cases)}")
@@ -111,13 +116,43 @@ def report(session: Session, embedder: BedrockEmbeddingClient, cases: list[Case]
             f"cards per query. Not applied: the threshold stays at {CURRENT_THRESHOLD}."
         )
 
+    # Off-topic messages: the highest score any card gives each one.
+    print("\nnegatives (off-topic messages, which should match no card):")
+    negative_max: list[float] = []
+    for text in negatives:
+        ranked = [
+            Ranked(card_id=hit.doc.card_id, score=hit.score)
+            for hit in service.search(text, total)
+        ]
+        if ranked:
+            negative_max.append(ranked[0].score)
+            print(f"    {text}: highest {ranked[0].score:.3f} (card {ranked[0].card_id})")
+    # The lowest score of an expected card that ranks first, where the card is expected.
+    rank1 = [
+        ranked[0].score for ranked, expected in pairs if ranked and ranked[0].card_id in expected
+    ]
+    if negative_max and rank1:
+        print(
+            f"highest negative {max(negative_max):.3f}; "
+            f"lowest rank-1 expected card {min(rank1):.3f}"
+        )
+    floor = negative_floor(negative_max, rank1)
+    if floor is None:
+        print("no floor separates the negatives from the rank-1 expected cards")
+    else:
+        print(
+            f"suggested floor: {floor:.3f}, between them. Not applied: the floor stays at "
+            f"{CURRENT_FLOOR}."
+        )
+
 
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     engine = make_engine(database_url_from_env())
     try:
         with Session(engine) as session:
-            report(session, BedrockEmbeddingClient.from_env(), load_cases())
+            cases, negatives = load_cases()
+            report(session, BedrockEmbeddingClient.from_env(), cases, negatives)
     except Exception as exc:  # the message is scrubbed; the traceback is not printed
         print(scrub(f"failed: {type(exc).__name__}: {exc}"), file=sys.stderr)
         return 1
