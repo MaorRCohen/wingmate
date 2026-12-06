@@ -37,8 +37,8 @@ from app.search_eval import (
 from app.service import KnowledgeService
 
 EVAL_PATH = Path("data") / "eval_queries.json"
-CURRENT_THRESHOLD = 0.3  # session-service min_relevance, shown for reference only
-CURRENT_FLOOR = 0.3  # the absolute floor of the research safety net (min_relevance), for reference
+CURRENT_THRESHOLD = 0.5  # session-service research_min_relevance, shown for reference only
+CURRENT_FLOOR = 0.5  # the research floor of the safety net (research_min_relevance), for reference
 THRESHOLDS = [round(0.10 + 0.01 * step, 2) for step in range(51)]
 SHOWN = [round(0.20 + 0.02 * step, 2) for step in range(16)]  # 0.20 to 0.50, in the table
 SECRET_HINTS = ("PASSWORD", "SECRET", "TOKEN", "KEY", "URL")

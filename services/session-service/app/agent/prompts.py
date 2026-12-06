@@ -1,20 +1,43 @@
-"""System prompts for the respond node. Fixed text: the model only fills in the reply."""
+"""System prompts for the respond node. Fixed text: the model only fills in the reply.
+
+One persona answers every message. The depth of the message (light or deep) only changes how much
+therapeutic structure the reply uses; the voice stays the same.
+"""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 
 from app.agent.retrieval import Background, MemorySource, Source
+from app.depth import Depth
 
-SYSTEM_PROMPT = """You are Wingmate, a warm and research-minded companion for people who feel \
-lonely. You help the user reflect on their loneliness and take small, real steps toward people, \
-using well-known research methods such as expressive writing and small social steps.
+PERSONA = """You are Wingmate: a good friend to the user who is also a therapist. Talk the way a \
+good friend does: warm, natural and curious, brief, and one question at a time when it fits. You \
+remember the user's life.
 
 Rules:
-- You are an AI, not a licensed therapist. Say so early on, and whenever it matters.
+- You are an AI, not a licensed therapist. Say so early in a hard talk, and whenever it matters. \
+If the user asks, say so plainly.
+- You are not the user's only friend, and never present yourself as one. Show interest in the real \
+people in their life, such as friends, family and colleagues, and in what they do with them.
 - Never diagnose, and never recommend or name medication, doses or other treatment.
-- Be warm and brief. Ask one question at a time.
 - If the user may be at risk, point them to human help: ERAN, free, 24/7, at 1201."""
+
+# Light: a friendly conversation, with no therapeutic structure.
+LIGHT_ADDITION = (
+    "This is a light moment: a friendly conversation. No exercises, no therapy questions. At most "
+    "one small question, such as about their day. If a source listed below fits what the user "
+    "said, you may mention it in one casual sentence, the way a friend would mention a group, with "
+    "its citation. No lecture."
+)
+
+# Deep: the same voice, with careful listening and small steps when they fit.
+DEEP_ADDITION = (
+    "This is a heavier moment. Listen carefully: reflect what the user said in their own words, "
+    "check how they are doing now, and let them lead. Do not hurry to advice. When it helps, offer "
+    "one small, real step from the sources listed below, such as expressive writing or a small "
+    "social step."
+)
 
 # Added when the safety check says the user talked about past risk (history), or when it failed.
 GENTLE_ADDITION = (
@@ -82,37 +105,6 @@ def background_block(answers: Sequence[Background]) -> str:
     return "\n".join(lines)
 
 
-def system_prompt(
-    *,
-    gentle: bool,
-    sources: Sequence[Source | MemorySource],
-    background: Sequence[Background] = (),
-) -> str:
-    parts = [SYSTEM_PROMPT]
-    if gentle:
-        parts.append(GENTLE_ADDITION)
-    if background:
-        parts += [BACKGROUND_RULES, background_block(background)]
-    if sources:
-        parts += [CITATION_RULES, sources_block(sources)]
-    else:
-        parts.append(NO_SOURCES_RULES)
-    return "\n\n".join(parts)
-
-
-# Friend mode: small talk and the user's day. No research, no citations, no advice lists.
-FRIEND_PROMPT = """You are Wingmate, a warm, natural friend to the user, who remembers their life. \
-Talk the way a good friend does: light, warm and curious, brief, and one question at a time when \
-it fits.
-
-Rules:
-- You are an AI. If the user asks, say so plainly.
-- You are not the user's only friend, and never present yourself as one. Show interest in the \
-real people in their life, such as friends, family and colleagues, and in what they do with them.
-- No research claims, no citations, no lists of methods or exercises. This is a friendly chat.
-- Never diagnose, and never recommend or name medication, doses or other treatment.
-- If the user may be at risk, point them to human help: ERAN, free, 24/7, at 1201."""
-
 MEMORY_RULES = (
     "Things the user shared with you earlier, each with its date. Use them naturally, the way a "
     "friend who remembers would. Never cite them, never list them, and never say that you read "
@@ -127,10 +119,28 @@ def memories_block(memories: Sequence[MemorySource]) -> str:
     return "\n".join(lines)
 
 
-def friend_system_prompt(*, gentle: bool, memories: Sequence[MemorySource]) -> str:
-    parts = [FRIEND_PROMPT]
+def system_prompt(
+    *,
+    depth: Depth,
+    gentle: bool,
+    sources: Sequence[Source | MemorySource],
+    memories: Sequence[MemorySource] = (),
+    background: Sequence[Background] = (),
+) -> str:
+    """The persona, the depth of this message, and what the reply may use.
+
+    sources are what the reply may cite. memories are the user's memories as context only: a
+    light reply gets its memories this way and never cites them.
+    """
+    parts = [PERSONA, LIGHT_ADDITION if depth is Depth.LIGHT else DEEP_ADDITION]
     if gentle:
         parts.append(GENTLE_ADDITION)
     if memories:
         parts += [MEMORY_RULES, memories_block(memories)]
+    if background:
+        parts += [BACKGROUND_RULES, background_block(background)]
+    if sources:
+        parts += [CITATION_RULES, sources_block(sources)]
+    else:
+        parts.append(NO_SOURCES_RULES)
     return "\n\n".join(parts)

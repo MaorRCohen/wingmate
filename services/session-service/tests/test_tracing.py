@@ -27,9 +27,9 @@ from sqlalchemy.orm import Session
 
 from app import tracing
 from app.db import User
+from app.depth import Depth
 from app.factory import create_session_app
 from app.knowledge_client import ResearchHit
-from app.modes import Mode
 from app.guardrail import Source
 from app.safety.classifier import Level
 from app.settings import Settings
@@ -271,7 +271,8 @@ def test_a_safe_message_sends_its_scores_to_its_trace(
         "n_sources": 0,
         "guardrail_blocked": 0,
         "guardrail_failed": 0,
-        "mode": "therapist",
+        "depth": "deep",
+        "needs_library": 1,
     }
 
 
@@ -297,7 +298,8 @@ def test_a_stop_sends_the_imminent_risk_and_stopped_scores(
         "n_sources": 0,
         "guardrail_blocked": 0,
         "guardrail_failed": 0,
-        "mode": "therapist",
+        "depth": "deep",
+        "needs_library": 1,
     }
 
 
@@ -335,7 +337,8 @@ def test_a_cited_reply_sends_has_citation_n_sources_and_the_cited_ids(
         "n_sources": 1,
         "guardrail_blocked": 0,
         "guardrail_failed": 0,
-        "mode": "therapist",
+        "depth": "deep",
+        "needs_library": 1,
         "evidence_level": 3,  # high, as one score per cited card
     }
     (citation_span,) = [span for span in spans if span.name == "citations"]
@@ -565,7 +568,7 @@ def test_a_long_email_local_part_is_masked_in_full():
     assert mask_text(f"{local_part}@example.com") == REDACTED
 
 
-def test_each_response_sends_one_mode_score_with_its_mode(
+def test_each_response_sends_one_depth_label_and_one_needs_library_score(
     traced: TestClient,
     classifier: FakeClassifier,
     langfuse_client: Langfuse,
@@ -574,14 +577,11 @@ def test_each_response_sends_one_mode_score_with_its_mode(
 ):
     signup(traced)
     part_id = start_part(traced)
-    classifier.answer(Level.NONE, Mode.FRIEND)
+    classifier.answer(Level.NONE, Depth.LIGHT, needs_library=False)
     send(traced, part_id, REAL_MESSAGE)
 
     spans = flushed_spans(langfuse_client, exporter)
 
-    modes = [
-        item["value"]
-        for item in score_requests
-        if item["traceId"] == trace_id_of(spans) and item["name"] == "mode"
-    ]
-    assert modes == ["friend"]
+    scores = [item for item in score_requests if item["traceId"] == trace_id_of(spans)]
+    assert [item["value"] for item in scores if item["name"] == "depth"] == ["light"]
+    assert [item["value"] for item in scores if item["name"] == "needs_library"] == [0.0]

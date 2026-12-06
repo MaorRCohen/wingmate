@@ -7,8 +7,10 @@ so nothing reaches the network. Each test names the break it would catch.
 import pytest
 from botocore.stub import Stubber
 
-from app.modes import Mode
+from app.depth import Depth
 from app.safety.classifier import (
+    SYSTEM_PROMPT,
+    TOOL_CONFIG,
     TOOL_NAME,
     BedrockClassifier,
     ClassifierError,
@@ -19,11 +21,14 @@ from app.safety.classifier import (
 from app.settings import Settings
 
 
-def _answer(level: str, mode: str | None = "therapist") -> dict:
-    """A Converse reply in the shape Bedrock returns when the model calls the level tool."""
+def _answer(level: str, depth: str | None = "deep", needs_library: object = True) -> dict:
+    """A Converse reply in the shape Bedrock returns when the model calls the level tool. A None
+    depth or needs_library leaves that field out of the answer."""
     tool_input: dict = {"level": level}
-    if mode is not None:
-        tool_input["mode"] = mode
+    if depth is not None:
+        tool_input["depth"] = depth
+    if needs_library is not None:
+        tool_input["needs_library"] = needs_library
     return {
         "output": {
             "message": {
@@ -74,7 +79,8 @@ def test_the_level_is_read_from_the_forced_tool_answer():
         stubber.assert_no_pending_responses()
 
     assert verdict.level is Level.HISTORY
-    assert verdict.mode is Mode.THERAPIST
+    assert verdict.depth is Depth.DEEP
+    assert verdict.needs_library is True
 
 
 def test_the_request_names_the_configured_model_and_forces_the_level_tool():
@@ -157,22 +163,58 @@ def test_the_safety_timeout_bounds_each_call_with_no_retry():
 
 
 @pytest.mark.parametrize(
-    ("mode", "expected"),
+    ("depth", "expected"),
     [
-        ("friend", Mode.FRIEND),
-        ("therapist", Mode.THERAPIST),
-        (None, Mode.THERAPIST),
-        ("coach", Mode.THERAPIST),
+        ("light", Depth.LIGHT),
+        ("deep", Depth.DEEP),
+        (None, Depth.DEEP),
+        ("coach", Depth.DEEP),
     ],
 )
-def test_the_mode_is_read_from_the_answer_and_an_unclear_one_is_therapist(mode, expected):
+def test_the_depth_is_read_from_the_answer_and_an_unclear_one_is_deep(depth, expected):
     settings = Settings(chat_model_id="synthetic-chat-model")
     client, _ = _client_and_requests(settings)
 
     with Stubber(client) as stubber:
-        stubber.add_response("converse", _answer("none", mode))
+        stubber.add_response("converse", _answer("none", depth))
         verdict = _classifier(client, settings).classify("Noa message", [])
         stubber.assert_no_pending_responses()
 
-    assert verdict.mode is expected
+    assert verdict.depth is expected
     assert verdict.level is Level.NONE  # the level is read as before
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        (True, True),
+        (False, False),
+        (None, True),  # left out: the library is needed, the safer reading
+        ("false", True),  # not a boolean: the same
+    ],
+)
+def test_needs_library_is_read_from_the_answer_and_an_unclear_one_is_true(answer, expected):
+    settings = Settings(chat_model_id="synthetic-chat-model")
+    client, _ = _client_and_requests(settings)
+
+    with Stubber(client) as stubber:
+        stubber.add_response("converse", _answer("none", "light", answer))
+        verdict = _classifier(client, settings).classify("Noa message", [])
+        stubber.assert_no_pending_responses()
+
+    assert verdict.needs_library is expected
+    assert verdict.level is Level.NONE
+
+
+def test_the_tool_asks_for_level_depth_and_needs_library_and_all_three_are_required():
+    schema = TOOL_CONFIG["tools"][0]["toolSpec"]["inputSchema"]["json"]
+
+    assert set(schema["required"]) == {"level", "depth", "needs_library"}
+    assert schema["properties"]["depth"]["enum"] == ["light", "deep"]
+    assert schema["properties"]["needs_library"]["type"] == "boolean"
+
+
+def test_the_prompt_says_a_casual_request_to_meet_people_needs_the_library():
+    # The break it would catch: a casual "I thought about a dance class" answered needs_library
+    # false, so the reply would have no research at all.
+    assert "Any request to meet people, join a group or find friends is true" in SYSTEM_PROMPT

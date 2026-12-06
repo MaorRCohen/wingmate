@@ -47,8 +47,12 @@ class Settings(BaseSettings):
     guardrail_version: str = "1"
     guardrail_timeout_s: float = 3.0
 
-    # Retrieval: a research result or a memory is used only when its similarity to the message is at
-    # least this.
+    # Research floor: a research card is used only when its raw similarity to the message is at
+    # least this. Design default: chosen from the negatives and the eval set, with the margin below.
+    research_min_relevance: float = 0.5
+    # Memory floor: a memory is used only when its similarity to the message is at least this. Kept
+    # apart from the research floor, so changing research does not change what the user's memories
+    # bring into a reply.
     min_relevance: float = 0.3
     # Research safety net: a card is kept only when its score is within this of the best card's
     # score (at most 3 are used). Design default: chosen from the eval set, with the floor above.

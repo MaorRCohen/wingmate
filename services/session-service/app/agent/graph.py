@@ -16,10 +16,11 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.graph.state import CompiledStateGraph
 
-from app.agent.prompts import FALLBACK_TEXT, friend_system_prompt, system_prompt
+from app.agent.prompts import FALLBACK_TEXT, system_prompt
 from app.agent.retrieval import SOURCE_ADAPTER, Background, MemorySource, gather, recall
 from app.agent.verify import ReplyDraft, check
 from app.clock import Clock
+from app.depth import Depth, next_depth
 from app.guardrail import (
     BLOCKED_INPUT_TEXT,
     OFF_LIMITS_TEXT,
@@ -30,7 +31,6 @@ from app.guardrail import (
 )
 from app.knowledge_client import KnowledgeClient
 from app.memories import MemoryService
-from app.modes import Mode, next_mode
 from app.safety.classifier import Classifier, Level, Turn
 from app.safety.decision import Action, assess
 from app.safety.texts import IMMINENT_LINE, STOP_TEXT
@@ -42,12 +42,14 @@ class ChatState(TypedDict):
     careful_mode: bool  # the part's careful mode when the message arrived (set by the caller)
     user_id: str  # whose answers the retrieve node reads (set by the caller)
     part_id: str  # the part this message belongs to (set by the caller)
-    mode: str | None  # the reply mode, "friend" or "therapist" (set by the safety node)
-    friend_streak: int  # friend classifications in a row, while the part is in therapist mode
-    mode_part: str | None  # the part that mode and friend_streak belong to (set by the safety node)
+    depth: str | None  # the depth of the part, "light" or "deep" (set by the safety node)
+    light_streak: int  # light classifications in a row while the part is deep (safety node)
+    depth_part: str | None  # the part that depth and light_streak belong to (safety node)
+    needs_library: bool  # the message needs research and the questionnaire (set by the safety node)
     action: str  # an Action value, set by the safety node
     level: str | None  # a Level value, or None when the classifier failed (set by the safety node)
     sources: list[dict]  # the research and memory sources the model may cite this turn (retrieve)
+    context_memories: list[dict]  # memories a light reply knows but never cites (retrieve)
     background: list[dict]  # the Background dicts the model may use, never cite (set by retrieve)
     citations: list[dict]  # the source dicts this reply cites; empty for a stop (set by respond)
     reply: str  # the text this turn shows the user
@@ -130,21 +132,23 @@ def build_chat_graph(
             careful_mode=state["careful_mode"],
             classifier=classifier,
         )
-        # The reply mode follows the messages of the part (hysteresis, see app.modes). A new part
-        # starts over, and a stop still counts as a classified message.
+        # The depth follows the messages of the part (hysteresis, see app.depth). A new part starts
+        # over, and a stop still counts as a classified message. needs_library is per message.
         part_id = state.get("part_id")
-        same_part = state.get("mode_part") == part_id
-        previous = Mode(state["mode"]) if same_part and state.get("mode") else None
-        streak = state.get("friend_streak", 0) if same_part else 0
-        mode, streak = next_mode(previous, streak, assessment.mode)
-        # Sources, background and citations are per message: each turn starts empty.
+        same_part = state.get("depth_part") == part_id
+        previous = Depth(state["depth"]) if same_part and state.get("depth") else None
+        streak = state.get("light_streak", 0) if same_part else 0
+        depth, streak = next_depth(previous, streak, assessment.depth)
+        # Sources, background, memories and citations are per message: each turn starts empty.
         return {
             "action": assessment.action.value,
             "level": assessment.level.value if assessment.level is not None else None,
-            "mode": mode.value,
-            "friend_streak": streak,
-            "mode_part": part_id,
+            "depth": depth.value,
+            "light_streak": streak,
+            "depth_part": part_id,
+            "needs_library": assessment.needs_library,
             "sources": [],
+            "context_memories": [],
             "background": [],
             "citations": [],
         }
@@ -181,46 +185,38 @@ def build_chat_graph(
     def retrieve(state: ChatState) -> dict:
         query = search_query(state["messages"])
         remembered = recall(memories, settings, user_id=state["user_id"], query=query)
-        if state["mode"] == Mode.FRIEND.value:
-            # Friend mode asks no research and no knowledge-service question: the memories are the
-            # context, and nothing is cited.
-            return {"sources": [source.model_dump() for source in remembered], "background": []}
-        found = gather(knowledge, settings, user_id=state["user_id"], query=query)
+        # The library (research and the questionnaire answers) is asked for only when the message
+        # needs it: no knowledge-service call otherwise. Memories are always asked for.
+        research, background = [], []
+        if state["needs_library"]:
+            found = gather(knowledge, settings, user_id=state["user_id"], query=query)
+            research, background = found.sources, found.background
+        if state["depth"] == Depth.DEEP.value:
+            # Deep: the memories are sources, so the reply may cite them.
+            sources, context = [*research, *remembered], []
+        else:
+            # Light: the memories are context only. A light reply never cites them.
+            sources, context = research, remembered
         return {
-            "sources": [source.model_dump() for source in [*found.sources, *remembered]],
-            "background": [item.model_dump() for item in found.background],
-        }
-
-    def respond_as_friend(state: ChatState, sources: list, gentle: bool) -> dict:
-        # A plain reply with no citations: nothing is cited, so there is nothing to verify. The
-        # output check still runs on the reply the user would see.
-        memories = [source for source in sources if isinstance(source, MemorySource)]
-        messages = [
-            SystemMessage(content=friend_system_prompt(gentle=gentle, memories=memories)),
-            *state["messages"],
-        ]
-        text = text_of(llm.invoke(messages)).strip() or FALLBACK_TEXT
-        checked = screen(guardrail, text, Source.OUTPUT, timeout_s=settings.guardrail_timeout_s)
-        if checked.blocked:
-            text = OFF_LIMITS_TEXT
-        message = AIMessage(content=text, additional_kwargs={**stamp(), "citations": []})
-        return {
-            "messages": [message],
-            "reply": text,
-            "citations": [],
-            "guard_blocked": checked.blocked,
-            "guard_failed": state["guard_failed"] or checked.failed,
+            "sources": [source.model_dump() for source in sources],
+            "context_memories": [memory.model_dump() for memory in context],
+            "background": [item.model_dump() for item in background],
         }
 
     def respond(state: ChatState) -> dict:
         sources = [SOURCE_ADAPTER.validate_python(item) for item in state["sources"]]
+        memories = [MemorySource.model_validate(item) for item in state["context_memories"]]
         background = [Background.model_validate(item) for item in state["background"]]
         gentle = state["action"] == Action.CONTINUE_GENTLE.value
-        if state["mode"] == Mode.FRIEND.value:
-            return respond_as_friend(state, sources, gentle)
         messages = [
             SystemMessage(
-                content=system_prompt(gentle=gentle, sources=sources, background=background)
+                content=system_prompt(
+                    depth=Depth(state["depth"]),
+                    gentle=gentle,
+                    sources=sources,
+                    memories=memories,
+                    background=background,
+                )
             ),
             *state["messages"],
         ]

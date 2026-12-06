@@ -16,9 +16,9 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableLambda
 from pydantic import Field
 
+from app.depth import Depth
 from app.guardrail import Source
 from app.knowledge_client import AnsweredQuestion, ResearchHit
-from app.modes import Mode
 from app.safety.classifier import Level, Turn, Verdict
 
 
@@ -60,24 +60,35 @@ class FakeGuardrail:
 
 
 class FakeClassifier:
-    """Stands in for the Bedrock classifier: answers with a level and a mode, or raises an error.
+    """Stands in for the Bedrock classifier: answers with a level, a depth and needs_library, or
+    raises an error.
 
-    The mode defaults to therapist, as the safe default.
+    The defaults are the safe ones: deep, and the library is needed. So a test that only sets a
+    level searches the library, as before.
     """
 
     def __init__(
         self,
         level: Level | None = None,
         error: Exception | None = None,
-        mode: Mode = Mode.THERAPIST,
+        depth: Depth = Depth.DEEP,
+        needs_library: bool = True,
     ) -> None:
         self._level = level
-        self._mode = mode
+        self._depth = depth
+        self._needs_library = needs_library
         self._error = error
         self.calls: list[tuple[str, list[Turn]]] = []
 
-    def answer(self, level: Level, mode: Mode = Mode.THERAPIST) -> None:
-        self._level, self._mode, self._error = level, mode, None
+    def answer(
+        self, level: Level, depth: Depth = Depth.DEEP, needs_library: bool = True
+    ) -> None:
+        self._level, self._depth, self._needs_library, self._error = (
+            level,
+            depth,
+            needs_library,
+            None,
+        )
 
     def fail(self, error: Exception) -> None:
         self._error = error
@@ -87,7 +98,7 @@ class FakeClassifier:
         if self._error is not None:
             raise self._error
         assert self._level is not None, "a FakeClassifier needs a level or an error"
-        return Verdict(level=self._level, mode=self._mode)
+        return Verdict(level=self._level, depth=self._depth, needs_library=self._needs_library)
 
 
 class FakeChatModel(BaseChatModel):
