@@ -8,6 +8,7 @@ import pytest
 from botocore.stub import Stubber
 
 from app.depth import Depth
+from app.listening import Reaction, Slot
 from app.safety.classifier import (
     SYSTEM_PROMPT,
     TOOL_CONFIG,
@@ -21,14 +22,20 @@ from app.safety.classifier import (
 from app.settings import Settings
 
 
-def _answer(level: str, depth: str | None = "deep", needs_library: object = True) -> dict:
+def _answer(
+    level: str,
+    depth: str | None = "deep",
+    needs_library: object = True,
+    extra: dict | None = None,
+) -> dict:
     """A Converse reply in the shape Bedrock returns when the model calls the level tool. A None
-    depth or needs_library leaves that field out of the answer."""
+    depth or needs_library leaves that field out of the answer. extra fields are added as given."""
     tool_input: dict = {"level": level}
     if depth is not None:
         tool_input["depth"] = depth
     if needs_library is not None:
         tool_input["needs_library"] = needs_library
+    tool_input.update(extra or {})
     return {
         "output": {
             "message": {
@@ -206,12 +213,73 @@ def test_needs_library_is_read_from_the_answer_and_an_unclear_one_is_true(answer
     assert verdict.level is Level.NONE
 
 
-def test_the_tool_asks_for_level_depth_and_needs_library_and_all_three_are_required():
+def test_the_tool_asks_for_level_depth_and_needs_library_and_all_are_required():
     schema = TOOL_CONFIG["tools"][0]["toolSpec"]["inputSchema"]["json"]
 
-    assert set(schema["required"]) == {"level", "depth", "needs_library"}
+    assert set(schema["required"]) == {"level", "depth", "needs_library", "slots", "reaction"}
     assert schema["properties"]["depth"]["enum"] == ["light", "deep"]
     assert schema["properties"]["needs_library"]["type"] == "boolean"
+
+
+def test_the_tool_offers_the_three_slots_once_each_and_the_three_reactions():
+    schema = TOOL_CONFIG["tools"][0]["toolSpec"]["inputSchema"]["json"]
+
+    assert schema["properties"]["slots"]["items"]["enum"] == ["what", "feel", "need"]
+    assert schema["properties"]["slots"]["uniqueItems"] is True
+    assert schema["properties"]["reaction"]["enum"] == ["none", "wants_help", "no_help"]
+
+
+def test_the_slots_and_the_reaction_are_read_from_the_answer():
+    settings = Settings(chat_model_id="synthetic-chat-model")
+    client, _ = _client_and_requests(settings)
+    extra = {"slots": ["what", "need"], "reaction": "wants_help"}
+
+    with Stubber(client) as stubber:
+        stubber.add_response("converse", _answer("none", extra=extra))
+        verdict = _classifier(client, settings).classify("Noa message", [])
+        stubber.assert_no_pending_responses()
+
+    assert verdict.slots == frozenset({Slot.WHAT, Slot.NEED})
+    assert verdict.reaction is Reaction.WANTS_HELP
+    assert verdict.level is Level.NONE  # the level is read as before
+
+
+@pytest.mark.parametrize(
+    ("extra", "slots", "reaction"),
+    [
+        # unknown slot values are ignored, the known ones are kept
+        (
+            {"slots": ["what", "guess", 3, "need"], "reaction": "no_help"},
+            {Slot.WHAT, Slot.NEED},
+            Reaction.NO_HELP,
+        ),
+        # a slot list that is not a list, and an unknown reaction: nothing heard, no reaction
+        ({"slots": "what", "reaction": "maybe"}, set(), Reaction.NONE),
+        # a null reaction is no reaction
+        ({"slots": [], "reaction": None}, set(), Reaction.NONE),
+        # both left out: the same safe defaults, and the rest of the answer still counts
+        ({}, set(), Reaction.NONE),
+    ],
+)
+def test_an_unknown_or_missing_slot_or_reaction_takes_the_safe_default(extra, slots, reaction):
+    settings = Settings(chat_model_id="synthetic-chat-model")
+    client, _ = _client_and_requests(settings)
+
+    with Stubber(client) as stubber:
+        stubber.add_response("converse", _answer("none", extra=extra))
+        verdict = _classifier(client, settings).classify("Noa message", [])
+        stubber.assert_no_pending_responses()
+
+    assert verdict.slots == frozenset(slots)
+    assert verdict.reaction is reaction
+    assert verdict.level is Level.NONE
+    assert verdict.depth is Depth.DEEP
+
+
+def test_the_prompt_says_saying_you_do_not_know_counts_as_telling():
+    # The break it would catch: "I don't know what I need" left unreported, so the persona keeps
+    # asking about the need and never reaches the ask phase.
+    assert "Saying they do not know counts as telling" in SYSTEM_PROMPT
 
 
 def test_the_prompt_says_a_casual_request_to_meet_people_needs_the_library():

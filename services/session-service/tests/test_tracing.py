@@ -31,6 +31,7 @@ from app.depth import Depth
 from app.factory import create_session_app
 from app.knowledge_client import ResearchHit
 from app.guardrail import Source
+from app.listening import Reaction, Slot
 from app.safety.classifier import Level
 from app.settings import Settings
 from app.tracing import ALLOWED_KEYS, REDACTED, Tracing, mask_otel_spans, mask_text
@@ -273,6 +274,9 @@ def test_a_safe_message_sends_its_scores_to_its_trace(
         "guardrail_failed": 0,
         "depth": "deep",
         "needs_library": 1,
+        "no_help": 0,
+        "listen_slots": 0,
+        "early_solution": 0,
     }
 
 
@@ -300,6 +304,9 @@ def test_a_stop_sends_the_imminent_risk_and_stopped_scores(
         "guardrail_failed": 0,
         "depth": "deep",
         "needs_library": 1,
+        "no_help": 0,
+        "listen_slots": 0,
+        "early_solution": 0,
     }
 
 
@@ -340,6 +347,9 @@ def test_a_cited_reply_sends_has_citation_n_sources_and_the_cited_ids(
         "depth": "deep",
         "needs_library": 1,
         "evidence_level": 3,  # high, as one score per cited card
+        "no_help": 0,
+        "listen_slots": 0,
+        "early_solution": 0,
     }
     (citation_span,) = [span for span in spans if span.name == "citations"]
     assert citation_span.attributes["langfuse.observation.metadata.cited_ids"] == '["R1"]'
@@ -585,3 +595,115 @@ def test_each_response_sends_one_depth_label_and_one_needs_library_score(
     scores = [item for item in score_requests if item["traceId"] == trace_id_of(spans)]
     assert [item["value"] for item in scores if item["name"] == "depth"] == ["light"]
     assert [item["value"] for item in scores if item["name"] == "needs_library"] == [0.0]
+
+
+def test_a_listening_reply_that_gives_advice_sends_early_solution_one(
+    traced: TestClient,
+    knowledge: FakeKnowledge,
+    llm: FakeChatModel,
+    langfuse_client: Langfuse,
+    exporter: InMemorySpanExporter,
+    score_requests: list[dict[str, Any]],
+):
+    signup(traced)
+    part_id = start_part(traced)
+    knowledge.research = [
+        ResearchHit(
+            id=4,
+            title="Synthetic study four",
+            url=None,
+            evidence_level="high",
+            chunk_text="Synthetic excerpt.",
+            score=0.5,
+        )
+    ]
+    llm.drafts = [
+        {
+            "text": "Early research suggests a walk helps [R1].",
+            "cited_ids": ["R1"],
+            "gives_advice": True,
+        }
+    ]
+    send(traced, part_id, REAL_MESSAGE)
+
+    spans = flushed_spans(langfuse_client, exporter)
+
+    assert scores_for(score_requests, trace_id_of(spans))["early_solution"] == 1
+
+
+def test_a_fallback_reply_is_not_advice_and_sends_early_solution_zero(
+    traced: TestClient,
+    llm: FakeChatModel,
+    langfuse_client: Langfuse,
+    exporter: InMemorySpanExporter,
+    score_requests: list[dict[str, Any]],
+):
+    # The break it would catch: advice that the user never sees (the fallback text) counted as an
+    # early solution. Advice with no citation fails the check twice, so the fallback is shown.
+    signup(traced)
+    part_id = start_part(traced)
+    llm.drafts = [
+        {"text": "Try a short walk.", "gives_advice": True},
+        {"text": "Try a long walk.", "gives_advice": True},
+    ]
+    send(traced, part_id, REAL_MESSAGE)
+
+    spans = flushed_spans(langfuse_client, exporter)
+
+    assert scores_for(score_requests, trace_id_of(spans))["early_solution"] == 0
+
+
+def test_a_reply_that_solves_sends_no_early_solution_score(
+    traced: TestClient,
+    classifier: FakeClassifier,
+    langfuse_client: Langfuse,
+    exporter: InMemorySpanExporter,
+    score_requests: list[dict[str, Any]],
+):
+    signup(traced)
+    part_id = start_part(traced)
+    classifier.answer(Level.NONE, reaction=Reaction.WANTS_HELP)
+    send(traced, part_id, REAL_MESSAGE)
+
+    spans = flushed_spans(langfuse_client, exporter)
+
+    assert "early_solution" not in scores_for(score_requests, trace_id_of(spans))
+
+
+def test_no_help_is_sent_for_every_response_even_a_light_one(
+    traced: TestClient,
+    classifier: FakeClassifier,
+    langfuse_client: Langfuse,
+    exporter: InMemorySpanExporter,
+    score_requests: list[dict[str, Any]],
+):
+    signup(traced)
+    part_id = start_part(traced)
+    classifier.answer(Level.NONE, Depth.LIGHT, needs_library=False, reaction=Reaction.NO_HELP)
+    send(traced, part_id, REAL_MESSAGE)
+
+    spans = flushed_spans(langfuse_client, exporter)
+
+    scores = scores_for(score_requests, trace_id_of(spans))
+    assert scores["no_help"] == 1
+    assert "listen_slots" not in scores  # a light message has no listening to count
+    assert "early_solution" not in scores  # and no listening phase to judge
+
+
+def test_listen_slots_counts_the_slots_heard_so_far_in_a_deep_part(
+    traced: TestClient,
+    classifier: FakeClassifier,
+    langfuse_client: Langfuse,
+    exporter: InMemorySpanExporter,
+    score_requests: list[dict[str, Any]],
+):
+    signup(traced)
+    part_id = start_part(traced)
+    classifier.answer(Level.NONE, slots=[Slot.WHAT])
+    send(traced, part_id, REAL_MESSAGE)
+    classifier.answer(Level.NONE, slots=[Slot.NEED])
+    send(traced, part_id, "Still talking about the diary.")
+
+    flushed_spans(langfuse_client, exporter)  # sends the scores queued by both messages
+
+    assert [item["value"] for item in score_requests if item["name"] == "listen_slots"] == [1, 2]

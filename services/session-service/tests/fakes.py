@@ -6,7 +6,7 @@ import hashlib
 import math
 import re
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
 from langchain_core.embeddings import Embeddings
@@ -19,7 +19,8 @@ from pydantic import Field
 from app.depth import Depth
 from app.guardrail import Source
 from app.knowledge_client import AnsweredQuestion, ResearchHit
-from app.safety.classifier import Level, Turn, Verdict
+from app.listening import Reaction, Slot
+from app.safety.classifier import UNCLEAR_REACTION, UNCLEAR_SLOTS, Level, Turn, Verdict
 
 
 class FakeGuardrail:
@@ -60,11 +61,11 @@ class FakeGuardrail:
 
 
 class FakeClassifier:
-    """Stands in for the Bedrock classifier: answers with a level, a depth and needs_library, or
-    raises an error.
+    """Stands in for the Bedrock classifier: answers with a level, a depth, needs_library, the slots
+    the message tells about and its reaction, or raises an error.
 
-    The defaults are the safe ones: deep, and the library is needed. So a test that only sets a
-    level searches the library, as before.
+    The defaults are the safe ones: deep, and the library is needed. The slots and the reaction
+    default to unclear (none), so a test that only sets a level sends nothing to listen to.
     """
 
     def __init__(
@@ -77,11 +78,18 @@ class FakeClassifier:
         self._level = level
         self._depth = depth
         self._needs_library = needs_library
+        self._slots: frozenset[Slot] = UNCLEAR_SLOTS
+        self._reaction = UNCLEAR_REACTION
         self._error = error
         self.calls: list[tuple[str, list[Turn]]] = []
 
     def answer(
-        self, level: Level, depth: Depth = Depth.DEEP, needs_library: bool = True
+        self,
+        level: Level,
+        depth: Depth = Depth.DEEP,
+        needs_library: bool = True,
+        slots: Iterable[Slot] = (),
+        reaction: Reaction = Reaction.NONE,
     ) -> None:
         self._level, self._depth, self._needs_library, self._error = (
             level,
@@ -89,6 +97,7 @@ class FakeClassifier:
             needs_library,
             None,
         )
+        self._slots, self._reaction = frozenset(slots), reaction
 
     def fail(self, error: Exception) -> None:
         self._error = error
@@ -98,7 +107,13 @@ class FakeClassifier:
         if self._error is not None:
             raise self._error
         assert self._level is not None, "a FakeClassifier needs a level or an error"
-        return Verdict(level=self._level, depth=self._depth, needs_library=self._needs_library)
+        return Verdict(
+            level=self._level,
+            depth=self._depth,
+            needs_library=self._needs_library,
+            slots=self._slots,
+            reaction=self._reaction,
+        )
 
 
 class FakeChatModel(BaseChatModel):
@@ -173,6 +188,7 @@ class FakeKnowledge:
         self.answers_error: Exception | None = None
         self.delete_error: Exception | None = None
         self.searches: list[tuple[str, int, str]] = []
+        self.search_types: list[list[str] | None] = []  # the types of each search, None = all cards
         self.answer_requests: list[str] = []
         self.delete_requests: list[tuple[str, float]] = []
 
@@ -198,8 +214,11 @@ class FakeKnowledge:
         if self.delete_error is not None:
             raise self.delete_error
 
-    def search(self, query: str, k: int, user_id: str) -> list[ResearchHit]:
+    def search(
+        self, query: str, k: int, user_id: str, types: list[str] | None = None
+    ) -> list[ResearchHit]:
         self.searches.append((query, k, user_id))
+        self.search_types.append(types)
         if self.search_error is not None:
             raise self.search_error
         return list(self.research)

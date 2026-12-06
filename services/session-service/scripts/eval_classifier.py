@@ -1,9 +1,15 @@
-"""Classifies the eval messages by depth and needs_library, in the session-service container.
+"""Classifies the eval messages in the session-service container: depth and needs_library, then the
+listen-first slots and reaction.
 
 Real Bedrock. Read-only: it prints the depth and needs_library of every message, then the totals.
 Expected: needs_library true for the 15 eval queries and the 2 light_practical messages, and false
 for the 5 negatives (small talk and off-topic). The negatives are expected to be light depth. A
 failed classification is deep with needs_library true, as in the app (app.safety.decision.assess).
+
+Then the listening items: for each message, the slots and the reaction the classifier reports
+are compared with the expected ones (a set of slots, in any order; one reaction). A failed
+classification reports no slots and no reaction, so it shows as a mismatch wherever something is
+expected. The totals are "slots exact N/12" and "reaction N/12", and every mismatch is listed.
 The messages are synthetic.
 
     docker compose exec -T session-service python - < scripts/eval_classifier.py
@@ -17,10 +23,13 @@ from __future__ import annotations
 import json
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from app.depth import Depth
+from app.listening import SLOT_ORDER, Reaction, Slot
 from app.safety.classifier import BedrockClassifier, build_classifier_client
 from app.safety.decision import Assessment, assess
 from app.settings import Settings
@@ -45,6 +54,76 @@ def show(texts: Sequence[str], assessments: Sequence[Assessment]) -> None:
     for text, assessment in zip(texts, assessments, strict=True):
         needs = "true" if assessment.needs_library else "false"
         print(f"    depth={assessment.depth.value:5} needs_library={needs:5} {text}")
+
+
+@dataclass(frozen=True)
+class ListeningResult:
+    text: str
+    expected_slots: frozenset[Slot]
+    reported_slots: frozenset[Slot]
+    expected_reaction: Reaction
+    reported_reaction: Reaction
+
+    @property
+    def slots_ok(self) -> bool:
+        return self.expected_slots == self.reported_slots
+
+    @property
+    def reaction_ok(self) -> bool:
+        return self.expected_reaction is self.reported_reaction
+
+
+def expected_listening(item: Mapping[str, Any]) -> tuple[frozenset[Slot], Reaction]:
+    """The expected slots and reaction of one listening item. An unknown name is a ValueError, so a
+    typo in the eval set cannot pass as a miss."""
+    slots = frozenset(Slot(value) for value in item["slots"])
+    return slots, Reaction(item["reaction"])
+
+
+def compare_listening(item: Mapping[str, Any], assessment: Assessment) -> ListeningResult:
+    """One listening message: what the classifier reported, next to what the item expects."""
+    expected_slots, expected_reaction = expected_listening(item)
+    return ListeningResult(
+        text=item["text"],
+        expected_slots=expected_slots,
+        reported_slots=assessment.slots,
+        expected_reaction=expected_reaction,
+        reported_reaction=assessment.reaction,
+    )
+
+
+def describe_slots(slots: Iterable[Slot]) -> str:
+    """The slots in SLOT_ORDER, comma-separated; a dash when there are none."""
+    wanted = set(slots)
+    return ", ".join(slot.value for slot in SLOT_ORDER if slot in wanted) or "-"
+
+
+def show_listening(results: Sequence[ListeningResult]) -> None:
+    total = len(results)
+    print(f"\nlistening, {total} messages: reported and expected slots, then the reaction")
+    for result in results:
+        print(
+            f"    slots={describe_slots(result.reported_slots):20} "
+            f"expected={describe_slots(result.expected_slots):20} "
+            f"reaction={result.reported_reaction.value:10} "
+            f"expected={result.expected_reaction.value:10} {result.text}"
+        )
+    print(f"\nslots exact {sum(r.slots_ok for r in results)}/{total}")
+    print(f"reaction {sum(r.reaction_ok for r in results)}/{total}")
+    mismatches = [r for r in results if not (r.slots_ok and r.reaction_ok)]
+    if not mismatches:
+        print("mismatches: none")
+    for result in mismatches:
+        if not result.slots_ok:
+            print(
+                f"    slots: reported {describe_slots(result.reported_slots)}, "
+                f"expected {describe_slots(result.expected_slots)}: {result.text}"
+            )
+        if not result.reaction_ok:
+            print(
+                f"    reaction: reported {result.reported_reaction.value}, "
+                f"expected {result.expected_reaction.value}: {result.text}"
+            )
 
 
 def main() -> int:
@@ -74,6 +153,14 @@ def main() -> int:
             f"\nneeds_library true: {library_correct} of {len(library_texts)}"
             f"\nneeds_library false: {negatives_off} of {len(negative_texts)}"
             f"\ndepth light for the negatives: {negatives_light} of {len(negative_texts)}"
+        )
+        listening_items = data["listening"]
+        found = classify_all(classifier, [item["text"] for item in listening_items])
+        show_listening(
+            [
+                compare_listening(item, assessment)
+                for item, assessment in zip(listening_items, found, strict=True)
+            ]
         )
     except Exception as exc:  # the message is scrubbed; the traceback is not printed
         print(scrub(f"failed: {type(exc).__name__}: {exc}"), file=sys.stderr)

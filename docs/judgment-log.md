@@ -23,3 +23,12 @@ Each row: what the AI suggested, what was decided, and why.
 | wingmate_common install: add it to CI only | one install method everywhere (pip install -r requirements-dev.txt from the service directory, in CI, locally and in each Dockerfile) + an image smoke job in CI | what passes in CI must be what runs on the server |
 | dependency installs: pin + binary-only | hashed lock files per service (uv 0.13.6, exact versions and sha256 for every package, transitive included) + binary-only third-party installs + our own package installed separately from ../shared + a stale-lock check in CI | supply-chain safety, and the same versions on my machine, in CI and on the server |
 | supply chain: mark Sonar's remaining hits as Safe | wheel + binary-only for everything, SHA-pinned actions, digest-pinned images, Dependabot weekly | zero exceptions; every input to the build is exact and verified, and stays current |
+
+## 06-12: listen first
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| Detect slots: existing classifier / separate call / prompt only | Existing classifier, one "slots" list field; code accumulates per part; "I don't know" fills; failure adds nothing and erases nothing | No extra call, no migration |
+| Detect help request: one field / two booleans / keywords | One "reaction" field: none / wants_help / no_help; failure = none | Mutually exclusive; free wording |
+| Early advice: measure only / filter + measure / rewrite | Filter + measure: while listening, search returns understanding cards only; early_solution as a safety net | Root fix, almost no code |
+| Learn from outcomes automatically | No. Log no_help now; "what helped / didn't" as personal memory in insight-service; manual tuning after the demo | Behaviour changes in a therapeutic app need a human |

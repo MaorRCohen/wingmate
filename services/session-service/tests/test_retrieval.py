@@ -236,3 +236,19 @@ def test_the_margin_is_on_the_score_with_the_evidence_bonus():
 def test_no_card_under_the_floor_means_no_research_source():
     assert kept(hit(1, score=0.2)) == []
     assert kept() == []
+
+
+def test_gather_asks_the_research_search_for_the_given_types_only(settings: Settings):
+    knowledge = FakeKnowledge()
+    knowledge.research = [hit(4, score=0.5)]
+
+    gather(
+        knowledge,
+        settings,
+        user_id=USER_ID,
+        query="I moved here last month.",
+        types=["understanding"],
+    )
+    gather(knowledge, settings, user_id=USER_ID, query="I moved here last month.")
+
+    assert knowledge.search_types == [["understanding"], None]
