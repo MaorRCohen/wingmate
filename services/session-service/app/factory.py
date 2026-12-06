@@ -23,7 +23,6 @@ from app.agent.graph import build_chat_graph
 from app.agent.memory_store import postgres_memory_store
 from app.chat import GRAPH_WORKERS
 from app.clock import Clock
-from app.db import create_schema
 from app.guardrail import Guardrail
 from app.insight_client import InsightClient
 from app.internal_api import router as internal_router
@@ -73,7 +72,6 @@ def create_session_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        create_schema(engine)
         with (
             postgres_checkpointer(engine) as checkpointer,
             postgres_memory_store(engine, embeddings, settings.embed_model_id) as store,

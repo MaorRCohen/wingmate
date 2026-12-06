@@ -89,6 +89,7 @@ Design note: inspired by OpenClaw (open-source personal agent) — its "heartbea
 | Testability | All external dependencies (Bedrock, web search, email) mocked in tests · tests run in CI on every PR |
 | Cost | Cheap Bedrock model by default · cost per 50-minute week tracked |
 | Data | Tests, CI and repo use synthetic data only (persona "Noa") |
+| Schema | Both services change their schema only through Alembic migrations, run before the service starts; a pg_dump backup is taken before each deploy |
 
 ## 6. Data model
 

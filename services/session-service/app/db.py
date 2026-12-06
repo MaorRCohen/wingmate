@@ -1,10 +1,13 @@
 """Database models for the session schema (Postgres).
 
-Only this service reads or writes the `session` schema. Other services call its API instead.
+Only this service reads or writes the `session` schema. Other services call its API instead. The
+tables are made by the Alembic migrations in migrations/versions/, never by the app: the models
+here must match the migrations (`alembic check` in CI).
 """
 
 from __future__ import annotations
 
+import os
 import uuid
 from datetime import date, datetime
 
@@ -23,7 +26,6 @@ from sqlalchemy import (
     create_engine,
     false,
 )
-from sqlalchemy import text as sql_text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -147,30 +149,35 @@ def make_engine(database_url: str) -> Engine:
     return create_engine(database_url, pool_pre_ping=True)
 
 
-# Columns added after their table first existed. create_all only creates missing tables, so each
-# added column is also added here, with IF NOT EXISTS: an older server database keeps its rows and
-# gets the column with its default. A constant default is added without rewriting the table.
-ADDED_COLUMNS = (
-    f'ALTER TABLE {SCHEMA}."user" ADD COLUMN IF NOT EXISTS deleting_at timestamptz',
-    f'ALTER TABLE {SCHEMA}."user" ADD COLUMN IF NOT EXISTS is_premium boolean NOT NULL '
-    "DEFAULT false",
-    f"ALTER TABLE {SCHEMA}.week ADD COLUMN IF NOT EXISTS time_notice_shown boolean NOT NULL "
-    "DEFAULT false",
+def database_url_from_env() -> str:
+    """The database for the migrate script and the drift check. Compose sets it; no default."""
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        raise RuntimeError("DATABASE_URL is not set")
+    return url
+
+
+# The tables LangGraph's checkpointer and memory store create in the session schema through their
+# own setup(). Alembic and the drift check leave them alone.
+LANGGRAPH_TABLES = frozenset(
+    {
+        "checkpoints",
+        "checkpoint_blobs",
+        "checkpoint_writes",
+        "checkpoint_migrations",
+        "store",
+        "store_vectors",
+        "store_migrations",
+        "vector_migrations",
+    }
 )
 
 
-def create_schema(engine: Engine) -> None:
-    """Create the schema and all tables, and add any column an older database lacks. Safe to run
-    on every start.
-
-    The pgvector extension goes into public, the same place knowledge-service puts it. The store
-    looks for it on the search path, and the store's own setup must not create a second copy in
-    this schema.
-    """
-    with engine.begin() as connection:
-        connection.execute(sql_text(f"CREATE SCHEMA IF NOT EXISTS {SCHEMA}"))
-        connection.execute(sql_text("CREATE EXTENSION IF NOT EXISTS vector SCHEMA public"))
-    Base.metadata.create_all(engine)
-    with engine.begin() as connection:
-        for statement in ADDED_COLUMNS:
-            connection.execute(sql_text(statement))
+def include_in_autogenerate(name: str | None, type_: str, parent_names: dict) -> bool:
+    """Alembic autogenerate looks at the session tables only: not other schemas, and not the
+    LangGraph tables. Alembic passes None for the default schema, which is not ours."""
+    if type_ == "schema":
+        return name == SCHEMA
+    if type_ == "table":
+        return name not in LANGGRAPH_TABLES
+    return True

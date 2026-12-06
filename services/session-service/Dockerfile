@@ -14,6 +14,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY shared/ /app/shared/
 COPY session-service/app/ /app/app/
+# The migrate script (python -m app.migrate) runs these before the service starts. The drift check
+# (scripts/schema_drift.py) is run on the server by hand; it is read-only.
+COPY session-service/alembic.ini ./alembic.ini
+COPY session-service/migrations/ ./migrations/
+COPY session-service/scripts/schema_drift.py ./scripts/schema_drift.py
 # The eval set, read by scripts/eval_classifier.py (run through the container's stdin).
 COPY knowledge-service/data/eval_queries.json /app/data/eval_queries.json
 

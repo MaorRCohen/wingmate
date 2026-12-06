@@ -53,6 +53,13 @@
 - Wrap-up (last 10 minutes): when the message leaves 10 minutes or less, the user is not Premium, no risk alert is in the part and the message is a plain turn, the agent gets WRAP_UP_ADDITION. It opens in its own words, summarizes, and agrees with the user on one small real-world task. The task is saved in graph state as agreed_task (only on a reply the user sees) for insight-service at week close (PR 6).
 - Reply check: a reply that names minutes, the budget, payment or Premium (Hebrew stems too) is asked again once, then FALLBACK_TEXT. is_premium is a demo flag only; there is no payment.
 
+## Schema changes (Alembic, both services)
+- Both services change their schema only through `migrations/versions`; the app never creates tables. session-service's `001_baseline` is main's schema, which the server is stamped at. `002` adds `user.is_premium` and `week.time_notice_shown` (IF NOT EXISTS). `user.deleting_at` is in the baseline, because main already has it.
+- LangGraph's tables (checkpoints, checkpoint_blobs, checkpoint_writes, checkpoint_migrations, store, store_vectors, store_migrations, vector_migrations) live in the session schema, created by LangGraph's own setup() at app start. Alembic autogenerate and the drift check leave them out (`LANGGRAPH_TABLES` in app/db.py). Never put them in a revision.
+- One Postgres advisory lock (`wingmate_common/migrations.py`) for the whole run of both migrate scripts. Each migration runs in its own transaction; a failed one rolls back, the ones before it stay.
+- Drift: `scripts/schema_drift.py` (read-only) compares the live session schema with `migrations/baseline_schema.json`, which is what 001 creates (a test checks that). Each later schema revision lists its new columns in `EXPECTED_BY_002` (app/schema_snapshot.py).
+- Deploy: `session-migrate` and `knowledge-migrate` run before the services; a pg_dump backup is taken before each deploy. `scripts/rehearse_migration.sh` rehearses a deploy on the newest backup. The restore steps are in services/session-service/README.md.
+
 ## knowledge-service decisions (research library)
 - The library is services/knowledge-service/data/research_cards.json (29 cards, Hebrew, version 1). The file is the source of truth; it is validated by pydantic (app/research_library.py) and loaded at startup as an upsert by card_id. A card that changed is re-embedded; an unchanged one is not; a card removed from the file is removed. An invalid file stops the service from starting.
 - Validation: every research card has at least one https://doi.org/ source; the team_knowledge card has none; types are understanding and/or solution, unique; card ids are unique.
@@ -74,5 +81,5 @@
 - Langfuse keeps masked traces (UUID only, no content) after an account delete.
 - A local knowledge schema made by an earlier build of this branch (card columns, no version table) fails migration 002 because the columns exist: drop the local knowledge schema. The EC2 server (main's schema) is stamped and upgraded automatically.
 - HTTP without TLS in the demo.
-- Only knowledge-service has migrations (Alembic). session-service has none yet: new tables come from create_all, and each new column is added on start with ALTER ... ADD COLUMN IF NOT EXISTS (ADDED_COLUMNS in app/db.py). Add every new column there too.
+- Both services use Alembic (migrations/versions). A restore drops the service schemas first, then restores (services/session-service/README.md). Never restore over a migrated schema without that drop.
 - The LangGraph checkpoint tables keep older checkpoints. A blocked message is replaced in the latest thread state, but its original text still sits in older checkpoint_blobs and checkpoint_writes rows. These are internal versions of the user's own data, removed on account delete.

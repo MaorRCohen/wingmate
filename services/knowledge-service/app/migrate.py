@@ -23,6 +23,7 @@ from sqlalchemy import inspect
 from sqlalchemy.engine import Engine
 
 from app.db import SCHEMA, database_url_from_env, make_engine
+from wingmate_common.migrations import migration_lock
 
 ALEMBIC_INI = Path(__file__).resolve().parent.parent / "alembic.ini"
 BASELINE = "001_baseline"
@@ -36,20 +37,24 @@ class UnknownSchemaState(Exception):
 
 
 def migrate(engine: Engine) -> None:
-    """Bring the knowledge schema to head. Raises if a migration fails or the state is unknown."""
-    tables = set(inspect(engine).get_table_names(schema=SCHEMA))
-    config = Config(str(ALEMBIC_INI))
-    config.attributes["engine"] = engine
+    """Bring the knowledge schema to head. Raises if a migration fails or the state is unknown.
 
-    if VERSION_TABLE not in tables and tables:
-        if not MAIN_TABLES <= tables:
-            raise UnknownSchemaState(
-                f"The {SCHEMA} schema has tables without a version table, and not all of main's"
-                f" tables: {sorted(tables)}. Not migrating: fix the schema by hand first."
-            )
-        command.stamp(config, BASELINE)
+    The whole run holds the migration lock, so two runs never overlap (see wingmate_common).
+    """
+    with migration_lock(engine):
+        tables = set(inspect(engine).get_table_names(schema=SCHEMA))
+        config = Config(str(ALEMBIC_INI))
+        config.attributes["engine"] = engine
 
-    command.upgrade(config, "head")
+        if VERSION_TABLE not in tables and tables:
+            if not MAIN_TABLES <= tables:
+                raise UnknownSchemaState(
+                    f"The {SCHEMA} schema has tables without a version table, and not all of"
+                    f" main's tables: {sorted(tables)}. Not migrating: fix it by hand first."
+                )
+            command.stamp(config, BASELINE)
+
+        command.upgrade(config, "head")
 
 
 def main() -> int:

@@ -46,6 +46,17 @@ jobs:
       - name: Lint (ruff)
         run: ruff check services/${{ matrix.service }} services/shared
 
+      - name: "Migrations on an empty database (session-service: migrate script, then alembic check)"
+        # The schema must come from the migrations alone, and the models must match the result.
+        if: matrix.service == 'session-service'
+        working-directory: services/session-service
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PYTHONPATH: ../shared
+        run: |
+          python -m app.migrate
+          alembic check
+
       - name: Test (pytest)
         working-directory: services/${{ matrix.service }}
         run: pytest
