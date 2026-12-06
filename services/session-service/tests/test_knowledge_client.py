@@ -189,3 +189,28 @@ def test_delete_user_raises_unless_knowledge_service_says_204(monkeypatch, outco
 
     with pytest.raises(KnowledgeUnavailable):
         client.delete_user(USER_ID, timeout_s=3.0)
+
+
+def test_search_sends_the_types_only_when_they_are_given(monkeypatch):
+    # The break it would catch: an empty or omitted types list sent as a filter, so the search
+    # would match no card at all; or the filter dropped when it is given.
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=[])
+
+    client = _client(handler, monkeypatch)
+    client.search("I moved here last month", 6, USER_ID, types=["understanding"])
+    client.search("I moved here last month", 6, USER_ID)
+    client.search("I moved here last month", 6, USER_ID, types=[])
+
+    typed, omitted, empty = (json.loads(request.content) for request in seen)
+    assert typed == {
+        "query": "I moved here last month",
+        "k": 6,
+        "user_id": USER_ID,
+        "types": ["understanding"],
+    }
+    assert omitted == {"query": "I moved here last month", "k": 6, "user_id": USER_ID}
+    assert empty == omitted

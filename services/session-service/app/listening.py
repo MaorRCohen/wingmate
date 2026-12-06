@@ -40,6 +40,10 @@ class Phase(StrEnum):
     SOLVE = "solve"
 
 
+# The phases in which the persona is still listening: research uses only understanding cards.
+LISTENING_PHASES = frozenset({Phase.LISTEN, Phase.FOCUS, Phase.ASK})
+
+
 # Design defaults: a clinician reviews them before launch. Messages needed before the persona may
 # ask, and the message count from which a still-missing slot is focused on.
 MIN_MESSAGES = 2

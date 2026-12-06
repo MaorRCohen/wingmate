@@ -6,6 +6,7 @@ The table is written out by hand. None as the level means the classifier failed 
 import pytest
 
 from app.depth import Depth
+from app.listening import Reaction, Slot
 from app.safety.classifier import ClassifierError, Level, Turn
 from app.safety.decision import Action, Assessment, assess, decide
 from fakes import FakeClassifier
@@ -104,3 +105,24 @@ def test_a_failed_classification_is_deep_with_the_library_and_takes_the_fail_saf
     assert assessment.depth is Depth.DEEP
     assert assessment.needs_library is True
     assert assessment.level is None
+
+
+def test_the_assessment_carries_the_slots_and_the_reaction_of_the_message():
+    classifier = FakeClassifier()
+    classifier.answer(Level.NONE, slots=[Slot.WHAT, Slot.FEEL], reaction=Reaction.WANTS_HELP)
+
+    assessment = assess("Synthetic message", [], careful_mode=False, classifier=classifier)
+
+    assert assessment.slots == frozenset({Slot.WHAT, Slot.FEEL})
+    assert assessment.reaction is Reaction.WANTS_HELP
+
+
+def test_a_failed_classification_has_no_slots_and_no_reaction():
+    # The break it would catch: a failed call counted as a reaction, so a stale "wants help" or a
+    # made-up slot would move the part's listening state.
+    classifier = FakeClassifier(error=ClassifierError("synthetic outage"))
+
+    assessment = assess("Synthetic message", [], careful_mode=False, classifier=classifier)
+
+    assert assessment.slots == frozenset()
+    assert assessment.reaction is Reaction.NONE

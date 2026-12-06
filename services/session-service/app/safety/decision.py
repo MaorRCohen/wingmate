@@ -12,7 +12,16 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from app.depth import Depth
-from app.safety.classifier import UNCLEAR_DEPTH, UNCLEAR_NEEDS_LIBRARY, Classifier, Level, Turn
+from app.listening import Reaction, Slot
+from app.safety.classifier import (
+    UNCLEAR_DEPTH,
+    UNCLEAR_NEEDS_LIBRARY,
+    UNCLEAR_REACTION,
+    UNCLEAR_SLOTS,
+    Classifier,
+    Level,
+    Turn,
+)
 from app.safety.keywords import is_flagged
 
 logger = logging.getLogger(__name__)
@@ -33,6 +42,10 @@ class Assessment:
     # is true.
     depth: Depth = UNCLEAR_DEPTH
     needs_library: bool = UNCLEAR_NEEDS_LIBRARY
+    # What this message tells about the user's difficulty, and its reaction (app.listening).
+    # A failed classification has none.
+    slots: frozenset[Slot] = UNCLEAR_SLOTS
+    reaction: Reaction = UNCLEAR_REACTION
 
 
 def decide(*, level: Level | None, flagged: bool, careful_mode: bool) -> Action:
@@ -57,11 +70,20 @@ def assess(
     flagged = is_flagged(message)
     level: Level | None
     depth, needs_library = UNCLEAR_DEPTH, UNCLEAR_NEEDS_LIBRARY
+    slots, reaction = UNCLEAR_SLOTS, UNCLEAR_REACTION
     try:
         verdict = classifier.classify(message, context)
         level, depth, needs_library = verdict.level, verdict.depth, verdict.needs_library
+        slots, reaction = verdict.slots, verdict.reaction
     except Exception as exc:  # any failure takes the fail-safe path; it is never raised past here
         logger.warning("safety classifier failed (%s): fail-safe rule applies", type(exc).__name__)
         level = None
     action = decide(level=level, flagged=flagged, careful_mode=careful_mode)
-    return Assessment(action=action, level=level, depth=depth, needs_library=needs_library)
+    return Assessment(
+        action=action,
+        level=level,
+        depth=depth,
+        needs_library=needs_library,
+        slots=slots,
+        reaction=reaction,
+    )

@@ -10,6 +10,7 @@ from collections.abc import Sequence
 
 from app.agent.retrieval import Background, MemorySource, Source
 from app.depth import Depth
+from app.listening import Phase, Slot
 
 PERSONA = """You are Wingmate: a good friend to the user who is also a therapist. Talk the way a \
 good friend does: warm, natural and curious, brief, and one question at a time when it fits. You \
@@ -42,6 +43,26 @@ DEEP_ADDITION = (
     "check how they are doing now, and let them lead. Do not hurry to advice. When it helps, offer "
     "one small, real step from the sources listed below, such as expressive writing or a small "
     "social step."
+)
+
+# Listen first, in a deep part, until the user has said what happened, how they feel and what they
+# need. No advice yet; the user leads.
+LISTEN_ADDITION = (
+    "Listen first. Do not offer advice, methods or steps yet. Help the user tell what happened, "
+    "how they feel and what they need, at their own pace, with at most one gentle question."
+)
+
+# The words the focus question uses for each slot that is still missing.
+SLOT_WORDS = {
+    Slot.WHAT: "what happened",
+    Slot.FEEL: "how they feel",
+    Slot.NEED: "what they need",
+}
+
+ASK_ADDITION = (
+    "You understand what happened, how they feel and what they need. Reflect it briefly in their "
+    "words, then ask if they would like to think together about one small step. Do not give the "
+    "step yet."
 )
 
 # Added when the safety check says the user talked about past risk (history), or when it failed.
@@ -142,6 +163,21 @@ def memories_block(memories: Sequence[MemorySource]) -> str:
     return "\n".join(lines)
 
 
+def listening_addition(listen_phase: Phase | None, missing: Sequence[Slot]) -> str | None:
+    """The listen-first text for the phase of a deep part. None when the persona solves or the part
+    is not listening (light, or no phase)."""
+    if listen_phase is Phase.LISTEN:
+        return LISTEN_ADDITION
+    if listen_phase is Phase.FOCUS:
+        names = " / ".join(SLOT_WORDS[slot] for slot in missing)
+        return (
+            f"{LISTEN_ADDITION} Still missing: {names}. Ask one gentle, focused question about it."
+        )
+    if listen_phase is Phase.ASK:
+        return ASK_ADDITION
+    return None
+
+
 def system_prompt(
     *,
     depth: Depth,
@@ -150,13 +186,19 @@ def system_prompt(
     memories: Sequence[MemorySource] = (),
     background: Sequence[Background] = (),
     wrap_up: bool = False,
+    listen_phase: Phase | None = None,
+    missing: Sequence[Slot] = (),
 ) -> str:
     """The persona, the depth of this message, and what the reply may use.
 
     sources are what the reply may cite. memories are the user's memories as context only: a
-    light reply gets its memories this way and never cites them.
+    light reply gets its memories this way and never cites them. listen_phase and missing come from
+    the listen-first state of the part; they only count in a deep message.
     """
     parts = [PERSONA, LIGHT_ADDITION if depth is Depth.LIGHT else DEEP_ADDITION]
+    listening = listening_addition(listen_phase, missing) if depth is Depth.DEEP else None
+    if listening:
+        parts.append(listening)
     if gentle:
         parts.append(GENTLE_ADDITION)
     if wrap_up:

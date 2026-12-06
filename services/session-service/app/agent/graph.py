@@ -30,6 +30,17 @@ from app.guardrail import (
     screen,
 )
 from app.knowledge_client import KnowledgeClient
+from app.listening import (
+    LISTENING_PHASES,
+    SLOT_ORDER,
+    Listening,
+    Phase,
+    Reaction,
+    Slot,
+    missing,
+    next_listening,
+)
+from app.listening import phase as phase_of
 from app.memories import MemoryService
 from app.safety.classifier import Classifier, Level, Turn
 from app.safety.decision import Action, assess
@@ -57,10 +68,21 @@ class ChatState(TypedDict):
     guard_failed: bool  # a guardrail check failed and the turn went on (guard_input, respond)
     wrap_up: bool  # the last 10 minutes apply to this turn (set by the caller, see app.chat)
     agreed_task: str  # the one task the user agreed to in a wrap-up, kept for the week (respond)
+    # The listen-first state of the part, for a deep part (safety node). listen_part is the part it
+    # belongs to; listen_phase is this turn's Phase value, None when the part is light.
+    listen_part: str | None
+    listen_phase: str | None
+    listen_slots: list[str]  # the slots heard so far in the part, as Slot values
+    listen_messages: int  # the deep messages of the part so far
+    listen_solving: bool  # the user asked for help in this part
+    missing_slots: list[str]  # the slots not heard yet, as Slot values, in order
+    reaction: str  # the Reaction of this message (safety node)
+    gave_advice: bool  # the reply the user sees gives advice (respond); False otherwise
 
 
 RECENT_USER_MESSAGES = 3  # a short follow-up keeps the topic of the messages before it
 SEARCH_QUERY_MAX_CHARS = 1000  # knowledge-service accepts at most 1000 characters
+UNDERSTANDING = "understanding"  # the card type searched while the persona is still listening
 
 
 def search_query(messages: list[BaseMessage]) -> str:
@@ -84,6 +106,52 @@ def text_of(message: BaseMessage) -> str:
         elif isinstance(block, dict) and block.get("type") == "text":
             parts.append(block.get("text", ""))
     return "".join(parts)
+
+
+def listening_now(state: ChatState) -> Phase | None:
+    """This turn's listening phase, None when the part is light or the safety node has not run."""
+    value = state.get("listen_phase")
+    return Phase(value) if value else None
+
+
+def listening_update(
+    state: ChatState,
+    *,
+    part_id: str,
+    depth: Depth,
+    slots: frozenset[Slot],
+    reaction: Reaction,
+) -> dict:
+    """The listen-first state after this message (app.listening).
+
+    Only a deep part listens. A part starts over when the stored state belongs to another part, or
+    when the part was light before this message. A light message clears the state.
+    """
+    if depth is Depth.LIGHT:
+        return {
+            "listen_part": part_id,
+            "listen_phase": None,
+            "listen_slots": [],
+            "listen_messages": 0,
+            "listen_solving": False,
+            "missing_slots": [],
+        }
+    previous = None
+    if state.get("listen_part") == part_id and listening_now(state) is not None:
+        previous = Listening(
+            slots=frozenset(Slot(value) for value in state.get("listen_slots", [])),
+            messages=state.get("listen_messages", 0),
+            solving=state.get("listen_solving", False),
+        )
+    listening = next_listening(previous, slots, reaction)
+    return {
+        "listen_part": part_id,
+        "listen_phase": phase_of(listening).value,
+        "listen_slots": [slot.value for slot in SLOT_ORDER if slot in listening.slots],
+        "listen_messages": listening.messages,
+        "listen_solving": listening.solving,
+        "missing_slots": [slot.value for slot in missing(listening)],
+    }
 
 
 def blocked_input_update(state: ChatState) -> list[AnyMessage]:
@@ -141,7 +209,8 @@ def build_chat_graph(
         previous = Depth(state["depth"]) if same_part and state.get("depth") else None
         streak = state.get("light_streak", 0) if same_part else 0
         depth, streak = next_depth(previous, streak, assessment.depth)
-        # Sources, background, memories and citations are per message: each turn starts empty.
+        # Sources, background, memories, citations and advice are per message, so each turn
+        # starts empty.
         return {
             "action": assessment.action.value,
             "level": assessment.level.value if assessment.level is not None else None,
@@ -149,10 +218,19 @@ def build_chat_graph(
             "light_streak": streak,
             "depth_part": part_id,
             "needs_library": assessment.needs_library,
+            "reaction": assessment.reaction.value,
+            **listening_update(
+                state,
+                part_id=part_id,
+                depth=depth,
+                slots=assessment.slots,
+                reaction=assessment.reaction,
+            ),
             "sources": [],
             "context_memories": [],
             "background": [],
             "citations": [],
+            "gave_advice": False,
         }
 
     def guard_input(state: ChatState) -> dict:
@@ -191,7 +269,16 @@ def build_chat_graph(
         # needs it: no knowledge-service call otherwise. Memories are always asked for.
         research, background = [], []
         if state["needs_library"]:
-            found = gather(knowledge, settings, user_id=state["user_id"], query=query)
+            # While the persona is still listening, only the understanding cards may be used: no
+            # solution card reaches the user before they have asked for help.
+            listening = listening_now(state) in LISTENING_PHASES
+            found = gather(
+                knowledge,
+                settings,
+                user_id=state["user_id"],
+                query=query,
+                types=[UNDERSTANDING] if listening else None,
+            )
             research, background = found.sources, found.background
         if state["depth"] == Depth.DEEP.value:
             # Deep: the memories are sources, so the reply may cite them.
@@ -221,6 +308,8 @@ def build_chat_graph(
                     memories=memories,
                     background=background,
                     wrap_up=wrap_up,
+                    listen_phase=listening_now(state),
+                    missing=[Slot(value) for value in state.get("missing_slots", [])],
                 )
             ),
             *state["messages"],
@@ -252,12 +341,15 @@ def build_chat_graph(
             content=text,
             additional_kwargs={**stamp(), "citations": citations},
         )
+        # Advice counts only in the reply the user sees: not in a fallback, not when blocked.
+        gave_advice = draft.gives_advice and verdict.feedback is None and not checked.blocked
         update: dict = {
             "messages": [message],
             "reply": text,
             "citations": citations,
             "guard_blocked": checked.blocked,
             "guard_failed": state["guard_failed"] or checked.failed,
+            "gave_advice": gave_advice,
         }
         # Only a reply the user sees keeps the task. A fallback or blocked reply keeps the old one.
         agreed = (draft.agreed_task or "").strip()

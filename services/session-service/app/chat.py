@@ -31,6 +31,7 @@ from app.clock import Clock
 from app.db import Citation, Part, User
 from app.depth import Depth
 from app.insight_client import InsightClient
+from app.listening import LISTENING_PHASES, Phase, Reaction
 from app.safety.classifier import Level
 from app.safety.crisis import CrisisService
 from app.safety.decision import Action, Assessment
@@ -155,6 +156,10 @@ class ChatService:
             guard_failed=state["guard_failed"],
             depth=depth,
             needs_library=needs_library,
+            listen_phase=Phase(state["listen_phase"]) if state["listen_phase"] else None,
+            gave_advice=state["gave_advice"],
+            reaction=Reaction(state["reaction"]),
+            n_listen_slots=len(state["listen_slots"]),
         )
         if week_closed:
             self._tell_insight_week_closed(user, part.week_id)
@@ -251,13 +256,24 @@ class ChatService:
         guard_failed: bool,
         depth: Depth,
         needs_library: bool,
+        listen_phase: Phase | None,
+        gave_advice: bool,
+        reaction: Reaction,
+        n_listen_slots: int,
     ) -> None:
         """Numbers only, plus the cited ids. A failed classifier has no risk level, so no score.
         One evidence_level score for the weakest cited research card (high 3, medium 2, low 1). No
         cited research card means no evidence_level score at all. One depth label and one
-        needs_library score per response."""
+        needs_library score per response. The listen-first scores: early_solution (advice given
+        while the persona is still listening), no_help on every response, and listen_slots (the
+        slots heard so far) in a deep part."""
         run.label("depth", depth.value)
         run.score("needs_library", int(needs_library))
+        run.score("no_help", int(reaction is Reaction.NO_HELP))
+        if depth is Depth.DEEP:
+            run.score("listen_slots", n_listen_slots)
+        if listen_phase in LISTENING_PHASES:
+            run.score("early_solution", int(gave_advice))
         if assessment.level is not None:
             run.score("risk_level", RISK_SCORES[assessment.level])
         run.score("classifier_failed", int(assessment.level is None))

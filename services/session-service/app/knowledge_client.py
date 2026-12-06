@@ -47,11 +47,18 @@ class KnowledgeClient:
             base_url=base_url, timeout=REQUEST_TIMEOUT_SECONDS, transport=transport
         )
 
-    def search(self, query: str, k: int, user_id: str) -> list[ResearchHit]:
-        """The best research for the query, plus the research behind the user's answer findings."""
-        response = self._send(
-            "POST", SEARCH_PATH, json={"query": query, "k": k, "user_id": user_id}
-        )
+    def search(
+        self, query: str, k: int, user_id: str, types: list[str] | None = None
+    ) -> list[ResearchHit]:
+        """The best research for the query, plus the research behind the user's answer findings.
+
+        types limits the cards to those sharing one of the types. Sent only when there are some: an
+        empty list is no filter, so it is left out, as None is.
+        """
+        body: dict[str, Any] = {"query": query, "k": k, "user_id": user_id}
+        if types:
+            body["types"] = types
+        response = self._send("POST", SEARCH_PATH, json=body)
         response.raise_for_status()
         return [ResearchHit.model_validate(item) for item in response.json()]
 

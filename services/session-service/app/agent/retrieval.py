@@ -146,12 +146,16 @@ def gather(
     *,
     user_id: str,
     query: str,
+    types: list[str] | None = None,
 ) -> Retrieval:
-    """What the model may cite and know for one message. Never raises: a failure gives nothing."""
+    """What the model may cite and know for one message. Never raises: a failure gives nothing.
+
+    types limits the research to cards of those types; None means every card.
+    """
     research = _or_empty(
         "research search",
         lambda: research_sources(
-            knowledge.search(query, RESEARCH_CANDIDATES, user_id),
+            knowledge.search(query, RESEARCH_CANDIDATES, user_id, types=types),
             min_relevance=settings.research_min_relevance,
             bonus=settings.evidence_bonus,
             margin=settings.research_margin,
