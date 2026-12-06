@@ -168,6 +168,14 @@ class ChatRun:
             name=name, value=float(value), trace_id=self.trace_id, data_type="NUMERIC"
         )
 
+    def label(self, name: str, value: str) -> None:
+        """A categorical score, such as the conversation mode of the reply."""
+        if self.client is None or self.trace_id is None:
+            return
+        self.client.create_score(
+            name=name, value=value, trace_id=self.trace_id, data_type="CATEGORICAL"
+        )
+
     def record_cited_ids(self, cited_ids: list[str]) -> None:
         """The ids of the sources the reply cites, as metadata of a span in the trace."""
         if self.client is None or self.trace_id is None:

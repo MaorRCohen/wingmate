@@ -14,6 +14,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY shared/ /app/shared/
 COPY session-service/app/ /app/app/
+# The eval set, read by scripts/eval_modes.py (run through the container's stdin).
+COPY knowledge-service/data/eval_queries.json /app/data/eval_queries.json
 
 USER wingmate
 EXPOSE 8000

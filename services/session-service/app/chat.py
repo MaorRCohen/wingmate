@@ -30,6 +30,7 @@ from app.budget import ACTIVE, Budget, PartNotActive
 from app.clock import Clock
 from app.db import Citation, User
 from app.insight_client import InsightClient
+from app.modes import Mode
 from app.safety.classifier import Level
 from app.safety.crisis import CrisisService
 from app.safety.decision import Action, Assessment
@@ -108,7 +109,12 @@ class ChatService:
             state = self._run_before(
                 remaining,
                 graph,
-                {"messages": [message], "careful_mode": careful_mode, "user_id": str(user.id)},
+                {
+                    "messages": [message],
+                    "careful_mode": careful_mode,
+                    "user_id": str(user.id),
+                    "part_id": str(part.id),
+                },
                 {
                     "configurable": {"thread_id": part.langgraph_thread_id},
                     "callbacks": run.callbacks,
@@ -120,6 +126,7 @@ class ChatService:
         deferred.flush()
         level = Level(state["level"]) if state["level"] is not None else None
         assessment = Assessment(action=Action(state["action"]), level=level)
+        mode = Mode(state["mode"])
         self._crisis.record_outcome(user, part, assessment)
         citations: list[dict[str, Any]] = state["citations"]
         self._save_citations(part.id, citations, now)
@@ -135,6 +142,7 @@ class ChatService:
             ],
             guard_blocked=state["guard_blocked"],
             guard_failed=state["guard_failed"],
+            mode=mode,
         )
         if week_closed:
             self._tell_insight_week_closed(user, part.week_id)
@@ -199,10 +207,12 @@ class ChatService:
         cited_evidence_levels: list[str],
         guard_blocked: bool,
         guard_failed: bool,
+        mode: Mode,
     ) -> None:
         """Numbers only, plus the cited ids. A failed classifier has no risk level, so no score.
         One evidence_level score for the weakest cited research card (high 3, medium 2, low 1). No
-        cited research card means no evidence_level score at all."""
+        cited research card means no evidence_level score at all. One mode score per response."""
+        run.label("mode", mode.value)
         if assessment.level is not None:
             run.score("risk_level", RISK_SCORES[assessment.level])
         run.score("classifier_failed", int(assessment.level is None))

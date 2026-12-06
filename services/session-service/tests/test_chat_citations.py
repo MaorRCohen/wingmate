@@ -73,10 +73,10 @@ def test_relevance_comes_first_so_a_clearly_more_relevant_card_is_cited_first(
 ):
     signup(client)
     part_id = start_part(client)
-    # 0.6 high scores 0.64 and 0.8 medium scores 0.82: the medium card wins although the high one is
-    # better evidence.
+    # 0.775 high scores 0.815 and 0.8 medium scores 0.82: the medium card wins although the high one
+    # is better evidence. Both are within the relative margin, so both are sources.
     knowledge.research = [
-        research_hit(1, score=0.6, level="high", title="Synthetic high-evidence study"),
+        research_hit(1, score=0.775, level="high", title="Synthetic high-evidence study"),
         research_hit(2, score=0.8, level="medium", title="Synthetic medium-evidence study"),
     ]
 
@@ -115,7 +115,7 @@ def test_advice_without_a_citation_gets_one_retry_with_the_exact_feedback(
 ):
     signup(client)
     part_id = start_part(client)
-    knowledge.research = [research_hit(1, score=0.5), research_hit(2, score=0.4)]
+    knowledge.research = [research_hit(1, score=0.5), research_hit(2, score=0.48)]
     llm.drafts = [
         {"text": "Try a short walk.", "gives_advice": True},
         {

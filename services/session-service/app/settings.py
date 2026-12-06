@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     # Retrieval: a research result or a memory is used only when its similarity to the message is at
     # least this.
     min_relevance: float = 0.3
+    # Research safety net: a card is kept only when its score is within this of the best card's
+    # score (at most 3 are used). Design default: chosen from the eval set, with the floor above.
+    research_margin: float = 0.05
     # Memory: a new fact replaces an existing memory of the same kind when their similarity is at
     # least this. Design default: a clinician reviews it before launch.
     memory_replace_similarity: float = 0.9

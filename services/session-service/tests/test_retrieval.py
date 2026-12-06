@@ -19,6 +19,8 @@ from app.settings import Settings
 from fakes import FakeKnowledge
 
 BONUS = Settings().evidence_bonus
+# These tests are about the floor and the ranking. The relative margin has its own tests.
+NO_MARGIN = 1.0
 MIN_RELEVANCE = Settings().min_relevance
 USER_ID = "7f5e3c2a-0000-4000-8000-000000000001"  # a synthetic user id for Noa
 
@@ -35,7 +37,9 @@ def hit(doc_id: int, *, score: float, level: str = "medium") -> ResearchHit:
 
 
 def ranked(*hits: ResearchHit) -> list[int]:
-    sources = research_sources(list(hits), min_relevance=MIN_RELEVANCE, bonus=BONUS)
+    sources = research_sources(
+        list(hits), min_relevance=MIN_RELEVANCE, bonus=BONUS, margin=NO_MARGIN
+    )
     return [source.research_doc_id for source in sources]
 
 
@@ -54,7 +58,7 @@ def test_research_below_the_relevance_threshold_is_not_used():
     sources = research_sources(
         [hit(1, score=MIN_RELEVANCE - 0.01), hit(2, score=MIN_RELEVANCE + 0.01)],
         min_relevance=MIN_RELEVANCE,
-        bonus=BONUS,
+        bonus=BONUS, margin=NO_MARGIN,
     )
 
     assert [source.research_doc_id for source in sources] == [2]
@@ -62,7 +66,7 @@ def test_research_below_the_relevance_threshold_is_not_used():
 
 def test_research_exactly_at_the_threshold_is_used():
     sources = research_sources(
-        [hit(1, score=MIN_RELEVANCE)], min_relevance=MIN_RELEVANCE, bonus=BONUS
+        [hit(1, score=MIN_RELEVANCE)], min_relevance=MIN_RELEVANCE, bonus=BONUS, margin=NO_MARGIN
     )
 
     assert [source.id for source in sources] == ["R1"]
@@ -110,7 +114,7 @@ def test_the_low_card_gets_no_bonus_and_comes_last_when_the_rest_is_close():
 def test_only_the_top_research_sources_are_kept():
     hits = [hit(doc_id, score=0.9 - doc_id / 100) for doc_id in range(1, RESEARCH_SOURCES + 3)]
 
-    sources = research_sources(hits, min_relevance=MIN_RELEVANCE, bonus=BONUS)
+    sources = research_sources(hits, min_relevance=MIN_RELEVANCE, bonus=BONUS, margin=NO_MARGIN)
 
     assert len(sources) == RESEARCH_SOURCES
     assert [source.id for source in sources] == [f"R{n}" for n in range(1, RESEARCH_SOURCES + 1)]
@@ -120,7 +124,7 @@ def test_a_research_source_carries_its_title_level_excerpt_and_doc_id():
     (source,) = research_sources(
         [hit(7, score=0.5, level="high")],
         min_relevance=MIN_RELEVANCE,
-        bonus=BONUS,
+        bonus=BONUS, margin=NO_MARGIN,
     )
 
     assert source.kind == "research"

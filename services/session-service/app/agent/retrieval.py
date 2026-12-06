@@ -78,20 +78,25 @@ def research_sources(
     *,
     min_relevance: float,
     bonus: Mapping[str, float],
+    margin: float,
 ) -> list[Source]:
-    """Keeps the hits whose raw similarity is at least min_relevance, and ranks them by
-    similarity + the evidence bonus for their level, then by similarity. An unknown level gets no
-    bonus. The score is rounded to 9 decimals so that an exact tie is a tie, not a float accident.
+    """The research cards the reply may cite.
+
+    The floor: a card needs a raw similarity of at least min_relevance. Among those, the score is
+    similarity + the evidence bonus for its level (an unknown level gets none). A card is kept only
+    when its score is within margin of the best score, and at most RESEARCH_SOURCES are used, best
+    first. Scores are rounded to 9 decimals so that an exact tie is a tie, not a float accident.
     """
+
+    def score(hit: ResearchHit) -> float:
+        return round(hit.score + bonus.get(hit.evidence_level, 0.0), 9)
+
     usable = [hit for hit in hits if hit.score >= min_relevance]
-    ranked = sorted(
-        usable,
-        key=lambda hit: (
-            round(hit.score + bonus.get(hit.evidence_level, 0.0), 9),
-            hit.score,
-        ),
-        reverse=True,
-    )
+    ranked = sorted(usable, key=lambda hit: (score(hit), hit.score), reverse=True)
+    if not ranked:
+        return []
+    cutoff = round(score(ranked[0]) - margin, 9)
+    close = [hit for hit in ranked if score(hit) >= cutoff]
     return [
         Source(
             id=f"R{number}",
@@ -102,7 +107,7 @@ def research_sources(
             excerpt=hit.chunk_text,
             research_doc_id=hit.id,
         )
-        for number, hit in enumerate(ranked[:RESEARCH_SOURCES], start=1)
+        for number, hit in enumerate(close[:RESEARCH_SOURCES], start=1)
     ]
 
 
@@ -147,6 +152,7 @@ def gather(
             knowledge.search(query, RESEARCH_CANDIDATES, user_id),
             min_relevance=settings.min_relevance,
             bonus=settings.evidence_bonus,
+            margin=settings.research_margin,
         ),
     )
     background = _or_empty(
