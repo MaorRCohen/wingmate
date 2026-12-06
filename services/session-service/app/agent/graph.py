@@ -50,6 +50,20 @@ class ChatState(TypedDict):
     guard_failed: bool  # a guardrail check failed and the turn went on (guard_input, respond)
 
 
+RECENT_USER_MESSAGES = 3  # a short follow-up keeps the topic of the messages before it
+SEARCH_QUERY_MAX_CHARS = 1000  # knowledge-service accepts at most 1000 characters
+
+
+def search_query(messages: list[BaseMessage]) -> str:
+    """The text the research and memory searches use: the user's last few messages, oldest first.
+
+    Only user messages count. When the text is too long, the newest part is kept.
+    """
+    user_texts = [text_of(message) for message in messages if isinstance(message, HumanMessage)]
+    query = "\n".join(user_texts[-RECENT_USER_MESSAGES:])
+    return query[-SEARCH_QUERY_MAX_CHARS:]
+
+
 def text_of(message: BaseMessage) -> str:
     """The plain text of a message. Bedrock may return content blocks instead of a string."""
     if isinstance(message.content, str):
@@ -150,7 +164,7 @@ def build_chat_graph(
         return {"messages": [*blocked_input_update(state), message], "reply": text}
 
     def retrieve(state: ChatState) -> dict:
-        query = text_of(state["messages"][-1])
+        query = search_query(state["messages"])
         found = gather(knowledge, settings, user_id=state["user_id"], query=query)
         remembered = recall(memories, settings, user_id=state["user_id"], query=query)
         return {

@@ -37,7 +37,7 @@ def test_defaults_come_from_code():
     settings = Settings()
 
     assert settings.chat_model_id == "us.anthropic.claude-haiku-5-5"
-    assert settings.embed_model_id == "amazon.titan-embed-text-v2:0"
+    assert settings.embed_model_id == "cohere.embed-multilingual-v3"
     assert settings.aws_region == "us-east-1"
     assert settings.idle_cap_minutes == 3
     assert settings.week_timezone == "Asia/Jerusalem"
@@ -92,7 +92,7 @@ def test_environment_overrides_defaults(monkeypatch):
     ("name", "attribute", "default"),
     [
         ("CHAT_MODEL_ID", "chat_model_id", "us.anthropic.claude-haiku-5-5"),
-        ("EMBED_MODEL_ID", "embed_model_id", "amazon.titan-embed-text-v2:0"),
+        ("EMBED_MODEL_ID", "embed_model_id", "cohere.embed-multilingual-v3"),
         ("AWS_REGION", "aws_region", "us-east-1"),
         ("IDLE_CAP_MINUTES", "idle_cap_minutes", 3),
         ("WEEK_TIMEZONE", "week_timezone", "Asia/Jerusalem"),

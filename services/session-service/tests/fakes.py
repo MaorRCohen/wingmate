@@ -190,7 +190,7 @@ class FakeKnowledge:
         return list(self.answered)
 
 
-EMBEDDING_DIMS = 1024  # the size the app uses for Titan Text Embeddings V2
+EMBEDDING_DIMS = 1024  # the size the app uses for Cohere Embed multilingual v3
 
 
 class FakeEmbeddings(Embeddings):
