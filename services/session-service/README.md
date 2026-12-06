@@ -27,7 +27,7 @@ It prints the recorded revision and every difference from `001_baseline`, each m
 
 ## Rehearsing a deploy on a real backup
 
-On your machine, with `main` checked out, from the repository root:
+On your machine, from the repository root, with the commit you are about to deploy checked out (the deploy builds from `main`; until a branch is merged, that is the branch):
 
 ```
 WINGMATE_HOST=ubuntu@<server-address> scripts/rehearse_migration.sh

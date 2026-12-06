@@ -7,7 +7,8 @@
 # table before and after. Then it removes the container and the copy. A backup holds real users'
 # data: the copy is deleted when the script ends, whatever happened.
 #
-# Check out main first: the rehearsal is for what the deploy will run.
+# Check out the commit you are about to deploy: the rehearsal runs that checkout's migrations.
+# The deploy builds from main, so until this branch is merged, rehearse on this branch.
 #
 #   WINGMATE_HOST=ubuntu@<server-address> scripts/rehearse_migration.sh
 #
