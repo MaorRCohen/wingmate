@@ -35,10 +35,18 @@ class FakeEmbeddingClient:
     Words are hashed into EMBEDDING_DIM buckets, so texts that share words are similar.
     """
 
+    model_id = "fake-embedding-model"
+
     def __init__(self) -> None:
         self.calls: list[str] = []
 
-    def embed(self, text: str) -> list[float]:
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self._vector(text) for text in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._vector(text)
+
+    def _vector(self, text: str) -> list[float]:
         self.calls.append(text)
         vector = [0.0] * EMBEDDING_DIM
         for word in re.findall(r"[a-z]+", text.lower()) or ["<empty>"]:
@@ -124,7 +132,8 @@ def add_research_doc(db: Session, embedder: FakeEmbeddingClient) -> Callable[...
             n_studies=None,
             topic="synthetic",
             chunk_text=chunk_text,
-            embedding=embedder.embed(chunk_text),
+            embedding=embedder.embed_documents([chunk_text])[0],
+            embed_model=embedder.model_id,
         )
         db.add(doc)
         db.commit()

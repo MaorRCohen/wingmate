@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from sqlalchemy import Select, delete, func, select
 from sqlalchemy.orm import Session
 
-from app.db import Answer, AnswerFinding, Question, ResearchDoc, utc_now
+from app.db import Answer, AnswerFinding, CardPhrasing, Question, ResearchDoc, utc_now
 from app.embeddings import EmbeddingClient
 
 REQUIRED_QUESTION_COUNT = 10  # the user may skip the questionnaire after this many required answers
@@ -131,35 +131,57 @@ class KnowledgeService:
         user_id: str | None = None,
         types: list[str] | None = None,
     ) -> list[SearchHit]:
-        """The k most similar research docs, best first.
+        """The k best research cards for the query, best first.
 
-        With user_id, the docs behind that user's answer findings are candidates as well, scored
-        the same way, even when they are not among the k best. The caller applies its own threshold.
-        With types, only cards that share at least one of those types are candidates, on both paths.
+        A card's score is the better of two similarities: the query against the card's own vector,
+        and the query against its best phrasing. A card matches when the query is close to its text
+        or to one of the ways users talk about its topic. Only vectors made by the current embedding
+        model count (ResearchDoc.embed_model). With user_id, the cards behind that user's answer
+        findings are candidates as well, scored the same way, even when they are not among the k
+        best. With types, only cards that share at least one of those types count. The caller
+        applies its own threshold. The library is a few dozen cards, so every card is scored here.
         """
-        vector = self._embedder.embed(query)
-        distance = ResearchDoc.embedding.cosine_distance(vector)
+        model = self._embedder.model_id
+        vector = self._embedder.embed_query(query)
+        doc_distance = ResearchDoc.embedding.cosine_distance(vector)
+        phrasing_distance = CardPhrasing.embedding.cosine_distance(vector)
+        best_phrasing = (
+            select(CardPhrasing.card_id, func.min(phrasing_distance).label("distance"))
+            .where(CardPhrasing.embed_model == model)
+            .group_by(CardPhrasing.card_id)
+            .subquery()
+        )
+        base = (
+            select(
+                ResearchDoc,
+                doc_distance.label("doc_distance"),
+                best_phrasing.c.distance.label("phrasing_distance"),
+            )
+            .outerjoin(best_phrasing, best_phrasing.c.card_id == ResearchDoc.card_id)
+            .where(ResearchDoc.embed_model == model)
+        )
+        if types:
+            base = base.where(ResearchDoc.types.overlap(types))
 
-        def of_types(statement: Select) -> Select:
-            return statement.where(ResearchDoc.types.overlap(types)) if types else statement
+        def scored(statement: Select) -> dict[int, SearchHit]:
+            hits: dict[int, SearchHit] = {}
+            for doc, doc_dist, phrasing_dist in self._session.execute(statement).all():
+                similarities = [1.0 - float(doc_dist)]
+                if phrasing_dist is not None:
+                    similarities.append(1.0 - float(phrasing_dist))
+                hits.setdefault(doc.id, SearchHit(doc=doc, score=max(similarities)))
+            return hits
 
-        rows = self._session.execute(
-            of_types(select(ResearchDoc, distance.label("distance")))
-            .order_by(distance)
-            .limit(k)
-        ).all()
-        hits = {doc.id: SearchHit(doc=doc, score=1.0 - float(dist)) for doc, dist in rows}
+        best = sorted(scored(base).values(), key=lambda hit: hit.score, reverse=True)[:k]
+        hits = {hit.doc.id: hit for hit in best}
         if user_id is not None:
-            mapped = self._session.execute(
-                of_types(
-                    select(ResearchDoc, distance.label("distance"))
-                    .join(AnswerFinding, AnswerFinding.research_doc_id == ResearchDoc.id)
-                    .join(Answer, AnswerFinding.answer_id == Answer.id)
-                    .where(Answer.user_id == user_id)
-                )
-            ).all()
-            for doc, dist in mapped:
-                hits.setdefault(doc.id, SearchHit(doc=doc, score=1.0 - float(dist)))
+            mapped = scored(
+                base.join(AnswerFinding, AnswerFinding.research_doc_id == ResearchDoc.id)
+                .join(Answer, AnswerFinding.answer_id == Answer.id)
+                .where(Answer.user_id == user_id)
+            )
+            for doc_id, hit in mapped.items():
+                hits.setdefault(doc_id, hit)
         return sorted(hits.values(), key=lambda hit: hit.score, reverse=True)
 
     def delete_user(self, user_id: str) -> None:

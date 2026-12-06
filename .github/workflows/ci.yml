@@ -90,6 +90,7 @@ jobs:
         working-directory: services/knowledge-service
         env:
           DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PYTHONPATH: ../shared
         run: |
           python -m app.migrate
           alembic check

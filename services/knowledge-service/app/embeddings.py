@@ -1,19 +1,34 @@
-"""Embeddings through Amazon Bedrock. Tests replace this client with a fake."""
+"""Embeddings through Amazon Bedrock: Cohere Embed multilingual v3 (see wingmate_common.embeddings).
+
+Tests replace this client with a fake. Documents (the research cards and their phrasings) and
+queries use different input types, so the two are separate methods.
+"""
 
 from __future__ import annotations
 
-import json
 import os
+from collections.abc import Sequence
 from typing import Any, Protocol
 
 import boto3
+from wingmate_common.embeddings import (
+    DEFAULT_EMBED_MODEL_ID,
+    EMBEDDING_DIM,
+    SEARCH_DOCUMENT,
+    SEARCH_QUERY,
+    embed_texts,
+)
 
-EMBEDDING_DIM = 1024  # Titan Text Embeddings V2 default. Changing the model means a new migration.
-DEFAULT_EMBED_MODEL_ID = "amazon.titan-embed-text-v2:0"
+__all__ = ["DEFAULT_EMBED_MODEL_ID", "EMBEDDING_DIM", "BedrockEmbeddingClient", "EmbeddingClient"]
 
 
 class EmbeddingClient(Protocol):
-    def embed(self, text: str) -> list[float]: ...
+    # Stored next to every vector, so a vector made by another model is recognised and redone.
+    model_id: str
+
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]: ...
+
+    def embed_query(self, text: str) -> list[float]: ...
 
 
 class BedrockEmbeddingClient:
@@ -30,19 +45,11 @@ class BedrockEmbeddingClient:
             region=os.environ.get("AWS_REGION") or None,
         )
 
-    def embed(self, text: str) -> list[float]:
-        response = self._get_runtime().invoke_model(
-            modelId=self.model_id,
-            body=json.dumps({"inputText": text, "dimensions": EMBEDDING_DIM, "normalize": True}),
-            contentType="application/json",
-            accept="application/json",
-        )
-        embedding: list[float] = json.loads(response["body"].read())["embedding"]
-        if len(embedding) != EMBEDDING_DIM:
-            raise ValueError(
-                f"expected {EMBEDDING_DIM} dimensions, got {len(embedding)} from {self.model_id}"
-            )
-        return embedding
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        return embed_texts(self._get_runtime(), self.model_id, texts, SEARCH_DOCUMENT)
+
+    def embed_query(self, text: str) -> list[float]:
+        return embed_texts(self._get_runtime(), self.model_id, [text], SEARCH_QUERY)[0]
 
     def _get_runtime(self) -> Any:
         # Created on first use, so importing the app never needs AWS configuration.

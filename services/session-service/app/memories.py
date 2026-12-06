@@ -106,6 +106,7 @@ class MemoryService:
                         "source": SOURCE_CONVERSATION,
                         "created_at": created_at.isoformat(),
                         "updated_at": now.isoformat(),
+                        "embed_model": self._settings.embed_model_id,
                     },
                 )
 
@@ -113,7 +114,11 @@ class MemoryService:
         """The user's memories nearest to the query, most similar first."""
         with _unavailable():
             items = self._store.search(_namespace(user_id), query=query, limit=limit)
-        return [_to_memory(item.key, item.value, score=item.score or 0.0) for item in items]
+        return [
+            _to_memory(item.key, item.value, score=item.score or 0.0)
+            for item in items
+            if self._embedded_now(item)
+        ]
 
     def list_for(self, user_id: uuid.UUID) -> list[Memory]:
         """Every memory of the user, newest first (by when its text was last written)."""
@@ -141,6 +146,7 @@ class MemoryService:
                 "text": text,
                 "source": SOURCE_EDITED,
                 "updated_at": self._clock().isoformat(),
+                "embed_model": self._settings.embed_model_id,
             }
             self._store.put(namespace, key, value)
         return _to_memory(key, value)
@@ -162,9 +168,18 @@ class MemoryService:
             for key in keys:
                 self._store.delete(namespace, key)
 
+    def _embedded_now(self, item) -> bool:
+        """Only a memory whose vector the current embedding model made is compared or searched.
+
+        Memories from before a model change are left out until scripts/reembed_memories.py has
+        written them again. Their vectors are in another space: a similarity would mean nothing.
+        """
+        return item.value.get("embed_model") == self._settings.embed_model_id
+
     def _closest_same_kind(self, namespace: tuple[str, str], fact: NewFact) -> Memory | None:
-        found = self._store.search(namespace, query=fact.text, filter={"kind": fact.kind}, limit=1)
-        if not found:
+        found = self._store.search(namespace, query=fact.text, filter={"kind": fact.kind}, limit=10)
+        current = [item for item in found if self._embedded_now(item)]
+        if not current:
             return None
-        item = found[0]
+        item = current[0]
         return _to_memory(item.key, item.value, score=item.score or 0.0)

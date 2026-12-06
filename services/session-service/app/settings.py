@@ -7,6 +7,7 @@ Secrets have no default: an empty value means "not configured".
 from __future__ import annotations
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from wingmate_common.embeddings import DEFAULT_EMBED_MODEL_ID
 
 
 class Settings(BaseSettings):
@@ -14,7 +15,8 @@ class Settings(BaseSettings):
 
     # Bedrock inference profile ids. The bare id without the "us." prefix fails.
     chat_model_id: str = "us.anthropic.claude-haiku-5-5"
-    embed_model_id: str = "amazon.titan-embed-text-v2:0"
+    # Cohere Embed multilingual v3 (Hebrew). Stored with each memory, so a change is detected.
+    embed_model_id: str = DEFAULT_EMBED_MODEL_ID
     aws_region: str = "us-east-1"
     idle_cap_minutes: int = 3
     # The weekly reset is counted in this zone: each week starts at 00:00 on the signup weekday.

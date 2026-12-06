@@ -47,17 +47,23 @@ def synthetic_research_card(**overrides) -> dict:
         "study_design": "rct",
         "sample_size": 120,
         "n_studies": None,
+        "user_phrasings": [
+            "Synthetic phrasing one about routines.",
+            "Synthetic phrasing two about a small step.",
+            "Synthetic phrasing three.",
+        ],
     }
     card.update(overrides)
     return card
 
 
-def test_the_cards_file_is_version_2_in_hebrew_with_29_cards():
+def test_the_cards_file_is_version_3_in_hebrew_with_29_cards_and_3_or_4_phrasings_each():
     library = real_library()
 
-    assert library.version == 2
+    assert library.version == 3
     assert library.language == "he"
     assert len(library.cards) == 29
+    assert all(3 <= len(card.user_phrasings) <= 4 for card in library.cards)
 
 
 def test_every_research_card_has_a_doi_source():
@@ -154,7 +160,7 @@ def test_duplicate_card_ids_in_the_file_are_refused():
     cards = [synthetic_research_card(), synthetic_research_card()]
 
     with pytest.raises(ValidationError):
-        ResearchFile.model_validate({"version": 1, "language": "he", "cards": cards})
+        ResearchFile.model_validate({"version": 3, "language": "he", "cards": cards})
 
 
 def test_loading_the_library_twice_creates_each_card_once_and_embeds_once(
@@ -224,7 +230,8 @@ def test_the_three_old_placeholder_docs_and_their_findings_go_but_answers_stay(
         evidence_level="placeholder",
         topic="synthetic",
         chunk_text="Synthetic old placeholder text.",
-        embedding=embedder.embed("Synthetic old placeholder text."),
+        embedding=embedder.embed_documents(["Synthetic old placeholder text."])[0],
+        embed_model=embedder.model_id,
     )  # card_id stays NULL: the old placeholders were never cards
     db.add(placeholder)
     db.flush()

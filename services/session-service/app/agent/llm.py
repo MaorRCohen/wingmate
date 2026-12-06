@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from langchain_aws import BedrockEmbeddings, ChatBedrockConverse
+from langchain_aws import ChatBedrockConverse
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 
+from app.agent.cohere_embeddings import CohereEmbeddings
 from app.bedrock import bedrock_runtime_client
 from app.settings import Settings
 
@@ -20,4 +21,4 @@ def build_chat_model(settings: Settings) -> BaseChatModel:
 def build_embeddings(settings: Settings) -> Embeddings:
     # Same as the chat model: the client is created here, and no call is made until one is needed.
     client = bedrock_runtime_client(settings.aws_region, settings.llm_timeout_s)
-    return BedrockEmbeddings(model_id=settings.embed_model_id, client=client)
+    return CohereEmbeddings(model_id=settings.embed_model_id, client=client)

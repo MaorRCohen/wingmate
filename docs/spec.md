@@ -113,13 +113,14 @@ erDiagram
 | **user** | id, email, password_hash, birth_year (18+ check on the full date at signup; only the year is stored), consent_at, terms_version, is_synthetic (set only by the seed script), created_at | session-service |
 | **week** | user_id, starts_on, minutes_used (max 50), closed_at | session-service |
 | **part** | week_id, langgraph_thread_id, started_at, ended_at, minutes, status (active / paused / closed) | session-service |
-| **memory** | LangGraph memory store, one namespace per user: kind (fact / goal / preference / feeling), text, embedding, source, updated_at | session-service |
+| **memory** | LangGraph memory store, one namespace per user: kind (fact / goal / preference / feeling), text, embedding (Cohere Embed multilingual v3), embed_model, source, updated_at | session-service |
 | **citation** | part_id, kind (research / memory / web), research_doc_id? or memory_key? or url? | session-service |
 | **risk_alert** | user_id, part_id, level, created_at | session-service |
 | **question** | id, order, text, depth (short / deeper), is_required (first 10) | knowledge-service |
 | **answer** | user_id, question_id, text, answered_at | knowledge-service |
 | **answer_finding** | answer_id, research_doc_id, finding (what the research says for this kind of answer) | knowledge-service |
-| **research_doc** | card_id, title, kind (research / team_knowledge), sources ([{label, url}]), finding, agent_can_offer, tags, types (understanding / solution; can be both), evidence_level (high / medium / low), study_design, sample_size, n_studies, mention_to_user, embedding | knowledge-service |
+| **research_doc** | card_id, title, kind (research / team_knowledge), sources ([{label, url}]), finding, agent_can_offer, tags, types (understanding / solution; can be both), evidence_level (high / medium / low), study_design, sample_size, n_studies, mention_to_user, embedding (Cohere Embed multilingual v3), embed_model | knowledge-service |
+| **card_phrasing** | card_id, text (a way users talk about the card), embedding; a card scores by its best phrasing | knowledge-service |
 | **summary** | part_id or week_id, text, created_at | insight-service |
 | **task** | week_id, text, status (open / done / skipped), user_report | insight-service |
 | **notification** | user_id, type (reminder / weekly summary), sent_at | insight-service |
