@@ -1,0 +1,186 @@
+{
+  "tables": {
+    "citation": {
+      "columns": {
+        "created_at": {
+          "nullable": false,
+          "type": "timestamp with time zone"
+        },
+        "id": {
+          "nullable": false,
+          "type": "uuid"
+        },
+        "kind": {
+          "nullable": false,
+          "type": "character varying(16)"
+        },
+        "memory_key": {
+          "nullable": true,
+          "type": "character varying(64)"
+        },
+        "part_id": {
+          "nullable": false,
+          "type": "uuid"
+        },
+        "research_doc_id": {
+          "nullable": true,
+          "type": "integer"
+        }
+      },
+      "indexes": {
+        "citation_pkey": "CREATE UNIQUE INDEX citation_pkey ON session.citation USING btree (id)",
+        "ix_session_citation_part_id": "CREATE INDEX ix_session_citation_part_id ON session.citation USING btree (part_id)"
+      }
+    },
+    "part": {
+      "columns": {
+        "careful_mode": {
+          "nullable": false,
+          "type": "boolean"
+        },
+        "crisis_since": {
+          "nullable": true,
+          "type": "timestamp with time zone"
+        },
+        "ended_at": {
+          "nullable": true,
+          "type": "timestamp with time zone"
+        },
+        "id": {
+          "nullable": false,
+          "type": "uuid"
+        },
+        "langgraph_thread_id": {
+          "nullable": false,
+          "type": "character varying(64)"
+        },
+        "last_activity_at": {
+          "nullable": true,
+          "type": "timestamp with time zone"
+        },
+        "seconds": {
+          "nullable": false,
+          "type": "integer"
+        },
+        "started_at": {
+          "nullable": false,
+          "type": "timestamp with time zone"
+        },
+        "status": {
+          "nullable": false,
+          "type": "character varying(16)"
+        },
+        "week_id": {
+          "nullable": false,
+          "type": "uuid"
+        }
+      },
+      "indexes": {
+        "ix_session_part_week_id": "CREATE INDEX ix_session_part_week_id ON session.part USING btree (week_id)",
+        "part_pkey": "CREATE UNIQUE INDEX part_pkey ON session.part USING btree (id)"
+      }
+    },
+    "risk_alert": {
+      "columns": {
+        "created_at": {
+          "nullable": false,
+          "type": "timestamp with time zone"
+        },
+        "id": {
+          "nullable": false,
+          "type": "uuid"
+        },
+        "level": {
+          "nullable": false,
+          "type": "character varying(16)"
+        },
+        "part_id": {
+          "nullable": false,
+          "type": "uuid"
+        },
+        "user_id": {
+          "nullable": false,
+          "type": "uuid"
+        }
+      },
+      "indexes": {
+        "ix_session_risk_alert_part_id": "CREATE INDEX ix_session_risk_alert_part_id ON session.risk_alert USING btree (part_id)",
+        "ix_session_risk_alert_user_id": "CREATE INDEX ix_session_risk_alert_user_id ON session.risk_alert USING btree (user_id)",
+        "risk_alert_pkey": "CREATE UNIQUE INDEX risk_alert_pkey ON session.risk_alert USING btree (id)"
+      }
+    },
+    "user": {
+      "columns": {
+        "birth_year": {
+          "nullable": false,
+          "type": "integer"
+        },
+        "consent_at": {
+          "nullable": false,
+          "type": "timestamp with time zone"
+        },
+        "created_at": {
+          "nullable": false,
+          "type": "timestamp with time zone"
+        },
+        "deleting_at": {
+          "nullable": true,
+          "type": "timestamp with time zone"
+        },
+        "email": {
+          "nullable": false,
+          "type": "character varying(320)"
+        },
+        "id": {
+          "nullable": false,
+          "type": "uuid"
+        },
+        "is_synthetic": {
+          "nullable": false,
+          "type": "boolean"
+        },
+        "password_hash": {
+          "nullable": false,
+          "type": "text"
+        },
+        "terms_version": {
+          "nullable": false,
+          "type": "character varying(32)"
+        }
+      },
+      "indexes": {
+        "user_email_key": "CREATE UNIQUE INDEX user_email_key ON session.\"user\" USING btree (email)",
+        "user_pkey": "CREATE UNIQUE INDEX user_pkey ON session.\"user\" USING btree (id)"
+      }
+    },
+    "week": {
+      "columns": {
+        "closed_at": {
+          "nullable": true,
+          "type": "timestamp with time zone"
+        },
+        "id": {
+          "nullable": false,
+          "type": "uuid"
+        },
+        "seconds_used": {
+          "nullable": false,
+          "type": "integer"
+        },
+        "starts_on": {
+          "nullable": false,
+          "type": "date"
+        },
+        "user_id": {
+          "nullable": false,
+          "type": "uuid"
+        }
+      },
+      "indexes": {
+        "ix_session_week_user_id": "CREATE INDEX ix_session_week_user_id ON session.week USING btree (user_id)",
+        "week_pkey": "CREATE UNIQUE INDEX week_pkey ON session.week USING btree (id)",
+        "week_user_id_starts_on_key": "CREATE UNIQUE INDEX week_user_id_starts_on_key ON session.week USING btree (user_id, starts_on)"
+      }
+    }
+  }
+}

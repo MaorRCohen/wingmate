@@ -55,6 +55,8 @@ class ChatState(TypedDict):
     reply: str  # the text this turn shows the user
     guard_blocked: bool  # the guardrail blocked this turn's message or reply (guard_input, respond)
     guard_failed: bool  # a guardrail check failed and the turn went on (guard_input, respond)
+    wrap_up: bool  # the last 10 minutes apply to this turn (set by the caller, see app.chat)
+    agreed_task: str  # the one task the user agreed to in a wrap-up, kept for the week (respond)
 
 
 RECENT_USER_MESSAGES = 3  # a short follow-up keeps the topic of the messages before it
@@ -208,6 +210,8 @@ def build_chat_graph(
         memories = [MemorySource.model_validate(item) for item in state["context_memories"]]
         background = [Background.model_validate(item) for item in state["background"]]
         gentle = state["action"] == Action.CONTINUE_GENTLE.value
+        # The wrap-up only on a plain turn: a gentle check-in or a distress message is listened to.
+        wrap_up = state.get("wrap_up", False) and state["action"] == Action.CONTINUE.value
         messages = [
             SystemMessage(
                 content=system_prompt(
@@ -216,6 +220,7 @@ def build_chat_graph(
                     sources=sources,
                     memories=memories,
                     background=background,
+                    wrap_up=wrap_up,
                 )
             ),
             *state["messages"],
@@ -247,13 +252,18 @@ def build_chat_graph(
             content=text,
             additional_kwargs={**stamp(), "citations": citations},
         )
-        return {
+        update: dict = {
             "messages": [message],
             "reply": text,
             "citations": citations,
             "guard_blocked": checked.blocked,
             "guard_failed": state["guard_failed"] or checked.failed,
         }
+        # Only a reply the user sees keeps the task. A fallback or blocked reply keeps the old one.
+        agreed = (draft.agreed_task or "").strip()
+        if wrap_up and agreed and verdict.feedback is None and not checked.blocked:
+            update["agreed_task"] = agreed
+        return update
 
     def route(state: ChatState) -> str:
         if state["action"] == Action.STOP.value:

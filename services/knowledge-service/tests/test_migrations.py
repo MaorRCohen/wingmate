@@ -9,9 +9,6 @@ from __future__ import annotations
 
 import pytest
 from alembic import command
-from alembic.autogenerate import compare_metadata
-from alembic.config import Config
-from alembic.migration import MigrationContext
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import ProgrammingError
@@ -20,17 +17,21 @@ from sqlalchemy.orm import Session
 import legacy_models as legacy
 from app.db import SCHEMA, Base, include_in_autogenerate, utc_now
 from app.embeddings import EMBEDDING_DIM
-from app.migrate import ALEMBIC_INI, BASELINE, UnknownSchemaState, main, migrate
+from app.migrate import ALEMBIC_INI, BASELINE, main, migrate
+from wingmate_common.migrations import (
+    UnknownSchemaState,
+    alembic_config as shared_alembic_config,
+    recorded_revisions,
+    schema_differences,
+)
 
 HEAD = "003_card_phrasing"
 SYNTHETIC_USER = "noa-test"  # the persona used in tests; never real data
 SAVED_ANSWER = "Synthetic answer from Noa."
 
 
-def alembic_config(engine: Engine) -> Config:
-    config = Config(str(ALEMBIC_INI))
-    config.attributes["engine"] = engine
-    return config
+def alembic_config(engine: Engine):
+    return shared_alembic_config(ALEMBIC_INI, engine)
 
 
 def scalars(engine: Engine, sql: str) -> list:
@@ -43,20 +44,11 @@ def scalar(engine: Engine, sql: str):
 
 
 def revisions(engine: Engine) -> list[str]:
-    return scalars(engine, f"SELECT version_num FROM {SCHEMA}.alembic_version")
+    return recorded_revisions(engine, SCHEMA)
 
 
 def differences(engine: Engine, metadata) -> list:
-    with engine.connect() as connection:
-        context = MigrationContext.configure(
-            connection,
-            opts={
-                "include_schemas": True,
-                "include_name": include_in_autogenerate,
-                "version_table_schema": SCHEMA,
-            },
-        )
-        return compare_metadata(context, metadata)
+    return schema_differences(engine, metadata, schema=SCHEMA, include_name=include_in_autogenerate)
 
 
 def drop_schema(engine: Engine) -> None:

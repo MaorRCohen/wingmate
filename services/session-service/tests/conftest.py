@@ -22,9 +22,10 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from app.budget import Budget
-from app.db import SCHEMA, User, create_schema, make_engine
+from app.db import SCHEMA, User, make_engine
 from app.factory import create_session_app
 from app.insight_client import InsightClient
+from app.migrate import migrate
 from app.safety.classifier import Level
 from app.service import AccountService
 from app.settings import Settings
@@ -59,9 +60,11 @@ def database_url() -> str:
 
 @pytest.fixture
 def engine(database_url: str) -> Iterator[Engine]:
+    # Every test starts from the schema the migrations build, as the server gets it.
     engine = make_engine(database_url)
     with engine.begin() as connection:
         connection.execute(text(f"DROP SCHEMA IF EXISTS {SCHEMA} CASCADE"))
+    migrate(engine)
     yield engine
     engine.dispose()
 
@@ -161,14 +164,13 @@ def app(
 
 @pytest.fixture
 def client(app: FastAPI) -> Iterator[TestClient]:
-    # Entering the client runs the startup hook, which creates the schema and tables.
+    # Entering the client runs the startup hook: LangGraph's own table setup, after the migrations.
     with TestClient(app) as test_client:
         yield test_client
 
 
 @pytest.fixture
 def db(engine: Engine) -> Iterator[Session]:
-    create_schema(engine)  # tests that never start the app still need the tables
     with Session(engine) as session:
         yield session
 

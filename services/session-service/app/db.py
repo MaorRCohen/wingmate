@@ -1,10 +1,13 @@
 """Database models for the session schema (Postgres).
 
-Only this service reads or writes the `session` schema. Other services call its API instead.
+Only this service reads or writes the `session` schema. Other services call its API instead. The
+tables are made by the Alembic migrations in migrations/versions/, never by the app: the models
+here must match the migrations (`alembic check` in CI).
 """
 
 from __future__ import annotations
 
+import os
 import uuid
 from datetime import date, datetime
 
@@ -23,8 +26,9 @@ from sqlalchemy import (
     create_engine,
     false,
 )
-from sqlalchemy import text as sql_text
 from sqlalchemy.engine import Engine
+
+from wingmate_common.migrations import autogenerate_filter
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 SCHEMA = "session"
@@ -50,6 +54,8 @@ class User(Base):
     # Set when the user asks to delete the account. Every write is refused from then on; the
     # delete itself can be retried until the row goes.
     deleting_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # The demo flag for Premium. There is no payment behind it; it is set by hand for the demo.
+    is_premium: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class Week(Base):
@@ -66,6 +72,10 @@ class Week(Base):
     starts_on: Mapped[date] = mapped_column(Date)
     seconds_used: Mapped[int] = mapped_column(Integer, default=0)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # The 10-minute notice is shown once per week; this is set when it is shown.
+    time_notice_shown: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
+    )
 
 
 class Part(Base):
@@ -141,14 +151,29 @@ def make_engine(database_url: str) -> Engine:
     return create_engine(database_url, pool_pre_ping=True)
 
 
-def create_schema(engine: Engine) -> None:
-    """Create the schema and all tables. Safe to run on every start.
+def database_url_from_env() -> str:
+    """The database for the migrate script and the drift check. Compose sets it; no default."""
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        raise RuntimeError("DATABASE_URL is not set")
+    return url
 
-    The pgvector extension goes into public, the same place knowledge-service puts it. The store
-    looks for it on the search path, and the store's own setup must not create a second copy in
-    this schema.
-    """
-    with engine.begin() as connection:
-        connection.execute(sql_text(f"CREATE SCHEMA IF NOT EXISTS {SCHEMA}"))
-        connection.execute(sql_text("CREATE EXTENSION IF NOT EXISTS vector SCHEMA public"))
-    Base.metadata.create_all(engine)
+
+# The tables LangGraph's checkpointer and memory store create in the session schema through their
+# own setup(). Alembic and the drift check leave them alone.
+LANGGRAPH_TABLES = frozenset(
+    {
+        "checkpoints",
+        "checkpoint_blobs",
+        "checkpoint_writes",
+        "checkpoint_migrations",
+        "store",
+        "store_vectors",
+        "store_migrations",
+        "vector_migrations",
+    }
+)
+
+
+# Autogenerate looks at the session tables only: not other schemas, not LangGraph's.
+include_in_autogenerate = autogenerate_filter(SCHEMA, ignored_tables=LANGGRAPH_TABLES)

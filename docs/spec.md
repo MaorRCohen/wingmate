@@ -66,9 +66,9 @@ Design note: inspired by OpenClaw (open-source personal agent) — its "heartbea
 | FR1 | User signs up (18+), sees "an AI, not a licensed therapist" notice, and gives consent |
 | FR2 | Open get-to-know questionnaire: at least 10 questions, then skip or continue any time; questions go from short and easy to deeper |
 | FR3 | Each questionnaire answer is mapped to research findings and stored as part of the user's picture |
-| FR4 | One persona (a friend who is also a therapist) answers every message. When the message needs the library (relationships, meeting people, groups, loneliness, emotions), it responds with research-backed methods and cites ≥ 1 source (research library or the user's own history); if none is found, it searches the web and tells the user the answer comes from external sources. A light message (small talk, thanks, greetings, off-topic) uses memories only, with no research and no citations. Depth (light or deep) only changes how much therapeutic structure the reply uses. The distress protocol runs for every message |
-| FR5 | Weekly budget of 50 minutes, usable in parts; minutes left are shown during the conversation |
-| FR6 | While minutes remain, the user can pause at any time and gets a short summary of the part; they can always continue later that week. When the 50 minutes are used up, the week closes with a summary, an update of what the system knows, and one small real-world task |
+| FR4 | One persona (a friend who is also a therapist) answers every message. When the message needs the library (relationships, meeting people, groups, loneliness, emotions), it responds with research-backed methods and cites ≥ 1 source (research library or the user's own history); if none is found, it searches the web and tells the user the answer comes from external sources. A light message (small talk, thanks, greetings, off-topic) uses memories only, with no research and no citations. Depth (light or deep) only changes how much therapeutic structure the reply uses. The distress protocol runs for every message. In every reply where it fits, the persona conveys that this is a safe space, in varied words; it never mentions minutes, the budget, payment or Premium (the app shows those) |
+| FR5 | Weekly budget of 50 minutes, usable in parts; minutes left are shown during the conversation. At 10 minutes or less, a one-time notice tells the user (non-Premium users get a light link to Premium, unless a risk alert came up in the part). In the last minutes the agent wraps up: it summarizes and agrees with the user on one small real-world task, kept for the next talk. Premium is a demo flag only; there is no payment |
+| FR6 | While minutes remain, the user can pause at any time and gets a short summary of the part; they can always continue later that week. When the 50 minutes are used up, the week closes with a summary, an update of what the system knows, and one small real-world task. The reply that uses up the minutes carries a fixed, short week-end message with the user's reset day; if a distress protocol fired in that part, no week-end message is sent and the help comes first |
 | FR7 | The next talk opens with the last summary and asks how the task went |
 | FR8 | Reminder email when 24+ hours pass with minutes left |
 | FR9 | On a fixed day each week: reset the 50 minutes and send a weekly summary |
@@ -89,6 +89,7 @@ Design note: inspired by OpenClaw (open-source personal agent) — its "heartbea
 | Testability | All external dependencies (Bedrock, web search, email) mocked in tests · tests run in CI on every PR |
 | Cost | Cheap Bedrock model by default · cost per 50-minute week tracked |
 | Data | Tests, CI and repo use synthetic data only (persona "Noa") |
+| Schema | Both services change their schema only through Alembic migrations, run before the service starts; a pg_dump backup is taken before each deploy |
 
 ## 6. Data model
 
