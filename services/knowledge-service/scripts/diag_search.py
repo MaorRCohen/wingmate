@@ -21,7 +21,7 @@ from app.db import ResearchDoc, database_url_from_env, make_engine
 from app.embeddings import BedrockEmbeddingClient
 from app.service import KnowledgeService
 
-THRESHOLD = 0.3  # session-service min_relevance, on raw cosine similarity
+THRESHOLD = 0.5  # session-service research_min_relevance, on raw cosine similarity
 CANDIDATES = 6  # session-service RESEARCH_CANDIDATES
 TOP = 5
 QUERIES = (

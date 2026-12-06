@@ -169,7 +169,7 @@ class ChatRun:
         )
 
     def label(self, name: str, value: str) -> None:
-        """A categorical score, such as the conversation mode of the reply."""
+        """A categorical score, such as the depth of the reply (light or deep)."""
         if self.client is None or self.trace_id is None:
             return
         self.client.create_score(

@@ -19,9 +19,11 @@ from app.settings import Settings
 from fakes import FakeKnowledge
 
 BONUS = Settings().evidence_bonus
-# These tests are about the floor and the ranking. The relative margin has its own tests.
+# The ranking tests pass no floor (0.0): their scores are about the ranking, not the floor. The
+# floor and the margin have their own tests at the end of this file.
 NO_MARGIN = 1.0
-MIN_RELEVANCE = Settings().min_relevance
+RANKING_FLOOR = 0.0
+MIN_RELEVANCE = Settings().research_min_relevance  # the research floor
 USER_ID = "7f5e3c2a-0000-4000-8000-000000000001"  # a synthetic user id for Noa
 
 
@@ -38,7 +40,7 @@ def hit(doc_id: int, *, score: float, level: str = "medium") -> ResearchHit:
 
 def ranked(*hits: ResearchHit) -> list[int]:
     sources = research_sources(
-        list(hits), min_relevance=MIN_RELEVANCE, bonus=BONUS, margin=NO_MARGIN
+        list(hits), min_relevance=RANKING_FLOOR, bonus=BONUS, margin=NO_MARGIN
     )
     return [source.research_doc_id for source in sources]
 
@@ -73,8 +75,15 @@ def test_research_exactly_at_the_threshold_is_used():
 
 
 def test_the_threshold_uses_the_raw_similarity_not_the_bonus():
-    # A high card at 0.29 would score 0.33 with its bonus, which is above 0.30. It is still out.
-    assert ranked(hit(1, score=0.29, level="high"), hit(2, score=0.31, level="medium")) == [2]
+    # A high card at 0.49 would score 0.53 with its bonus, which is above the 0.5 floor. Its raw
+    # similarity is below the floor, so it is still out.
+    sources = research_sources(
+        [hit(1, score=0.49, level="high"), hit(2, score=0.51, level="medium")],
+        min_relevance=MIN_RELEVANCE,
+        bonus=BONUS,
+        margin=NO_MARGIN,
+    )
+    assert [source.research_doc_id for source in sources] == [2]
 
 
 def test_a_high_card_wins_when_it_is_less_than_0_02_less_similar_than_a_medium_card():
@@ -179,3 +188,51 @@ def test_a_failed_questionnaire_call_keeps_the_research(settings: Settings):
 
     assert [source.id for source in found.sources] == ["R1"]
     assert found.background == []
+
+
+MARGIN = Settings().research_margin
+
+
+def kept(*hits: ResearchHit) -> list[int]:
+    """The research cards the reply may cite, with the real floor and margin."""
+    sources = research_sources(list(hits), min_relevance=MIN_RELEVANCE, bonus=BONUS, margin=MARGIN)
+    return [source.research_doc_id for source in sources]
+
+
+def test_the_research_floor_is_0_5_and_the_memory_floor_stays_0_3():
+    # Separate settings: a change to the research floor does not change what memories bring in.
+    assert Settings().research_min_relevance == 0.5
+    assert Settings().min_relevance == 0.3
+
+
+def test_a_card_within_the_margin_of_the_best_is_kept_and_one_beyond_it_is_not():
+    # Best 0.82 (medium). 0.78 is 0.04 below, 0.70 is 0.12 below.
+    assert kept(hit(1, score=0.80), hit(2, score=0.76), hit(3, score=0.68)) == [1, 2]
+
+
+def test_a_card_exactly_at_the_margin_is_kept():
+    # Best 0.82 (medium, bonus 0.02); 0.75 medium scores 0.77, exactly 0.05 below: still kept.
+    assert kept(hit(1, score=0.80), hit(2, score=0.75)) == [1, 2]
+
+
+def test_at_most_three_cards_are_kept_even_when_all_are_close():
+    hits = [hit(number, score=0.80 - number * 0.001) for number in range(1, 6)]
+
+    assert len(kept(*hits)) == RESEARCH_SOURCES == 3
+
+
+def test_a_card_under_the_research_floor_is_not_used():
+    # 0.45 is below the 0.5 floor, so it is not a candidate even though the best card is 0.55.
+    assert kept(hit(1, score=0.55, level="low"), hit(2, score=0.45, level="low")) == [1]
+
+
+def test_the_margin_is_on_the_score_with_the_evidence_bonus():
+    # high 0.50 scores 0.54; medium 0.55 scores 0.57: 0.03 apart, both kept.
+    assert kept(hit(1, score=0.50, level="high"), hit(2, score=0.55, level="medium")) == [2, 1]
+    # medium 0.60 scores 0.62; high 0.50 scores 0.54: 0.08 apart, only the medium card.
+    assert kept(hit(1, score=0.50, level="high"), hit(2, score=0.60, level="medium")) == [2]
+
+
+def test_no_card_under_the_floor_means_no_research_source():
+    assert kept(hit(1, score=0.2)) == []
+    assert kept() == []

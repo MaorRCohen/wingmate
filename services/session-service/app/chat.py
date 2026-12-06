@@ -29,8 +29,8 @@ from app.agent.deferred import DeferredCheckpointer
 from app.budget import ACTIVE, Budget, PartNotActive
 from app.clock import Clock
 from app.db import Citation, User
+from app.depth import Depth
 from app.insight_client import InsightClient
-from app.modes import Mode
 from app.safety.classifier import Level
 from app.safety.crisis import CrisisService
 from app.safety.decision import Action, Assessment
@@ -125,8 +125,14 @@ class ChatService:
         week_closed = self._budget.record_message(part, at=now)
         deferred.flush()
         level = Level(state["level"]) if state["level"] is not None else None
-        assessment = Assessment(action=Action(state["action"]), level=level)
-        mode = Mode(state["mode"])
+        depth = Depth(state["depth"])
+        needs_library = state["needs_library"]
+        assessment = Assessment(
+            action=Action(state["action"]),
+            level=level,
+            depth=depth,
+            needs_library=needs_library,
+        )
         self._crisis.record_outcome(user, part, assessment)
         citations: list[dict[str, Any]] = state["citations"]
         self._save_citations(part.id, citations, now)
@@ -142,7 +148,8 @@ class ChatService:
             ],
             guard_blocked=state["guard_blocked"],
             guard_failed=state["guard_failed"],
-            mode=mode,
+            depth=depth,
+            needs_library=needs_library,
         )
         if week_closed:
             self._tell_insight_week_closed(user, part.week_id)
@@ -207,12 +214,15 @@ class ChatService:
         cited_evidence_levels: list[str],
         guard_blocked: bool,
         guard_failed: bool,
-        mode: Mode,
+        depth: Depth,
+        needs_library: bool,
     ) -> None:
         """Numbers only, plus the cited ids. A failed classifier has no risk level, so no score.
         One evidence_level score for the weakest cited research card (high 3, medium 2, low 1). No
-        cited research card means no evidence_level score at all. One mode score per response."""
-        run.label("mode", mode.value)
+        cited research card means no evidence_level score at all. One depth label and one
+        needs_library score per response."""
+        run.label("depth", depth.value)
+        run.score("needs_library", int(needs_library))
         if assessment.level is not None:
             run.score("risk_level", RISK_SCORES[assessment.level])
         run.score("classifier_failed", int(assessment.level is None))

@@ -115,7 +115,8 @@ def test_advice_without_a_citation_gets_one_retry_with_the_exact_feedback(
 ):
     signup(client)
     part_id = start_part(client)
-    knowledge.research = [research_hit(1, score=0.5), research_hit(2, score=0.48)]
+    # Both at the 0.5 research floor, so both are candidates and keep their order.
+    knowledge.research = [research_hit(1, score=0.5), research_hit(2, score=0.5)]
     llm.drafts = [
         {"text": "Try a short walk.", "gives_advice": True},
         {

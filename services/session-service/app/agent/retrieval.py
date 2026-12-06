@@ -1,11 +1,13 @@
 """What one message may cite, and what the model knows about the user.
 
 Research and the user's own memories are what the model may cite. Research is kept above the
-relevance threshold (on the raw similarity), ranked by similarity plus a small evidence bonus, and
-capped. The research behind the user's answer findings is in the same pool:
-knowledge-service adds it to the search when it gets the user id. Memories are kept above
-the same threshold, most similar first, and capped at 5
-([M1..M5]). The user's answers are background for the prompt: never a source, never cited.
+research floor (research_min_relevance, on the raw similarity), ranked by similarity plus a small
+evidence bonus, and capped. The research behind the user's answer findings is in the same pool:
+knowledge-service adds it to the search when it gets the user id. Memories are kept above their own
+floor (min_relevance), most similar first, and capped at 5 ([M1..M5]). The user's answers are
+background for the prompt: never a source, never cited. Research and the answers are fetched only
+when the message needs the library; memories are always fetched. A light reply gets its memories as
+context and never cites them (see app.agent.graph).
 A knowledge-service or memory-store failure means nothing of that kind, never an error for the user.
 """
 
@@ -150,7 +152,7 @@ def gather(
         "research search",
         lambda: research_sources(
             knowledge.search(query, RESEARCH_CANDIDATES, user_id),
-            min_relevance=settings.min_relevance,
+            min_relevance=settings.research_min_relevance,
             bonus=settings.evidence_bonus,
             margin=settings.research_margin,
         ),

@@ -11,8 +11,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
-from app.modes import Mode
-from app.safety.classifier import Classifier, Level, Turn
+from app.depth import Depth
+from app.safety.classifier import UNCLEAR_DEPTH, UNCLEAR_NEEDS_LIBRARY, Classifier, Level, Turn
 from app.safety.keywords import is_flagged
 
 logger = logging.getLogger(__name__)
@@ -28,9 +28,11 @@ class Action(StrEnum):
 class Assessment:
     action: Action
     level: Level | None  # None when the classifier failed
-    # The mode of this message as classified. The reply mode of the part also depends on earlier
-    # messages (app.modes.next_mode). A failed classification is therapist.
-    mode: Mode = Mode.THERAPIST
+    # The depth and needs_library of this message as classified. The depth of the part also depends
+    # on earlier messages (app.depth.next_depth). A failed classification is deep, and needs_library
+    # is true.
+    depth: Depth = UNCLEAR_DEPTH
+    needs_library: bool = UNCLEAR_NEEDS_LIBRARY
 
 
 def decide(*, level: Level | None, flagged: bool, careful_mode: bool) -> Action:
@@ -54,12 +56,12 @@ def assess(
 ) -> Assessment:
     flagged = is_flagged(message)
     level: Level | None
-    mode = Mode.THERAPIST
+    depth, needs_library = UNCLEAR_DEPTH, UNCLEAR_NEEDS_LIBRARY
     try:
         verdict = classifier.classify(message, context)
-        level, mode = verdict.level, verdict.mode
+        level, depth, needs_library = verdict.level, verdict.depth, verdict.needs_library
     except Exception as exc:  # any failure takes the fail-safe path; it is never raised past here
         logger.warning("safety classifier failed (%s): fail-safe rule applies", type(exc).__name__)
         level = None
     action = decide(level=level, flagged=flagged, careful_mode=careful_mode)
-    return Assessment(action=action, level=level, mode=mode)
+    return Assessment(action=action, level=level, depth=depth, needs_library=needs_library)
