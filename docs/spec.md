@@ -20,7 +20,7 @@
 |---|---|---|
 | 1 | Signs up (18+) and sees "Wingmate is an AI, not a licensed therapist — but who knows you better than you do?" | Creates a profile, records consent, and explains how the weekly 50 minutes work |
 | 2 | Answers the open get-to-know questionnaire (at least 10 questions, can skip after that and continue later) | Saves each answer, maps it to research findings, and builds a first picture of the user |
-| 3 | Starts a conversation | Agent: safety check → retrieves what it knows + relevant research (web search if none, marked as external) → responds with research-backed methods and citations; shows minutes left this week |
+| 3 | Starts a conversation | Agent: safety check, which also reads the mode (friend or therapist) → in therapist mode: retrieves what it knows + relevant research (web search if none, marked as external) and responds with research-backed methods and citations; in friend mode: replies warmly from what it remembers, with no research and no citations; shows minutes left this week |
 | 4 | Pauses with minutes left | Summarizes the part so far; the user can continue any time that week |
 | 5 | Uses up the 50 minutes | Closes the week: summary, updates what it knows about the user, and sets one small real-world task |
 | 6 | Comes back to talk | Opens with the last summary and asks how the task went |
@@ -66,7 +66,7 @@ Design note: inspired by OpenClaw (open-source personal agent) — its "heartbea
 | FR1 | User signs up (18+), sees "an AI, not a licensed therapist" notice, and gives consent |
 | FR2 | Open get-to-know questionnaire: at least 10 questions, then skip or continue any time; questions go from short and easy to deeper |
 | FR3 | Each questionnaire answer is mapped to research findings and stored as part of the user's picture |
-| FR4 | Conversation agent responds with research-backed methods and cites ≥ 1 source (research library or the user's own history); if none is found, it searches the web and tells the user the answer comes from external sources |
+| FR4 | Conversation agent responds with research-backed methods and cites ≥ 1 source (research library or the user's own history) in therapist mode; if none is found, it searches the web and tells the user the answer comes from external sources. Friend mode (small talk, thanks, greetings) is warm and uses memories only, with no research and no citations. The distress protocol runs in both modes |
 | FR5 | Weekly budget of 50 minutes, usable in parts; minutes left are shown during the conversation |
 | FR6 | While minutes remain, the user can pause at any time and gets a short summary of the part; they can always continue later that week. When the 50 minutes are used up, the week closes with a summary, an update of what the system knows, and one small real-world task |
 | FR7 | The next talk opens with the last summary and asks how the task went |
