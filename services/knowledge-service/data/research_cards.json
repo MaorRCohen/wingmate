@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "language": "he",
   "cards": [
     {
@@ -28,7 +28,13 @@
       "evidence_level": "high",
       "study_design": "meta_analysis",
       "sample_size": null,
-      "n_studies": 20
+      "n_studies": 20,
+      "user_phrasings": [
+        "אני בטוחה שאף אחד לא באמת רוצה אותי שם",
+        "תמיד נראה לי שמדברים עליי מאחורי הגב",
+        "גם כשמזמינים אותי אני חושב שזה רק מנימוס",
+        "אני מרגישה שאנשים רק סובלים אותי"
+      ]
     },
     {
       "id": 2,
@@ -55,7 +61,12 @@
       "evidence_level": "medium",
       "study_design": "meta_analysis",
       "sample_size": null,
-      "n_studies": 28
+      "n_studies": 28,
+      "user_phrasings": [
+        "אני רוצה לעבוד על הבדידות שלי ברצינות",
+        "ניסיתי טיפול בעבר ולא בטוח שזה בשבילי",
+        "איך בכלל מתמודדים עם בדידות?"
+      ]
     },
     {
       "id": 3,
@@ -83,7 +94,13 @@
       "evidence_level": "high",
       "study_design": "meta_analysis",
       "sample_size": null,
-      "n_studies": 39
+      "n_studies": 39,
+      "user_phrasings": [
+        "זה התחיל אחרי שעברתי דירה",
+        "אני מרגישה ככה כבר שנים",
+        "פעם לא הייתי בודד, זה חדש לי",
+        "זה עובר ואז חוזר שוב"
+      ]
     },
     {
       "id": 4,
@@ -111,7 +128,12 @@
       "evidence_level": "medium",
       "study_design": "rct",
       "sample_size": 120,
-      "n_studies": null
+      "n_studies": null,
+      "user_phrasings": [
+        "אין לי שום קבוצה שאני שייך אליה",
+        "פעם היה לי מעגל חברים וזה התפרק",
+        "אני לא יודעת איפה למצוא אנשים כמוני"
+      ]
     },
     {
       "id": 5,
@@ -138,7 +160,12 @@
       "evidence_level": "high",
       "study_design": "rct",
       "sample_size": 174,
-      "n_studies": null
+      "n_studies": null,
+      "user_phrasings": [
+        "אני רוצה למצוא קבוצה קבועה",
+        "חשבתי להצטרף לחוג אבל אני מפחדת",
+        "אני צעיר ואין לי חבר'ה"
+      ]
     },
     {
       "id": 6,
@@ -166,7 +193,13 @@
       "evidence_level": "medium",
       "study_design": "meta_analysis",
       "sample_size": 30062,
-      "n_studies": 56
+      "n_studies": 56,
+      "user_phrasings": [
+        "התחלתי ללמוד ואני לא מרגישה שייכת",
+        "כולם בתואר כבר מכירים אחד את השני",
+        "בקמפוס אני תמיד לבד בהפסקות",
+        "שנה ראשונה ואין לי עם מי לשבת"
+      ]
     },
     {
       "id": 7,
@@ -193,7 +226,12 @@
       "evidence_level": "medium",
       "study_design": "observational",
       "sample_size": 17523,
-      "n_studies": null
+      "n_studies": null,
+      "user_phrasings": [
+        "מאז המלחמה אני מרגיש לבד",
+        "מאז 7 באוקטובר משהו השתנה בי",
+        "כל המצב בארץ מבודד אותי"
+      ]
     },
     {
       "id": 8,
@@ -221,7 +259,12 @@
       "evidence_level": "medium",
       "study_design": "longitudinal",
       "sample_size": 710,
-      "n_studies": null
+      "n_studies": null,
+      "user_phrasings": [
+        "מאז המילואים אני מתרחק מכולם",
+        "אני לא מצליח לדבר עם אף אחד על מה שעברתי במלחמה",
+        "חזרתי הביתה ואני מרגיש זר"
+      ]
     },
     {
       "id": 9,
@@ -248,7 +291,12 @@
       "evidence_level": "medium",
       "study_design": "cross_sectional",
       "sample_size": 243,
-      "n_studies": null
+      "n_studies": null,
+      "user_phrasings": [
+        "פינו אותנו מהבית ואני מרגישה תלושה",
+        "מאז הפינוי אני לא רואה את השכנים",
+        "אנחנו גרים במלון כבר חודשים"
+      ]
     },
     {
       "id": 10,
@@ -275,7 +323,12 @@
       "evidence_level": "high",
       "study_design": "meta_analysis",
       "sample_size": null,
-      "n_studies": 20
+      "n_studies": 20,
+      "user_phrasings": [
+        "כולם אומרים לי פשוט לצאת יותר",
+        "יצאתי לאירוע וחזרתי עוד יותר לבד",
+        "ניסיתי ללכת למסיבה וזה רק הרגיש גרוע"
+      ]
     },
     {
       "id": 11,
@@ -303,7 +356,12 @@
       "evidence_level": "medium",
       "study_design": "experience_sampling",
       "sample_size": 106,
-      "n_studies": null
+      "n_studies": null,
+      "user_phrasings": [
+        "אני לא יודעת מה אני מרגישה",
+        "זה סתם כבד, אין לי מילה לזה",
+        "אני מרגיש ריק"
+      ]
     },
     {
       "id": 12,
@@ -331,7 +389,12 @@
       "evidence_level": "medium",
       "study_design": "experience_sampling",
       "sample_size": 215,
-      "n_studies": null
+      "n_studies": null,
+      "user_phrasings": [
+        "אני לא מצליח להחליט כלום",
+        "אני תקועה ולא יודעת מה אני רוצה",
+        "כל החלטה קטנה מרגישה לי ענקית"
+      ]
     },
     {
       "id": 13,
@@ -359,7 +422,12 @@
       "evidence_level": "high",
       "study_design": "cross_sectional",
       "sample_size": 7314,
-      "n_studies": null
+      "n_studies": null,
+      "user_phrasings": [
+        "יש לי אנשים מסביב ועדיין אני לבד",
+        "אין לי אף אחד קרוב באמת",
+        "חסר לי מישהו אחד שמבין אותי"
+      ]
     },
     {
       "id": 14,
@@ -387,7 +455,12 @@
       "evidence_level": "high",
       "study_design": "longitudinal",
       "sample_size": 1010,
-      "n_studies": null
+      "n_studies": null,
+      "user_phrasings": [
+        "אני מפחד מה יחשבו עליי",
+        "אני נמנעת מאירועים כי אני נלחצת",
+        "אני לא יודע מה להגיד כשאני עם אנשים"
+      ]
     },
     {
       "id": 15,
@@ -414,7 +487,12 @@
       "evidence_level": "high",
       "study_design": "meta_analysis",
       "sample_size": null,
-      "n_studies": 75
+      "n_studies": 75,
+      "user_phrasings": [
+        "נפגעתי בעבר ועכשיו אני נזהרת מאנשים",
+        "אני בטוח שבסוף כולם מאכזבים",
+        "אני מחכה שידחו אותי"
+      ]
     },
     {
       "id": 16,
@@ -441,7 +519,12 @@
       "evidence_level": "high",
       "study_design": "meta_analysis",
       "sample_size": 93668,
-      "n_studies": 113
+      "n_studies": 113,
+      "user_phrasings": [
+        "אני מופנמת ומסיבות זה לא בשבילי",
+        "אחרי כמה שעות עם אנשים אני מרוקן",
+        "אני דואגת כל הזמן מכל דבר"
+      ]
     },
     {
       "id": 17,
@@ -469,7 +552,12 @@
       "evidence_level": "high",
       "study_design": "meta_analysis",
       "sample_size": 79722,
-      "n_studies": 224
+      "n_studies": 224,
+      "user_phrasings": [
+        "אני כל הזמן מפחדת שיעזבו אותי",
+        "כשמישהו מתקרב אליי אני מתרחק",
+        "אני בודקת את הטלפון כל רגע לראות אם ענו לי"
+      ]
     },
     {
       "id": 18,
@@ -496,7 +584,12 @@
       "evidence_level": "medium",
       "study_design": "narrative_review",
       "sample_size": null,
-      "n_studies": null
+      "n_studies": null,
+      "user_phrasings": [
+        "אני מרגישה שכולם נגדי",
+        "כל מבט נראה לי כמו ביקורת",
+        "אני שם לב רק למי שהתעלם ממני"
+      ]
     },
     {
       "id": 19,
@@ -523,7 +616,12 @@
       "evidence_level": "medium",
       "study_design": "scoping_review",
       "sample_size": null,
-      "n_studies": null
+      "n_studies": null,
+      "user_phrasings": [
+        "יש לי דיכאון וגם בדידות",
+        "הקשיים הנפשיים שלי מרחיקים אותי מאנשים",
+        "אני מטופלת ועדיין מרגישה לבד"
+      ]
     },
     {
       "id": 20,
@@ -551,7 +649,12 @@
       "evidence_level": "high",
       "study_design": "cross_sectional",
       "sample_size": 46054,
-      "n_studies": null
+      "n_studies": null,
+      "user_phrasings": [
+        "אני בחור ולא נעים לי להודות שאני בודד",
+        "גברים לא אמורים להרגיש ככה",
+        "אני צעיר ואין לי חברים קרובים"
+      ]
     },
     {
       "id": 21,
@@ -578,7 +681,12 @@
       "evidence_level": "high",
       "study_design": "meta_analysis",
       "sample_size": 124855,
-      "n_studies": 345
+      "n_studies": 345,
+      "user_phrasings": [
+        "זה נורמלי להרגיש ככה בגיל שלי?",
+        "נראה לי שכל הדור שלי בודד",
+        "אני היחידה שמרגישה ככה?"
+      ]
     },
     {
       "id": 22,
@@ -606,7 +714,12 @@
       "evidence_level": "high",
       "study_design": "systematic_review",
       "sample_size": null,
-      "n_studies": 34
+      "n_studies": 34,
+      "user_phrasings": [
+        "מאז שבן הזוג שלי נפטר אני לבד",
+        "יצאתי לפנסיה ואין לי עם מי לדבר",
+        "הבריאות שלי לא מאפשרת לי לצאת מהבית"
+      ]
     },
     {
       "id": 23,
@@ -633,7 +746,12 @@
       "evidence_level": "low",
       "study_design": "umbrella_review",
       "sample_size": null,
-      "n_studies": 7
+      "n_studies": 7,
+      "user_phrasings": [
+        "אני רוצה משהו שירגיע אותי",
+        "יש תרגיל שיכול לעזור לי עכשיו?",
+        "שמעתי על מדיטציה, זה עוזר?"
+      ]
     },
     {
       "id": 24,
@@ -672,7 +790,12 @@
       "evidence_level": "medium",
       "study_design": "mixed",
       "sample_size": null,
-      "n_studies": null
+      "n_studies": null,
+      "user_phrasings": [
+        "בוט באמת יכול לעזור לי?",
+        "זה מוזר לדבר עם בינה מלאכותית",
+        "אתה לא בן אדם, איך תבין אותי?"
+      ]
     },
     {
       "id": 25,
@@ -700,7 +823,12 @@
       "evidence_level": "high",
       "study_design": "rct",
       "sample_size": 1282,
-      "n_studies": null
+      "n_studies": null,
+      "user_phrasings": [
+        "אני ממש לא במצב טוב היום",
+        "הכל כבד לי ואין לי כוח לכלום",
+        "קשה לי לישון ואני לחוצה"
+      ]
     },
     {
       "id": 26,
@@ -728,7 +856,12 @@
       "evidence_level": "high",
       "study_design": "longitudinal",
       "sample_size": 957,
-      "n_studies": null
+      "n_studies": null,
+      "user_phrasings": [
+        "איך ממשיכים לתפקד במצב הזה?",
+        "אני מרגיש שאני מתפרק מכל מה שקורה בארץ",
+        "פעם הייתי חזקה יותר"
+      ]
     },
     {
       "id": 27,
@@ -755,7 +888,12 @@
       "evidence_level": "medium",
       "study_design": "systematic_review",
       "sample_size": null,
-      "n_studies": 12
+      "n_studies": 12,
+      "user_phrasings": [
+        "אני לא יודע איזו פעילות מתאימה לי",
+        "ניסיתי חוג וזה לא התאים לי",
+        "אני צריכה עזרה לבחור משהו לעשות"
+      ]
     },
     {
       "id": 28,
@@ -782,7 +920,12 @@
       "evidence_level": "low",
       "study_design": "systematic_review",
       "sample_size": null,
-      "n_studies": 9
+      "n_studies": 9,
+      "user_phrasings": [
+        "יש קבוצות לאנשים שאוהבים לצלם?",
+        "איפה אפשר להכיר אנשים עם אותו תחביב?",
+        "חשבתי להצטרף להתנדבות"
+      ]
     },
     {
       "id": 29,
@@ -805,7 +948,12 @@
       "evidence_level": "low",
       "study_design": "team_knowledge",
       "sample_size": null,
-      "n_studies": null
+      "n_studies": null,
+      "user_phrasings": [
+        "דווקא נעים לי להיות לבד",
+        "אני אוהב את השקט שלי, אבל לפעמים זה בודד",
+        "לישון לבד מרגיש לי ריק"
+      ]
     }
   ]
 }

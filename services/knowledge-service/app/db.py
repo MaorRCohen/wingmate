@@ -106,6 +106,25 @@ class ResearchDoc(Base):
     types: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
     mention_to_user: Mapped[str | None] = mapped_column(Text, nullable=True)
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM))
+    # The model that made the embedding. Search ignores a card whose model is not the current one,
+    # and the loader embeds it again. NULL (rows from before this column) counts as another model.
+    embed_model: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class CardPhrasing(Base):
+    """A way a user talks about a card's topic. A card's search score is the best of its own
+    vector and its phrasings' vectors (see KnowledgeService.search). Loaded from the cards file."""
+
+    __tablename__ = "card_phrasing"
+    __table_args__ = (UniqueConstraint("card_id", "text", name="uq_card_phrasing_card_text"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    card_id: Mapped[int] = mapped_column(
+        ForeignKey("research_doc.card_id", ondelete="CASCADE"), index=True
+    )
+    text: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM))
+    embed_model: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class AnswerFinding(Base):

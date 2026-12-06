@@ -41,15 +41,19 @@ def scrub(text: str) -> str:
 
 
 class OncePerText:
-    """Embeds each text once, so one query costs one Bedrock call however many searches run."""
+    """Embeds each query text once: one query costs one Bedrock call, however many searches run."""
 
     def __init__(self, inner) -> None:
         self._inner = inner
+        self.model_id = inner.model_id
         self._cache: dict[str, list[float]] = {}
 
-    def embed(self, text: str) -> list[float]:
+    def embed_documents(self, texts):
+        return self._inner.embed_documents(texts)
+
+    def embed_query(self, text: str) -> list[float]:
         if text not in self._cache:
-            self._cache[text] = self._inner.embed(text)
+            self._cache[text] = self._inner.embed_query(text)
         return self._cache[text]
 
 
@@ -61,7 +65,7 @@ def diagnose(session: Session, embedder: OncePerText) -> None:
 
     for query in QUERIES:
         print(f"\nquery: {query}")
-        distance = ResearchDoc.embedding.cosine_distance(embedder.embed(query))
+        distance = ResearchDoc.embedding.cosine_distance(embedder.embed_query(query))
         rows = session.execute(
             select(ResearchDoc.card_id, ResearchDoc.title, distance.label("distance"))
             .order_by(distance)

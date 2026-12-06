@@ -4,6 +4,8 @@ The cards file is the source of truth. Loading is an upsert by card_id: a new ca
 added, a changed card is updated and embedded again, and an unchanged card is left alone (no
 embedding call). A card that is no longer in the file is removed. So are the old placeholder rows,
 which have no card_id. The embedding text is the title, the finding and what the agent can offer.
+Each card's user_phrasings are embedded on their own (card_phrasing rows), and every vector records
+the model that made it: a vector from another model is embedded again.
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
-from app.db import ResearchDoc
+from app.db import CardPhrasing, ResearchDoc
 from app.embeddings import EmbeddingClient
 
 CARDS_PATH = Path(__file__).resolve().parent.parent / "data" / "research_cards.json"
@@ -64,6 +66,8 @@ class ResearchCard(BaseModel):
     finding: str = Field(min_length=1)
     agent_can_offer: str = Field(min_length=1)
     tags: list[str] = Field(min_length=1)
+    # Short sentences in the words a user might write, matched like the card itself (see search).
+    user_phrasings: list[str] = Field(min_length=3, max_length=4)
     evidence: str = Field(min_length=1)  # the Hebrew explanation of the evidence, as written
     evidence_level: EvidenceLevel
     study_design: StudyDesign
@@ -84,13 +88,17 @@ class ResearchCard(BaseModel):
             )
         if len(set(self.types)) != len(self.types):
             raise ValueError(f"card {self.id} lists a type twice")
+        if any(not phrasing.strip() for phrasing in self.user_phrasings):
+            raise ValueError(f"card {self.id} has an empty user phrasing")
+        if len(set(self.user_phrasings)) != len(self.user_phrasings):
+            raise ValueError(f"card {self.id} lists a user phrasing twice")
         return self
 
 
 class ResearchFile(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    version: Literal[2]
+    version: Literal[3]
     language: Literal["he"]
     cards: list[ResearchCard] = Field(min_length=1)
 
@@ -143,26 +151,74 @@ def embedding_text(card: ResearchCard) -> str:
 def load_research_library(
     session: Session, embedder: EmbeddingClient, cards: Sequence[ResearchCard]
 ) -> None:
-    """Makes the research_doc rows match the cards, and commits once at the end.
+    """Makes the research_doc and card_phrasing rows match the cards, and commits once at the end.
 
-    Raises when an embedding fails. Nothing is then written: the caller rolls back.
+    A card is embedded again when it is new, its content changed, or its vector came from another
+    model. A phrasing is embedded again when it is new or its vector came from another model.
+    Raises when an embedding fails. Nothing is then committed: the caller rolls back.
     """
+    model = embedder.model_id
     wanted = [card.id for card in cards]
-    # Cards that left the file, and the old placeholders (no card_id). Answer findings that point at
-    # a removed row go with it: answer_finding cascades.
+    # Cards that left the file, and the old placeholders (no card_id). Answer findings and phrasings
+    # that point at a removed row go with it: both cascade.
     session.execute(
         delete(ResearchDoc).where(
             or_(ResearchDoc.card_id.is_(None), ResearchDoc.card_id.not_in(wanted))
         )
     )
-    rows = {doc.card_id: doc for doc in session.scalars(select(ResearchDoc))}
+
+    # Decide what to embed first, so each kind is embedded in one call.
+    docs = {doc.card_id: doc for doc in session.scalars(select(ResearchDoc))}
+    changed: list[tuple[ResearchCard, ResearchDoc | None, dict[str, Any]]] = []
     for card in cards:
         values = doc_values(card)
-        doc = rows.get(card.id)
+        doc = docs.get(card.id)
+        if (
+            doc is None
+            or doc.embed_model != model
+            or any(getattr(doc, key) != value for key, value in values.items())
+        ):
+            changed.append((card, doc, values))
+    doc_vectors = (
+        embedder.embed_documents([embedding_text(card) for card, _, _ in changed])
+        if changed
+        else []
+    )
+
+    phrasings = {(row.card_id, row.text): row for row in session.scalars(select(CardPhrasing))}
+    wanted_pairs = {(card.id, text) for card in cards for text in card.user_phrasings}
+    stale_ids = [row.id for key, row in phrasings.items() if key not in wanted_pairs]
+    if stale_ids:
+        session.execute(delete(CardPhrasing).where(CardPhrasing.id.in_(stale_ids)))
+    to_embed: list[tuple[int, str]] = []
+    for card in cards:
+        for text in card.user_phrasings:
+            row = phrasings.get((card.id, text))
+            if row is None or row.embed_model != model:
+                to_embed.append((card.id, text))
+    phrasing_vectors = (
+        embedder.embed_documents([text for _, text in to_embed]) if to_embed else []
+    )
+
+    for (_card, doc, values), vector in zip(changed, doc_vectors, strict=True):
         if doc is None:
-            session.add(ResearchDoc(**values, embedding=embedder.embed(embedding_text(card))))
-        elif any(getattr(doc, key) != value for key, value in values.items()):
+            session.add(ResearchDoc(**values, embed_model=model, embedding=vector))
+        else:
             for key, value in values.items():
                 setattr(doc, key, value)
-            doc.embedding = embedder.embed(embedding_text(card))
+            doc.embedding = vector
+            doc.embed_model = model
+    # Flushed first: a phrasing refers to its card by a foreign key, and without a relationship the
+    # unit of work does not order the two inserts.
+    session.flush()
+    for (card_id, text), vector in zip(to_embed, phrasing_vectors, strict=True):
+        row = phrasings.get((card_id, text))
+        if row is None:
+            session.add(
+                CardPhrasing(card_id=card_id, text=text, embed_model=model, embedding=vector)
+            )
+        else:
+            # Updated in place: a delete and an insert with the same (card_id, text) would clash.
+            row.embedding = vector
+            row.embed_model = model
     session.commit()

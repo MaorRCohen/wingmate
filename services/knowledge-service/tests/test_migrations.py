@@ -22,7 +22,7 @@ from app.db import SCHEMA, Base, include_in_autogenerate, utc_now
 from app.embeddings import EMBEDDING_DIM
 from app.migrate import ALEMBIC_INI, BASELINE, UnknownSchemaState, main, migrate
 
-HEAD = "002_research_cards"
+HEAD = "003_card_phrasing"
 SYNTHETIC_USER = "noa-test"  # the persona used in tests; never real data
 SAVED_ANSWER = "Synthetic answer from Noa."
 

@@ -31,7 +31,12 @@ def test_startup_seeds_15_questions_and_the_29_library_cards(client: TestClient,
 
 
 class UnavailableEmbedder:
-    def embed(self, text: str) -> list[float]:
+    model_id = "fake-embedding-model"
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        raise RuntimeError("bedrock unavailable (synthetic outage)")
+
+    def embed_query(self, text: str) -> list[float]:
         raise RuntimeError("bedrock unavailable (synthetic outage)")
 
 
