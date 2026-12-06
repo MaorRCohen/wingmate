@@ -4,7 +4,8 @@ name: Deploy
 # SSH to EC2, write .env from GitHub Secrets, back up the database (pg_dump, last 5 kept),
 # pull main, rebuild the stack (knowledge-migrate and session-migrate apply the schema migrations
 # first), then
-# check /health on every service. Any failure fails the job.
+# check /health on every service, then smoke-test the safety classifier against real Bedrock.
+# Any failure fails the job.
 
 on:
   push:
@@ -120,3 +121,14 @@ jobs:
             check "$svc" || exit 1
           done
           REMOTE
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+
+      - name: Classifier smoke (real Bedrock)
+        # One real call to Bedrock from the session-service container, with the script from this
+        # commit. The app's fail-safe hides a broken classifier and CI uses fakes, so only this call
+        # after deploy catches one. A non-zero exit fails the deploy.
+        run: |
+          ssh -i "$RUNNER_TEMP/ec2_key" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
+              "ubuntu@$EC2_HOST" "cd ~/wingmate && docker compose exec -T session-service python -" \
+              < services/session-service/scripts/classifier_smoke.py

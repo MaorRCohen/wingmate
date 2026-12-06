@@ -160,8 +160,7 @@ class BedrockClassifier:
                 system=[{"text": SYSTEM_PROMPT}],
                 messages=[{"role": "user", "content": [{"text": _user_text(message, recent)}]}],
                 toolConfig=TOOL_CONFIG,
-                # temperature 0: the same message must always get the same verdict.
-                inferenceConfig={"maxTokens": MAX_OUTPUT_TOKENS, "temperature": 0},
+                inferenceConfig={"maxTokens": MAX_OUTPUT_TOKENS},
             )
         except Exception as exc:
             raise ClassifierError("the classifier call failed") from exc

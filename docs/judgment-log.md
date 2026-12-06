@@ -33,3 +33,4 @@ Each row: what the AI suggested, what was decided, and why.
 | Early advice: measure only / filter + measure / rewrite | Filter + measure: while listening, search returns understanding cards only; early_solution as a safety net | Root fix, almost no code |
 | Learn from outcomes automatically | No. Log no_help now; "what helped / didn't" as personal memory in insight-service; manual tuning after the demo | Behaviour changes in a therapeutic app need a human |
 | Slot mismatches 10/12: stop / retune prompt | One round only: temperature 0 (noise was the root cause), definitions instead of examples, 6 holdout sentences; stop after this round whatever the score | Avoid overfitting to 12 sentences |
+| temperature 0 for a deterministic classifier | Removed: Bedrock rejects temperature for this model. Added a real-Bedrock classifier smoke step to Deploy | The fail-safe hid the failure; CI uses fakes, so only a real call after deploy catches it |

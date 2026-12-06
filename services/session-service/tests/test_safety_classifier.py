@@ -293,9 +293,10 @@ def test_the_prompt_defines_each_slot_by_what_the_user_states():
     assert "need: what the user wants, wishes for or is missing." in SYSTEM_PROMPT
 
 
-def test_the_classifier_call_is_deterministic():
-    # The break it would catch: the sampling temperature left above 0, so the same message gets a
-    # different verdict on each run and the eval scores move with the noise.
+def test_the_classifier_call_sends_no_temperature():
+    # The break it would catch: a temperature key sent with the call. Bedrock rejects temperature
+    # for this model ("temperature is deprecated for this model"), so every classification fails
+    # and the fail-safe hides it.
     settings = Settings(chat_model_id="synthetic-chat-model")
     client, requests = _client_and_requests(settings)
 
@@ -304,7 +305,8 @@ def test_the_classifier_call_is_deterministic():
         _classifier(client, settings).classify("Noa message", [])
         stubber.assert_no_pending_responses()
 
-    assert requests[0]["inferenceConfig"] == {"maxTokens": MAX_OUTPUT_TOKENS, "temperature": 0}
+    assert "temperature" not in requests[0]["inferenceConfig"]
+    assert requests[0]["inferenceConfig"] == {"maxTokens": MAX_OUTPUT_TOKENS}
 
 
 def test_the_prompt_says_a_slot_is_marked_only_when_the_user_states_it():
