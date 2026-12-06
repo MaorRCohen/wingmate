@@ -9,7 +9,8 @@
 
 ## Commands
 
-- Install one service (the same as CI and its Dockerfile): `cd services/<service> && pip install --require-hashes --only-binary :all: -r requirements-dev.lock && pip install --no-deps --no-build-isolation ../shared`. Third-party packages come from the hashed lock; ../shared is our own package.
+- Build the shared wheel (once, the same as CI and the Dockerfile): `scripts/build_shared.sh` (wingmate_common into services/shared/dist, with the locked build tool).
+- Install one service: `cd services/<service> && pip install --require-hashes --only-binary :all: -r requirements-dev.lock && pip install --no-deps --only-binary :all: ../shared/dist/wingmate_common-0.1.0-py3-none-any.whl`. Third-party packages come from the hashed lock; our package is the wheel.
 - Change a dependency: edit the service's requirements.txt or requirements-dev.txt, then `scripts/lock_deps.sh` (uv 0.13.6 exactly) and commit the locks. `scripts/lock_deps.sh --check` is what CI runs.
 - Lint: `ruff check services/<service> services/shared`
 - Test one service: `cd services/<service> && pytest` (run per service, not all at once)

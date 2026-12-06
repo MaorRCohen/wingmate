@@ -67,7 +67,7 @@ fi
 step "Starting a temporary Postgres (the server's image)"
 printf 'POSTGRES_USER=%s\nPOSTGRES_PASSWORD=%s\nPOSTGRES_DB=%s\n' \
   "$DBUSER" "$PASSWORD" "$DB" > "$WORK/postgres.env"
-docker run -d --name "$NAME" --env-file "$WORK/postgres.env" pgvector/pgvector:pg16 >/dev/null
+docker run -d --name "$NAME" --env-file "$WORK/postgres.env" pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f >/dev/null
 # The image starts a server twice: once to initialise, once for real. Wait for the second.
 for _ in $(seq 1 120); do
   ready="$(docker logs "$NAME" 2>&1 | grep -c 'database system is ready to accept connections' || true)"

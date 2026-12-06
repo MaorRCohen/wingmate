@@ -3,3 +3,6 @@
 **/.pytest_cache
 **/tests
 **/.venv
+**/dist
+**/build
+**/*.egg-info

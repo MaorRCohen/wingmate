@@ -1,0 +1,2 @@
+# The build tool for wingmate_common's wheel. Pinned and hashed in pylock.toml; scripts/build_shared.sh uses it.
+setuptools==84.2.1

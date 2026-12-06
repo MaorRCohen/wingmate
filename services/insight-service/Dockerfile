@@ -1,6 +1,19 @@
-# Build context is services/ (see docker-compose.yml). The service and the shared package sit side
-# by side, so the requirements resolve ../shared exactly as on a developer machine and in CI.
-FROM python:3.12-slim
+# Build context is services/ (see docker-compose.yml). The builder makes the wheel of the shared
+# package with the locked build tool. The runtime installs the locked third-party packages and that
+# one wheel, and nothing else.
+
+# python:3.12-slim
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS builder
+
+# uv 0.13.6
+COPY --from=ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 /uv /usr/local/bin/uv
+COPY shared/ /src/shared/
+RUN uv venv --python 3.12 /build \
+    && uv pip install --python /build/bin/python --require-hashes --only-binary :all: -r /src/shared/pylock.toml \
+    && uv build --wheel --no-build-isolation --python /build/bin/python --out-dir /dist /src/shared
+
+# python:3.12-slim
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -9,13 +22,11 @@ RUN useradd --create-home --uid 10001 wingmate
 
 WORKDIR /app/insight-service
 
-COPY shared/ /app/shared/
-
-# The same two installs as locally and in CI (see the service README): the locked third-party
-# packages, with hashes and binary wheels only; then our own package from ../shared.
+COPY --from=builder /dist/ /tmp/wheels/
 COPY insight-service/requirements.lock ./requirements.lock
 RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r requirements.lock \
-    && pip install --no-cache-dir --no-deps --no-build-isolation ../shared
+    && pip install --no-cache-dir --no-deps --only-binary :all: /tmp/wheels/wingmate_common-0.1.0-py3-none-any.whl \
+    && rm -rf /tmp/wheels
 
 COPY insight-service/app/ ./app/
 

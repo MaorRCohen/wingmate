@@ -6,8 +6,8 @@
 #   scripts/lock_deps.sh            regenerate every lock
 #   scripts/lock_deps.sh --check    fail if a committed lock is out of date (CI runs this)
 #
-# The local package (services/shared, wingmate-common) is not in the locks: it is our own code and is
-# installed from its directory. Its third-party dependencies are in every lock that uses it.
+# The local package (services/shared, wingmate-common) is not in the locks: it is our own code, built
+# into one wheel by scripts/build_shared.sh. Its third-party dependencies are in every lock that uses it.
 #
 # uv must be exactly UV_VERSION: the output depends on the uv version, so every machine and CI
 # produce the same files.
@@ -22,7 +22,7 @@ case "$MODE" in
 esac
 
 if ! command -v uv >/dev/null 2>&1; then
-  echo "uv is not installed. Install exactly uv $UV_VERSION (pip install uv==$UV_VERSION)." >&2
+  echo "uv is not installed. Install exactly uv $UV_VERSION (pip install --only-binary :all: uv==$UV_VERSION)." >&2
   exit 1
 fi
 HAVE="$(uv --version | awk '{print $2}')"
@@ -31,9 +31,9 @@ if [ "$HAVE" != "$UV_VERSION" ]; then
   exit 1
 fi
 
-# One line per lock: directory, input file, output file, and any extra uv arguments.
+# One line per lock: directory, input file(s), output file, and any extra uv arguments.
 LOCKS=(
-  "shared|pyproject.toml|requirements.lock|--extra migrations"
+  "shared|pyproject.toml requirements-build.txt|pylock.toml|--extra migrations --format pylock.toml"
   "session-service|requirements.txt|requirements.lock|"
   "session-service|requirements-dev.txt|requirements-dev.lock|"
   "knowledge-service|requirements.txt|requirements.lock|"
@@ -42,11 +42,11 @@ LOCKS=(
   "insight-service|requirements-dev.txt|requirements-dev.lock|"
 )
 
-regenerate() {  # regenerate <dir> <input> <output> <extra>
-  local dir="$1" input="$2" output="$3" extra="$4"
-  # shellcheck disable=SC2086  # $extra is a list of uv options, split on purpose
+regenerate() {  # regenerate <dir> <inputs> <output> <extra>
+  local dir="$1" inputs="$2" output="$3" extra="$4"
+  # shellcheck disable=SC2086  # inputs and extra are lists of arguments, split on purpose
   (cd "$REPO/services/$dir" && uv pip compile --generate-hashes --no-emit-package wingmate-common \
-    --python-version 3.12 --python-platform linux $extra "$input" -o "$output" >/dev/null)
+    --python-version 3.12 --python-platform linux $extra $inputs -o "$output" >/dev/null)
 }
 
 STALE=()

@@ -4,15 +4,15 @@ Owns the `knowledge` schema (Postgres + pgvector). The migrations in `migrations
 
 ## Setup
 
-From the service directory, the same two commands as CI and the Dockerfile:
+From the repository root, once: `scripts/build_shared.sh` builds wingmate_common into `services/shared/dist/`, with the locked build tool. Then, from the service directory, the same commands as CI and the Dockerfile:
 
 ```
 python -m venv .venv
 .venv/bin/pip install --require-hashes --only-binary :all: -r requirements-dev.lock
-.venv/bin/pip install --no-deps --no-build-isolation ../shared
+.venv/bin/pip install --no-deps --only-binary :all: ../shared/dist/wingmate_common-0.1.0-py3-none-any.whl
 ```
 
-The first installs the third-party packages, pinned to exact versions and sha256 hashes (`requirements-dev.lock`; the runtime-only `requirements.lock` is what the Dockerfile installs). The second installs `../shared` (wingmate_common), our own code, from this repo. Dependencies change only through `scripts/lock_deps.sh` (from the repository root, with uv 0.13.6), which regenerates every lock. CI runs `scripts/lock_deps.sh --check` and fails if a lock does not match its dependency file.
+The first installs the third-party packages, pinned to exact versions and sha256 hashes (`requirements-dev.lock`; the runtime `requirements.lock` is what the Dockerfile installs). The second installs our own package, the wheel built from this repo. Dependencies change only through `scripts/lock_deps.sh` (from the repository root, with uv 0.13.6), which regenerates every lock. CI runs `scripts/lock_deps.sh --check`.
 
 ## Creating and running a migration
 

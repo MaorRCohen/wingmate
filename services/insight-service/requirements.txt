@@ -3,4 +3,3 @@
 ../shared
 fastapi==0.165.0
 uvicorn==0.55.0
-setuptools==84.2.1
