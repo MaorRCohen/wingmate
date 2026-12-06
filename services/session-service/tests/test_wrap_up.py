@@ -116,15 +116,15 @@ def test_a_reply_that_names_premium_is_asked_again_and_the_retry_is_used(
 
     assert body["text"] == "Synthetic: how was your week?"
     assert len(llm.calls) == 2
-    assert "minutes" in llm.calls[1][-1].content  # the retry says what was wrong
+    assert "Premium" in llm.calls[1][-1].content  # the retry says what was wrong
 
 
-def test_a_reply_that_still_names_minutes_or_money_gets_the_fallback_text(
+def test_a_reply_that_still_talks_about_the_app_gets_the_fallback_text(
     client: TestClient, llm: FakeChatModel
 ):
     signup(client)
     part_id = start_part(client)
-    llm.drafts = [{"text": "Synthetic: 5 minutes left."}, {"text": "Synthetic: pay for more."}]
+    llm.drafts = [{"text": "Synthetic: try Premium."}, {"text": "Synthetic: get Premium now."}]
 
     body = send(client, part_id, "Hello.").json()
 

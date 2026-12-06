@@ -19,15 +19,17 @@ from app.agent.retrieval import MemorySource, Source
 # A source id as the model writes it in the text: a letter and a number in square brackets.
 MARKER = re.compile(r"\[([A-Z]\d+)\]")
 
-# The agent never mentions minutes, the budget, payment or Premium: the app shows those. English
-# words match whole, Hebrew words by their stem, so "בדקות" and "לתשלום" are caught too.
-MINUTES_OR_MONEY = re.compile(
-    r"\b(minutes?|budget|payments?|pay|premium)\b|דקות|דקה|תקציב|תשלום|לשלם|מנוי|פרימיום|פרמיום",
+# The agent never talks about this app's Premium, its minutes or its subscription: the app shows
+# those. Only phrases about the app are caught. Ordinary words (a budget, a membership, minutes in
+# advice) are fine. Hebrew phrases match as written; the minutes phrase allows a number in between.
+APP_TALK = re.compile(
+    r"premium|wingmate|פרימיום|פרמיום|המנוי שלך|הדקות שלנו"
+    r"|נשארו\s+ל(?:נו|ך)[^.!?\n]{0,40}?דק(?:ה|ות)",
     re.IGNORECASE,
 )
-MINUTES_OR_MONEY_FEEDBACK = (
-    "Do not mention minutes, the budget, payment or Premium: the app shows those. Rewrite the "
-    "reply without them, talking about the user's life instead."
+APP_TALK_FEEDBACK = (
+    "Do not talk about Premium, Wingmate, your subscription or our minutes: the app shows those. "
+    "Rewrite the reply without them, talking about the user's life instead."
 )
 
 
@@ -69,8 +71,8 @@ def check(draft: ReplyDraft, sources: Sequence[Source | MemorySource]) -> Verdic
     parts: list[str] = []
     if draft.gives_advice and not cited:
         parts.append(_feedback(unknown, valid))
-    if MINUTES_OR_MONEY.search(draft.text):
-        parts.append(MINUTES_OR_MONEY_FEEDBACK)
+    if APP_TALK.search(draft.text):
+        parts.append(APP_TALK_FEEDBACK)
     feedback = " ".join(parts) or None
     return Verdict(
         text=_without_unknown(draft.text, known),

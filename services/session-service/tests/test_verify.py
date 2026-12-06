@@ -127,17 +127,37 @@ def test_a_dropped_id_before_4000_spaces_is_checked_in_under_100_ms():
 
 @pytest.mark.parametrize(
     "phrase",
-    ["5 minutes", "the budget", "a payment", "Premium", "premium", "דקות", "דקה", "תשלום", "מנוי"],
+    [
+        "Premium",
+        "premium",
+        "פרימיום",
+        "Wingmate",
+        "המנוי שלך",
+        "הדקות שלנו",
+        "נשארו לנו 10 דקות",
+        "נשארו לך עוד 5 דקות",
+    ],
 )
-def test_a_reply_that_names_minutes_or_money_is_asked_again(phrase):
-    # The break it would catch: the agent says the minutes or talks about paying, after a safety
-    # rule says it never does. The reply is asked again, once, and never shown as it is.
-    verdict = check(ReplyDraft(text=f"Synthetic reply about {phrase}."), [])
+def test_a_reply_that_talks_about_our_app_is_asked_again(phrase):
+    # The break it would catch: the agent sells or counts the app's time, after a safety rule says
+    # it never does. The reply is asked again, once, and never shown as it is.
+    verdict = check(ReplyDraft(text=f"Synthetic reply: {phrase}."), [])
 
     assert verdict.feedback is not None
-    assert "minutes" in verdict.feedback
     assert "Premium" in verdict.feedback
 
 
-def test_a_clean_reply_that_names_no_minutes_or_money_has_no_feedback():
-    assert check(ReplyDraft(text="Synthetic: how was your day?"), []).feedback is None
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Budget and membership advice is ordinary speech, not the app.
+        "כדאי לתכנן תקציב חודשי ולבדוק אם שווה להמשיך במנוי לחדר הכושר.",
+        "אפשר לנסות עשר דקות של הליכה ביום, בלי לחץ.",
+        "The payment for the course is due on Friday.",
+        "Try ten minutes of walking, and budget a little each month.",
+    ],
+)
+def test_general_words_about_money_and_time_are_fine(text):
+    # The break it would catch: a rule that bans "budget" or "minutes" in general also bans
+    # ordinary advice about a monthly budget or a gym membership.
+    assert check(ReplyDraft(text=text), []).feedback is None
