@@ -9,10 +9,13 @@ RUN useradd --create-home --uid 10001 wingmate
 
 WORKDIR /app/knowledge-service
 
-# The same install as locally and in CI: pip from this directory, reading requirements.txt.
 COPY shared/ /app/shared/
-COPY knowledge-service/requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+
+# The same two installs as locally and in CI (see the service README): the locked third-party
+# packages, with hashes and binary wheels only; then our own package from ../shared.
+COPY knowledge-service/requirements.lock ./requirements.lock
+RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r requirements.lock \
+    && pip install --no-cache-dir --no-deps --no-build-isolation ../shared
 
 COPY knowledge-service/app/ ./app/
 COPY knowledge-service/data/ ./data/

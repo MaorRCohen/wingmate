@@ -40,12 +40,16 @@ jobs:
           cache: pip
           cache-dependency-path: |
             services/${{ matrix.service }}/requirements*.txt
-            services/shared/pyproject.toml
+            services/${{ matrix.service }}/requirements*.lock
 
-      - name: Install dependencies (the same command as locally and in the Dockerfiles)
+      - name: Install dependencies (locked, hashed, binary only; the same commands as the Dockerfile)
         # pip resolves ../shared from the current directory, so this runs in the service directory.
         working-directory: services/${{ matrix.service }}
-        run: pip install -r requirements-dev.txt
+        run: |
+          pip install --require-hashes --only-binary :all: -r requirements-dev.lock
+          # Our own package, from this repo, not from an index. It is built from source with the
+          # locked setuptools, so this is the one step that runs setup code, and it is our code.
+          pip install --no-deps --no-build-isolation ../shared
 
       - name: Lint (ruff)
         run: ruff check services/${{ matrix.service }} services/shared
@@ -92,11 +96,14 @@ jobs:
           cache: pip
           cache-dependency-path: |
             services/knowledge-service/requirements*.txt
-            services/shared/pyproject.toml
+            services/knowledge-service/requirements*.lock
 
-      - name: Install dependencies (the same command as locally and in the Dockerfiles)
+      - name: Install dependencies (locked, hashed, binary only; the same commands as the Dockerfile)
         working-directory: services/knowledge-service
-        run: pip install -r requirements-dev.txt
+        run: |
+          pip install --require-hashes --only-binary :all: -r requirements-dev.lock
+          # Our own package, from this repo, not from an index (see the matrix job above).
+          pip install --no-deps --no-build-isolation ../shared
 
       - name: Lint (ruff)
         run: ruff check services/knowledge-service services/shared
@@ -114,6 +121,20 @@ jobs:
       - name: Test (pytest, real Postgres with pgvector)
         working-directory: services/knowledge-service
         run: pytest
+
+  locks:
+    # A lock that does not match its dependency file fails here. Fix: scripts/lock_deps.sh, commit.
+    name: dependency locks are current
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.6"
+
+      - name: Check every lock against its dependency file (scripts/lock_deps.sh --check)
+        run: scripts/lock_deps.sh --check
 
   image-smoke:
     # The images the deploy builds, run the way the server runs them: migrations, the drift check,

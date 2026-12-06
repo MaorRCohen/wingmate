@@ -9,7 +9,8 @@
 
 ## Commands
 
-- Install one service (the same as CI and its Dockerfile): `cd services/<service> && pip install -r requirements-dev.txt`. That installs ../shared (wingmate_common) as a package; nothing reads it from the source tree.
+- Install one service (the same as CI and its Dockerfile): `cd services/<service> && pip install --require-hashes --only-binary :all: -r requirements-dev.lock && pip install --no-deps --no-build-isolation ../shared`. Third-party packages come from the hashed lock; ../shared is our own package.
+- Change a dependency: edit the service's requirements.txt or requirements-dev.txt, then `scripts/lock_deps.sh` (uv 0.13.6 exactly) and commit the locks. `scripts/lock_deps.sh --check` is what CI runs.
 - Lint: `ruff check services/<service> services/shared`
 - Test one service: `cd services/<service> && pytest` (run per service, not all at once)
 - Image smoke (the images as the server runs them, no AWS): `scripts/image_smoke.sh`
