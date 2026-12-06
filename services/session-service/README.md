@@ -4,14 +4,24 @@ Owns the `session` schema (Postgres). The migrations in `migrations/versions/` a
 
 Revisions: `001_baseline` is main's schema as the server has it (the EC2 database is stamped at it, not re-created). `002_time_notice_and_premium` adds `user.is_premium` and `week.time_notice_shown`. `user.deleting_at` is in the baseline, because main already has it.
 
+## Setup
+
+From the service directory, the same command as CI and the Dockerfile:
+
+```
+python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+```
+
+That installs `../shared` (wingmate_common) as a package. Nothing reads it from the source tree, so a packaging mistake fails here too. After a change in `../shared`, run the install again.
+
 ## Creating and running a migration
 
 1. Change the model in `app/db.py`, then run `alembic revision --rev-id 003_short_name -m "what changed"` here.
 2. Write `upgrade()` and `downgrade()` by hand, with the literal schema name `session`. Use `ADD COLUMN IF NOT EXISTS` for a column that may already be there on a server. Never import app code in a revision, and never edit a revision that has run on the server.
 3. If the revision changes the schema, list its new columns in `EXPECTED_BY_002` in `app/schema_snapshot.py`. The drift check compares the live schema with `001_baseline` and reports anything not listed there.
-4. Check it on a throwaway Postgres: `PYTHONPATH=../shared DATABASE_URL=<url> python -m app.migrate`, then the same with `alembic check`. It must report no new operations.
+4. Check it on a throwaway Postgres: `DATABASE_URL=<url> python -m app.migrate`, then the same with `alembic check`. It must report no new operations.
 5. `docker compose up --build` runs the `session-migrate` service first, and `session-service` starts only after it exits 0. Each deploy takes a `pg_dump` backup before that.
-6. `PYTHONPATH=../shared TEST_DATABASE_URL=<url> pytest` covers the migrations, the lock and the drift check.
+6. `TEST_DATABASE_URL=<url> pytest` covers the migrations, the lock and the drift check.
 
 The migrate script (`app/migrate.py`) holds one Postgres advisory lock for the whole run (`wingmate_common/migrations.py`), so two runs never overlap. Each migration runs in its own transaction: a failed one is rolled back and the ones before it stay. The script stamps a schema that has exactly main's five tables and no version table at `001_baseline`. It stops, with an error, on any other partial state.
 

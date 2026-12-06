@@ -24,7 +24,7 @@ jobs:
 
   deploy:
     name: deploy to EC2
-    needs: ci
+    needs: ci  # ci includes image-smoke: a red smoke test blocks the deploy
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30

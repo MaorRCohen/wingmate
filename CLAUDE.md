@@ -9,8 +9,10 @@
 
 ## Commands
 
+- Install one service (the same as CI and its Dockerfile): `cd services/<service> && pip install -r requirements-dev.txt`. That installs ../shared (wingmate_common) as a package; nothing reads it from the source tree.
 - Lint: `ruff check services/<service> services/shared`
 - Test one service: `cd services/<service> && pytest` (run per service, not all at once)
+- Image smoke (the images as the server runs them, no AWS): `scripts/image_smoke.sh`
 - Run the stack: `cp .env.example .env && docker compose up --build`
 
 ## session-service decisions (PR 5)

@@ -20,3 +20,4 @@ Each row: what the AI suggested, what was decided, and why.
 | — | Wrap-up: agent opens "time is running out, let's see what we had today", summarizes, agrees on one task with the user | a natural ending; the task comes from the user, not imposed |
 | session-service schema: startup ALTER now, Alembic later | Alembic now + drift check + rehearsal on a real server backup + transactional migrations + lock + tested restore | one professional standard, and proof it works on the real server before deploying |
 | — | Distress before payment: ERAN first; never a week-end message after a distress protocol in that part; the clock stops in crisis | never put a paywall in front of help |
+| wingmate_common install: add it to CI only | one install method everywhere (pip install -r requirements-dev.txt from the service directory, in CI, locally and in each Dockerfile) + an image smoke job in CI | what passes in CI must be what runs on the server |
