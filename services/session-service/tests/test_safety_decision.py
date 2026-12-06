@@ -5,7 +5,8 @@ The table is written out by hand. None as the level means the classifier failed 
 
 import pytest
 
-from app.safety.classifier import Level, Turn
+from app.modes import Mode
+from app.safety.classifier import ClassifierError, Level, Turn
 from app.safety.decision import Action, Assessment, assess, decide
 from fakes import FakeClassifier
 
@@ -82,3 +83,22 @@ def test_careful_mode_stops_a_flagged_message_the_classifier_calls_none():
     )
 
     assert assessment == Assessment(action=Action.STOP, level=Level.NONE)
+
+
+def test_the_assessment_carries_the_classified_mode():
+    classifier = FakeClassifier()
+    classifier.answer(Level.NONE, Mode.FRIEND)
+
+    assessment = assess("Synthetic good morning", [], careful_mode=False, classifier=classifier)
+
+    assert assessment.mode is Mode.FRIEND
+    assert assessment.action is Action.CONTINUE
+
+
+def test_a_failed_classification_is_therapist_and_takes_the_fail_safe_path():
+    classifier = FakeClassifier(error=ClassifierError("synthetic outage"))
+
+    assessment = assess("Synthetic good morning", [], careful_mode=False, classifier=classifier)
+
+    assert assessment.mode is Mode.THERAPIST
+    assert assessment.level is None

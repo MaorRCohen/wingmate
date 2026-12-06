@@ -29,6 +29,7 @@ from app import tracing
 from app.db import User
 from app.factory import create_session_app
 from app.knowledge_client import ResearchHit
+from app.modes import Mode
 from app.guardrail import Source
 from app.safety.classifier import Level
 from app.settings import Settings
@@ -135,7 +136,7 @@ def user_id_of(engine: Engine, email: str) -> uuid.UUID:
         return session.scalar(select(User.id).where(User.email == email))
 
 
-def scores_for(score_requests: list[dict[str, Any]], trace_id: str) -> dict[str, float]:
+def scores_for(score_requests: list[dict[str, Any]], trace_id: str) -> dict[str, Any]:
     return {item["name"]: item["value"] for item in score_requests if item["traceId"] == trace_id}
 
 
@@ -270,6 +271,7 @@ def test_a_safe_message_sends_its_scores_to_its_trace(
         "n_sources": 0,
         "guardrail_blocked": 0,
         "guardrail_failed": 0,
+        "mode": "therapist",
     }
 
 
@@ -295,6 +297,7 @@ def test_a_stop_sends_the_imminent_risk_and_stopped_scores(
         "n_sources": 0,
         "guardrail_blocked": 0,
         "guardrail_failed": 0,
+        "mode": "therapist",
     }
 
 
@@ -332,6 +335,7 @@ def test_a_cited_reply_sends_has_citation_n_sources_and_the_cited_ids(
         "n_sources": 1,
         "guardrail_blocked": 0,
         "guardrail_failed": 0,
+        "mode": "therapist",
         "evidence_level": 3,  # high, as one score per cited card
     }
     (citation_span,) = [span for span in spans if span.name == "citations"]
@@ -559,3 +563,25 @@ def test_two_emails_with_no_space_between_them_are_both_masked():
 def test_a_long_email_local_part_is_masked_in_full():
     local_part = "n" * 70  # longer than RFC 5321 allows, but it must not leak a prefix
     assert mask_text(f"{local_part}@example.com") == REDACTED
+
+
+def test_each_response_sends_one_mode_score_with_its_mode(
+    traced: TestClient,
+    classifier: FakeClassifier,
+    langfuse_client: Langfuse,
+    exporter: InMemorySpanExporter,
+    score_requests: list[dict[str, Any]],
+):
+    signup(traced)
+    part_id = start_part(traced)
+    classifier.answer(Level.NONE, Mode.FRIEND)
+    send(traced, part_id, REAL_MESSAGE)
+
+    spans = flushed_spans(langfuse_client, exporter)
+
+    modes = [
+        item["value"]
+        for item in score_requests
+        if item["traceId"] == trace_id_of(spans) and item["name"] == "mode"
+    ]
+    assert modes == ["friend"]

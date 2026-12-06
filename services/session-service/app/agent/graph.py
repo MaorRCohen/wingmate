@@ -16,8 +16,8 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.graph.state import CompiledStateGraph
 
-from app.agent.prompts import FALLBACK_TEXT, system_prompt
-from app.agent.retrieval import SOURCE_ADAPTER, Background, gather, recall
+from app.agent.prompts import FALLBACK_TEXT, friend_system_prompt, system_prompt
+from app.agent.retrieval import SOURCE_ADAPTER, Background, MemorySource, gather, recall
 from app.agent.verify import ReplyDraft, check
 from app.clock import Clock
 from app.guardrail import (
@@ -30,6 +30,7 @@ from app.guardrail import (
 )
 from app.knowledge_client import KnowledgeClient
 from app.memories import MemoryService
+from app.modes import Mode, next_mode
 from app.safety.classifier import Classifier, Level, Turn
 from app.safety.decision import Action, assess
 from app.safety.texts import IMMINENT_LINE, STOP_TEXT
@@ -40,6 +41,10 @@ class ChatState(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
     careful_mode: bool  # the part's careful mode when the message arrived (set by the caller)
     user_id: str  # whose answers the retrieve node reads (set by the caller)
+    part_id: str  # the part this message belongs to (set by the caller)
+    mode: str | None  # the reply mode, "friend" or "therapist" (set by the safety node)
+    friend_streak: int  # friend classifications in a row, while the part is in therapist mode
+    mode_part: str | None  # the part that mode and friend_streak belong to (set by the safety node)
     action: str  # an Action value, set by the safety node
     level: str | None  # a Level value, or None when the classifier failed (set by the safety node)
     sources: list[dict]  # the research and memory sources the model may cite this turn (retrieve)
@@ -125,10 +130,20 @@ def build_chat_graph(
             careful_mode=state["careful_mode"],
             classifier=classifier,
         )
+        # The reply mode follows the messages of the part (hysteresis, see app.modes). A new part
+        # starts over, and a stop still counts as a classified message.
+        part_id = state.get("part_id")
+        same_part = state.get("mode_part") == part_id
+        previous = Mode(state["mode"]) if same_part and state.get("mode") else None
+        streak = state.get("friend_streak", 0) if same_part else 0
+        mode, streak = next_mode(previous, streak, assessment.mode)
         # Sources, background and citations are per message: each turn starts empty.
         return {
             "action": assessment.action.value,
             "level": assessment.level.value if assessment.level is not None else None,
+            "mode": mode.value,
+            "friend_streak": streak,
+            "mode_part": part_id,
             "sources": [],
             "background": [],
             "citations": [],
@@ -165,17 +180,44 @@ def build_chat_graph(
 
     def retrieve(state: ChatState) -> dict:
         query = search_query(state["messages"])
-        found = gather(knowledge, settings, user_id=state["user_id"], query=query)
         remembered = recall(memories, settings, user_id=state["user_id"], query=query)
+        if state["mode"] == Mode.FRIEND.value:
+            # Friend mode asks no research and no knowledge-service question: the memories are the
+            # context, and nothing is cited.
+            return {"sources": [source.model_dump() for source in remembered], "background": []}
+        found = gather(knowledge, settings, user_id=state["user_id"], query=query)
         return {
             "sources": [source.model_dump() for source in [*found.sources, *remembered]],
             "background": [item.model_dump() for item in found.background],
+        }
+
+    def respond_as_friend(state: ChatState, sources: list, gentle: bool) -> dict:
+        # A plain reply with no citations: nothing is cited, so there is nothing to verify. The
+        # output check still runs on the reply the user would see.
+        memories = [source for source in sources if isinstance(source, MemorySource)]
+        messages = [
+            SystemMessage(content=friend_system_prompt(gentle=gentle, memories=memories)),
+            *state["messages"],
+        ]
+        text = text_of(llm.invoke(messages)).strip() or FALLBACK_TEXT
+        checked = screen(guardrail, text, Source.OUTPUT, timeout_s=settings.guardrail_timeout_s)
+        if checked.blocked:
+            text = OFF_LIMITS_TEXT
+        message = AIMessage(content=text, additional_kwargs={**stamp(), "citations": []})
+        return {
+            "messages": [message],
+            "reply": text,
+            "citations": [],
+            "guard_blocked": checked.blocked,
+            "guard_failed": state["guard_failed"] or checked.failed,
         }
 
     def respond(state: ChatState) -> dict:
         sources = [SOURCE_ADAPTER.validate_python(item) for item in state["sources"]]
         background = [Background.model_validate(item) for item in state["background"]]
         gentle = state["action"] == Action.CONTINUE_GENTLE.value
+        if state["mode"] == Mode.FRIEND.value:
+            return respond_as_friend(state, sources, gentle)
         messages = [
             SystemMessage(
                 content=system_prompt(gentle=gentle, sources=sources, background=background)

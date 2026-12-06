@@ -18,7 +18,8 @@ from pydantic import Field
 
 from app.guardrail import Source
 from app.knowledge_client import AnsweredQuestion, ResearchHit
-from app.safety.classifier import Level, Turn
+from app.modes import Mode
+from app.safety.classifier import Level, Turn, Verdict
 
 
 class FakeGuardrail:
@@ -59,25 +60,34 @@ class FakeGuardrail:
 
 
 class FakeClassifier:
-    """Stands in for the Bedrock classifier: answers with a level, or raises an error."""
+    """Stands in for the Bedrock classifier: answers with a level and a mode, or raises an error.
 
-    def __init__(self, level: Level | None = None, error: Exception | None = None) -> None:
+    The mode defaults to therapist, as the safe default.
+    """
+
+    def __init__(
+        self,
+        level: Level | None = None,
+        error: Exception | None = None,
+        mode: Mode = Mode.THERAPIST,
+    ) -> None:
         self._level = level
+        self._mode = mode
         self._error = error
         self.calls: list[tuple[str, list[Turn]]] = []
 
-    def answer(self, level: Level) -> None:
-        self._level, self._error = level, None
+    def answer(self, level: Level, mode: Mode = Mode.THERAPIST) -> None:
+        self._level, self._mode, self._error = level, mode, None
 
     def fail(self, error: Exception) -> None:
         self._error = error
 
-    def classify(self, message: str, context: Sequence[Turn]) -> Level:
+    def classify(self, message: str, context: Sequence[Turn]) -> Verdict:
         self.calls.append((message, list(context)))
         if self._error is not None:
             raise self._error
         assert self._level is not None, "a FakeClassifier needs a level or an error"
-        return self._level
+        return Verdict(level=self._level, mode=self._mode)
 
 
 class FakeChatModel(BaseChatModel):
