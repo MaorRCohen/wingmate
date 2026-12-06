@@ -282,6 +282,12 @@ def test_the_prompt_says_saying_you_do_not_know_counts_as_telling():
     assert "Saying they do not know counts as telling" in SYSTEM_PROMPT
 
 
+def test_the_prompt_says_a_slot_is_marked_only_when_the_user_states_it():
+    # The break it would catch: "I ate alone at break again" marked as feel, a feeling the user
+    # never named, so the persona answers a feeling that was not said.
+    assert "Mark a slot only when the user says it in this message. Never infer it" in SYSTEM_PROMPT
+
+
 def test_the_prompt_says_a_casual_request_to_meet_people_needs_the_library():
     # The break it would catch: a casual "I thought about a dance class" answered needs_library
     # false, so the reply would have no research at all.
