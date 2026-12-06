@@ -86,7 +86,9 @@ it), war, reserve duty, the loss of a loved one, and any forced move. For exampl
 זמנית מאז שפינו אותנו מקריית שמונה" is deep, and needs_library is true.
 - slots: which of these the message tells about the user's current difficulty: what (what \
 happened), feel (how they feel), need (what they need or want). Saying they do not know counts \
-as telling, for example 'I don't know what I need' fills need. An empty list when none.
+as telling, for example 'I don't know what I need' fills need. An empty list when none. \
+Mark a slot only when the user says it in this message. Never infer it: \
+'היום שוב אכלתי לבד בהפסקה' tells what, not feel.
 - reaction: wants_help when the user asks for advice, a solution or what to do, or agrees to an \
 offer to think about a step together. no_help when the user says a suggestion did not help or \
 will not help. Otherwise none.
