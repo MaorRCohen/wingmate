@@ -66,3 +66,11 @@ Each row: what the AI suggested, what was decided, and why.
 | — | Up to 3 attempts, one per pass; then failed | A stuck mail service must not loop or flood logs |
 | — | Logs and Langfuse carry counts only: no address, no body, no text | Personal data stays out of logs and traces |
 | — | Outbox rows go with the account delete, under the same tombstone lock as every other write | A deleted user gets no email and keeps no row |
+
+## 07-12: the real questionnaire
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| At least 10 required answers before the user can skip | At least 5 required (order 1 to 5) | open questions are tiring; the user still gets a first picture early, and can keep going |
+| Wait until Saturday for the real questions (placeholders until then) | Load all 99 real questions now (migration 004) | the UI is built against the real content, not placeholders |
+| One wording per question | Three address forms per question: masculine, feminine, plural or neutral; plural is the default | the friend persona speaks the user's own form; Android 14 grammatical inflection needs the forms; plural for neutral |

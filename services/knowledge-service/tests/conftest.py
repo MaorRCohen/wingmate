@@ -94,7 +94,8 @@ def app(engine: Engine, embedder: FakeEmbeddingClient) -> FastAPI:
 @pytest.fixture
 def client(app: FastAPI) -> Iterator[TestClient]:
     # Sends the internal token with every request, as session-service does.
-    # Entering the client runs the startup hook: seed the questions and the research library.
+    # Entering the client runs the startup hook: load the research library. The questions come
+    # from the migrations (the engine fixture above).
     with TestClient(app, headers=INTERNAL_HEADERS) as test_client:
         yield test_client
 

@@ -8,10 +8,10 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from sqlalchemy.orm import Session
 
-from app.db import AnswerFinding, ResearchDoc
+from app.db import AnswerFinding, Question, ResearchDoc
 from app.schemas import (
     AnsweredOut,
     AnswerIn,
@@ -22,12 +22,26 @@ from app.schemas import (
     ResearchChunkOut,
     SearchIn,
 )
-from app.service import KnowledgeService, QuestionNotFound, SearchHit
+from app.service import (
+    AddressForm,
+    KnowledgeService,
+    QuestionNotFound,
+    SearchHit,
+    question_text,
+)
 from wingmate_common.internal import require_internal_token
 
 router = APIRouter(dependencies=[Depends(require_internal_token)])
 
 UserId = Annotated[str, Path(min_length=1, max_length=64)]
+# An unknown value is a 422 (validation_error), like any other bad query parameter.
+FormParam = Annotated[
+    AddressForm,
+    Query(
+        description="Address form of the question text: m (masculine), f (feminine), "
+        "p (plural or neutral).",
+    ),
+]
 
 
 def get_session(request: Request) -> Iterator[Session]:
@@ -45,6 +59,16 @@ def get_service(request: Request, session: SessionDep) -> KnowledgeService:
 ServiceDep = Annotated[KnowledgeService, Depends(get_service)]
 
 
+def _question_out(question: Question, form: AddressForm) -> QuestionOut:
+    return QuestionOut(
+        id=question.id,
+        order=question.order,
+        text=question_text(question, form),
+        depth=question.depth,
+        is_required=question.is_required,
+    )
+
+
 def _finding_out(finding: AnswerFinding, doc: ResearchDoc) -> FindingOut:
     return FindingOut(
         research_doc_id=doc.id,
@@ -57,8 +81,8 @@ def _finding_out(finding: AnswerFinding, doc: ResearchDoc) -> FindingOut:
 
 
 @router.get("/questions", response_model=list[QuestionOut], tags=["questionnaire"])
-def list_questions(service: ServiceDep) -> list[QuestionOut]:
-    return [QuestionOut.model_validate(question) for question in service.list_questions()]
+def list_questions(service: ServiceDep, form: FormParam = "p") -> list[QuestionOut]:
+    return [_question_out(question, form) for question in service.list_questions()]
 
 
 @router.post("/answers", status_code=201, response_model=AnswerOut, tags=["questionnaire"])
@@ -81,16 +105,16 @@ def save_answer(payload: AnswerIn, service: ServiceDep) -> AnswerOut:
 @router.get(
     "/users/{user_id}/questionnaire", response_model=QuestionnaireOut, tags=["questionnaire"]
 )
-def get_questionnaire(user_id: UserId, service: ServiceDep) -> QuestionnaireOut:
+def get_questionnaire(
+    user_id: UserId, service: ServiceDep, form: FormParam = "p"
+) -> QuestionnaireOut:
     status = service.questionnaire(user_id)
-    next_question = (
-        QuestionOut.model_validate(status.next_question) if status.next_question else None
-    )
+    next_question = _question_out(status.next_question, form) if status.next_question else None
     answers = [
         AnsweredOut(
             id=item.answer.id,
             question_id=item.question.id,
-            question_text=item.question.text,
+            question_text=question_text(item.question, form),
             text=item.answer.text,
             findings=[_finding_out(finding, doc) for finding, doc in item.findings],
         )

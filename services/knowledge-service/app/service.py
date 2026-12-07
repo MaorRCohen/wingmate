@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from typing import Literal
 
 from sqlalchemy import Select, delete, func, select
 from sqlalchemy.orm import Session
@@ -11,7 +12,11 @@ from sqlalchemy.orm import Session
 from app.db import Answer, AnswerFinding, CardPhrasing, Question, ResearchDoc, utc_now
 from app.embeddings import EmbeddingClient
 
-REQUIRED_QUESTION_COUNT = 10  # the user may skip the questionnaire after this many required answers
+# The questions with order 1 to 5 are required (migration 004). The user may skip the rest
+# after this many required answers.
+REQUIRED_QUESTION_COUNT = 5
+# m: masculine, f: feminine, p: plural or neutral (the default). The questionnaire's form parameter.
+AddressForm = Literal["m", "f", "p"]
 FINDINGS_PER_ANSWER = 3
 # The personal ranking: a card the user found helpful moves up by this much, one they did not moves
 # down by it. It only changes the order of the cards a search returns; see KnowledgeService.search.
@@ -20,6 +25,15 @@ PREFERENCE_BONUS = 0.04
 
 class QuestionNotFound(Exception):
     pass
+
+
+def question_text(question: Question, form: AddressForm) -> str:
+    """The question's text in one address form."""
+    if form == "m":
+        return question.text_m
+    if form == "f":
+        return question.text_f
+    return question.text_p
 
 
 @dataclass(frozen=True)

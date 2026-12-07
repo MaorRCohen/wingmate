@@ -1,6 +1,7 @@
 """Startup seeding. Safe to run on every start.
 
-- The questionnaire is still a placeholder: its questions are inserted only into an empty table.
+- The questions are not seeded here. Migration 004 loads them (app/questions_he.json), so startup
+  never writes to the question table: no placeholder can come back, and nothing is duplicated.
 - The research library is the cards file, upserted by card_id (see app/research_library.py).
 """
 
@@ -15,24 +16,14 @@ from sqlalchemy.orm import Session
 from app.db import Question
 from app.embeddings import EmbeddingClient
 from app.research_library import ResearchCard, load_research_library
-from app.seed_data import PLACEHOLDER_QUESTIONS
-from app.service import REQUIRED_QUESTION_COUNT
 
 logger = logging.getLogger(__name__)
 
 
-def seed_questions(session: Session) -> None:
-    if session.scalar(select(func.count()).select_from(Question)) == 0:
-        session.add_all(
-            Question(
-                order=question["order"],
-                text=question["text"],
-                depth=question["depth"],
-                is_required=question["order"] <= REQUIRED_QUESTION_COUNT,
-            )
-            for question in PLACEHOLDER_QUESTIONS
-        )
-        session.commit()
+def require_schema(session: Session) -> None:
+    # Raises (ProgrammingError) when the migrations have not run, so the service does not start on
+    # an unmigrated database. The research seed below catches its own errors, so it cannot do this.
+    session.scalar(select(func.count()).select_from(Question))
 
 
 def seed_research_library(

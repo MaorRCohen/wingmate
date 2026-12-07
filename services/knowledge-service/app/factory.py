@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.embeddings import EmbeddingClient
 from app.research_library import load_cards
 from app.routes import router
-from app.seed import seed_questions, seed_research_library
+from app.seed import require_schema, seed_research_library
 from wingmate_common import create_app
 
 SERVICE_NAME = "knowledge-service"
@@ -29,7 +29,7 @@ def create_knowledge_app(engine: Engine, embedder: EmbeddingClient) -> FastAPI:
         # An invalid cards file raises here, so the service does not start with a bad library.
         cards = load_cards()
         with Session(engine) as session:
-            seed_questions(session)
+            require_schema(session)
             seed_research_library(session, embedder, cards)
         yield
 
