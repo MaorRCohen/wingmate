@@ -1,6 +1,9 @@
 """insight-service settings. Defaults live in code; any of them can be overridden by the environment
 (the .env file in docker-compose). An empty value counts as unset, so the default applies."""
 
+from typing import Literal, Self
+
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,7 +24,19 @@ class Settings(BaseSettings):
     heartbeat_interval_s: float = 3600.0
     heartbeat_window_days: int = 14
 
+    # Email (reminders). "log" (the default) writes a line and sends nothing; "ses" sends through
+    # Amazon SES from MAIL_FROM, a verified sender; "fake" keeps the emails in memory (tests).
+    mail_mode: Literal["log", "ses", "fake"] = "log"
+    mail_from: str = ""
+    mail_timeout_s: float = 10.0
+
     # Langfuse: off without both keys. Counts only are sent (see app/tracing.py).
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
     langfuse_host: str = "https://cloud.langfuse.com"
+
+    @model_validator(mode="after")
+    def ses_needs_a_sender(self) -> Self:
+        if self.mail_mode == "ses" and not self.mail_from:
+            raise ValueError("MAIL_FROM must be set when MAIL_MODE is ses")
+        return self

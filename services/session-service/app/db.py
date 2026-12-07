@@ -56,6 +56,9 @@ class User(Base):
     deleting_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     # The demo flag for Premium. There is no payment behind it; it is set by hand for the demo.
     is_premium: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Reminder emails are on: set by the box at signup or by PATCH /me/email-preferences. Accepting
+    # the Terms never sets it. Reminders go out only while this is true.
+    reminder_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class Week(Base):

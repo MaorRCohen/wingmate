@@ -8,22 +8,27 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, Request
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
-from sqlalchemy import select
+from sqlalchemy import func, select
 from wingmate_common import create_internal_router
 
 from app.agent.graph import text_of
+from app.budget import WEEK_BUDGET_SECONDS, week_window
 from app.db import Part, User, Week
 from app.deps import SessionDep
 from app.memories import SOURCE_CONVERSATION, SOURCE_USER, MemoryUnavailable, NewFact
 from app.schemas import (
     CitedCardOut,
     ClosedWeekOut,
+    EmailOut,
     NewFactsIn,
     PartTranscriptOut,
     PausedPartOut,
+    ReminderCandidateOut,
     TranscriptMessageOut,
 )
 
@@ -133,6 +138,67 @@ def part_transcript(part_id: uuid.UUID, request: Request, session: SessionDep) -
         messages=messages,
         agreed_task=values.get("agreed_task") or None,
     )
+
+
+@router.get("/reminder-candidates", response_model=list[ReminderCandidateOut])
+def reminder_candidates(request: Request, session: SessionDep) -> list[ReminderCandidateOut]:
+    """The users who turned reminder emails on, with what insight-service's reminder rules need.
+
+    Read-only: no week row is created here, so a user with no week yet reads as 50 minutes left.
+    A user who is being deleted is left out. No email address is in the answer (see user_email).
+    """
+    now = request.app.state.clock()
+    zone = ZoneInfo(request.app.state.settings.week_timezone)
+    users = session.scalars(
+        select(User)
+        .where(User.reminder_consent.is_(True), User.deleting_at.is_(None))
+        .order_by(User.created_at, User.id)
+    ).all()
+    candidates = []
+    for user in users:
+        window = week_window(user.created_at, now, zone)
+        seconds_used = session.scalar(
+            select(Week.seconds_used).where(
+                Week.user_id == user.id, Week.starts_on == window.starts_on
+            )
+        )
+        last_message = session.scalar(
+            select(func.max(Part.last_activity_at))
+            .select_from(Part)
+            .join(Week, Week.id == Part.week_id)
+            .where(Week.user_id == user.id)
+        )
+        candidates.append(
+            ReminderCandidateOut(
+                user_id=user.id,
+                registered_at=user.created_at,
+                last_conversation_at=last_message,
+                minutes_left=max(0, WEEK_BUDGET_SECONDS - (seconds_used or 0)) // 60,
+                next_reset_at=window.next_reset_at,
+            )
+        )
+    return candidates
+
+
+@router.get("/users/{user_id}/email", response_model=EmailOut)
+def user_email(
+    user_id: uuid.UUID,
+    session: SessionDep,
+    purpose: Literal["reminder", "progress"],
+) -> EmailOut:
+    """The address of a user, for one purpose. insight-service asks at send time, never keeps it.
+
+    - reminder: only for a user with reminder_consent. 404 for anyone else: reminders off, an
+      unknown user, or a user being deleted.
+    - progress: not yet (progress emails come in a later PR), so always 404.
+    Any other purpose is a 422.
+    """
+    if purpose == "progress":
+        raise HTTPException(status_code=404, detail="No progress email is available yet")
+    user = session.get(User, user_id)
+    if user is None or user.deleting_at is not None or not user.reminder_consent:
+        raise HTTPException(status_code=404, detail="No email for this user")
+    return EmailOut(email=user.email)
 
 
 def _transcript_message(message: BaseMessage) -> TranscriptMessageOut:

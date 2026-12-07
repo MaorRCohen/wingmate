@@ -29,6 +29,15 @@ class SignupIn(_RequestBody):
     birth_date: date
     confirm_18: Literal[True]
     consent: Literal[True]
+    # Reminder emails are on only when this is true. Accepting the Terms never turns them on. Leave
+    # it out (false) to start with reminders off; PATCH /me/email-preferences changes it later.
+    reminder_consent: bool = Field(
+        default=False,
+        description=(
+            "Turns on reminder emails. Optional, false by default. Accepting the Terms alone "
+            "never enables emails."
+        ),
+    )
 
 
 class LoginIn(_RequestBody):
@@ -229,6 +238,32 @@ class PausedPartOut(BaseModel):
 class ClosedWeekOut(BaseModel):
     user_id: uuid.UUID
     week_id: uuid.UUID
+
+
+class ReminderCandidateOut(BaseModel):
+    """What insight-service needs to decide about one reminder. No email address: that is fetched
+    separately, at send time (see EmailOut)."""
+
+    user_id: uuid.UUID
+    registered_at: datetime
+    last_conversation_at: datetime | None  # the last message of any part; null when none
+    minutes_left: int  # this week, rounded down
+    next_reset_at: datetime
+
+
+class EmailOut(BaseModel):
+    email: str
+
+
+class EmailPreferencesIn(_RequestBody):
+    reminders: bool = Field(
+        description="True turns reminder emails on; False turns them off. Accepting the Terms "
+        "alone never turns them on."
+    )
+
+
+class EmailPreferencesOut(BaseModel):
+    reminders: bool
 
 
 class PartTranscriptOut(BaseModel):

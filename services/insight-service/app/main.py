@@ -6,11 +6,13 @@ from app.bedrock import bedrock_runtime_client
 from app.db import database_url_from_env, make_engine
 from app.factory import SERVICE_NAME, create_insight_app
 from app.heartbeat import Heartbeat
+from app.mailer import mailer_for
 from app.model import BedrockSummaryModel
+from app.reminders import Reminders
 from app.session_client import SessionClient
 from app.settings import Settings
 from app.summaries import SummaryService
-from app.tracing import SummaryTracing
+from app.tracing import ReminderTracing, SummaryTracing
 from app.weeks import WeekService
 
 
@@ -32,12 +34,20 @@ summaries = SummaryService(
     clock=utc_now,
 )
 weeks = WeekService(engine=engine, sessions=sessions, summaries=summaries, clock=utc_now)
+reminders = Reminders(
+    engine=engine,
+    sessions=sessions,
+    mailer=mailer_for(settings),
+    clock=utc_now,
+    tracer=ReminderTracing.from_settings(settings),
+)
 heartbeat = Heartbeat(
     summaries=summaries,
     weeks=weeks,
     sessions=sessions,
     clock=utc_now,
     window=timedelta(days=settings.heartbeat_window_days),
+    reminders=reminders,
 )
 app = create_insight_app(
     engine,

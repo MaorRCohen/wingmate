@@ -48,3 +48,21 @@ Each row: what the AI suggested, what was decided, and why.
 | Tips in shared guidance | The user's tips go into their own memory, marked "from you" | They are the user's words, about the user |
 | Account delete: remove rows, then ignore later writes | Tombstone plus a per-user lock: every write checks the tombstone in its own transaction | A summary in flight must not bring data back after a delete |
 | Prompt-only fix: tell the model to take tips only from the user's own words | Code validation of each tip's source: a tip must cite the number of a user message in this part, or it is dropped | On the server the model attributed the agent's advice to the user; a prompt alone can't be trusted, so the code checks the source |
+
+## 12-07: email reminders
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | An outbox table in insight-service: the hourly heartbeat writes a row, and the row is sent in the send window; pending until it is sent, skipped or failed | The chat never waits for mail; retries and the history sit in one table |
+| — | The address is read from session-service at send time and never stored in insight | One place holds personal data; a deleted or withdrawn user cannot be emailed from an old copy |
+| — | Reminder consent is its own flag, set only by the optional box at signup or the settings switch (`PATCH /me/email-preferences`); accepting the Terms never sets it. The consent covers reminders only | Accepting the terms is not a consent to mail; the person chooses, and can change it at any time |
+| — | Progress emails are not covered by reminder consent: each one is requested, and the person sees what it contains before it is sent | A progress email may contain personal information from conversations, so each one needs a fresh choice |
+| — | The internal address endpoint takes a purpose: `reminder` needs reminder consent; `progress` answers 404 until PR 2b; any other purpose is a 422 | An address is given for one stated purpose, never as a general lookup |
+| — | Triggers: 24 h after the last conversation (after signup if never talked), and 24 h before the week resets; only with 10 minutes or more left | Covers someone who never came back, and a natural moment before the reset |
+| — | At most 2 per week window, 48 h apart; after 2 unanswered in a row one per 14 days, after 3 or more one per 30 days; any conversation resets the pace | Bounded noise and pressure; the door stays open |
+| — | "Answered" = any message after the reminder | Coming back at any time is an answer; no extra state needed |
+| — | Five fixed Hebrew texts, rotated, addressed to a woman; no model, no conversation content, no minutes, payment or Premium, no "use it before it's gone" | A reminder must not pressure or sell; a model call adds risk without value |
+| — | Sent between 18:00 and 20:00 Asia/Jerusalem only; a reminder decided outside the window waits as pending | An evening note, not a message at any hour |
+| — | Up to 3 attempts, one per pass; then failed | A stuck mail service must not loop or flood logs |
+| — | Logs and Langfuse carry counts only: no address, no body, no text | Personal data stays out of logs and traces |
+| — | Outbox rows go with the account delete, under the same tombstone lock as every other write | A deleted user gets no email and keeps no row |

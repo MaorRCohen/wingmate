@@ -35,6 +35,8 @@ from app.safety.crisis import CrisisService
 from app.schemas import (
     AccountDeleteIn,
     BudgetOut,
+    EmailPreferencesIn,
+    EmailPreferencesOut,
     ChatIn,
     ChatOut,
     ChatReplyOut,
@@ -137,7 +139,9 @@ def get_terms() -> TermsOut:
 def signup(payload: SignupIn, request: Request, response: Response, session: SessionDep) -> MeOut:
     service = AccountService(session, _clock(request))
     try:
-        user = service.sign_up(payload.email, payload.password, payload.birth_date)
+        user = service.sign_up(
+            payload.email, payload.password, payload.birth_date, payload.reminder_consent
+        )
     except TooYoung as exc:
         raise HTTPException(
             status_code=422, detail="You must be 18 or older to use Wingmate"
@@ -168,6 +172,21 @@ def logout(request: Request, response: Response) -> None:
 @router.get("/me", tags=["account"], responses=error_responses(401))
 def me(user: CurrentUser) -> MeOut:
     return MeOut.model_validate(user)
+
+
+@router.patch(
+    "/me/email-preferences",
+    tags=["account"],
+    responses=error_responses(401, 409, 422),
+)
+def set_email_preferences(
+    payload: EmailPreferencesIn, user: WritableUser, session: SessionDep
+) -> EmailPreferencesOut:
+    """Turns reminder emails on or off for the signed-in account only. Accepting the Terms never
+    turns them on: only the box at signup or this request does."""
+    user.reminder_consent = payload.reminders
+    session.commit()
+    return EmailPreferencesOut(reminders=user.reminder_consent)
 
 
 @router.delete("/me", status_code=204, tags=["account"], responses=error_responses(401, 422, 503))

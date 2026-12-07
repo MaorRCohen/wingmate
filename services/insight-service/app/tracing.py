@@ -34,6 +34,9 @@ METADATA_KEYS = (
     "user_tips",
     "skipped_llm",
     "latency_ms",
+    "sent",
+    "skipped",
+    "failed",
 )
 ALLOWED_KEYS: frozenset[str] = frozenset(
     {
@@ -70,6 +73,18 @@ def mask_otel_spans(*, params: MaskOtelSpansParams) -> MaskOtelSpansResult:
         raise
 
 
+def langfuse_client(settings: Settings) -> Langfuse | None:
+    """The Langfuse client, or None when either key is missing (tracing is off)."""
+    if not (settings.langfuse_public_key and settings.langfuse_secret_key):
+        return None
+    return Langfuse(
+        public_key=settings.langfuse_public_key,
+        secret_key=settings.langfuse_secret_key,
+        base_url=settings.langfuse_host,
+        mask_otel_spans=mask_otel_spans,
+    )
+
+
 class SummaryTracing:
     """Records one summary. Without a client it does nothing."""
 
@@ -79,15 +94,7 @@ class SummaryTracing:
 
     @classmethod
     def from_settings(cls, settings: Settings) -> SummaryTracing:
-        if not (settings.langfuse_public_key and settings.langfuse_secret_key):
-            return cls(None, model_id=settings.summary_model_id)
-        client = Langfuse(
-            public_key=settings.langfuse_public_key,
-            secret_key=settings.langfuse_secret_key,
-            base_url=settings.langfuse_host,
-            mask_otel_spans=mask_otel_spans,
-        )
-        return cls(client, model_id=settings.summary_model_id)
+        return cls(langfuse_client(settings), model_id=settings.summary_model_id)
 
     def record(
         self,
@@ -123,5 +130,28 @@ class SummaryTracing:
                 "skipped_llm": skipped_llm,
                 "latency_ms": latency_ms,
             },
+        )
+        observation.end()
+
+
+class ReminderTracing:
+    """Records one reminder pass that sent, skipped or failed something: the three counts only."""
+
+    def __init__(self, client: Langfuse | None) -> None:
+        self._client = client
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> ReminderTracing:
+        return cls(langfuse_client(settings))
+
+    def record(self, *, sent: int, skipped: int, failed: int) -> None:
+        if self._client is None:
+            return
+        trace_id = self._client.create_trace_id()
+        observation = self._client.start_observation(
+            trace_context={"trace_id": trace_id},
+            name="email_reminders",
+            as_type="span",
+            metadata={"sent": sent, "skipped": skipped, "failed": failed},
         )
         observation.end()
