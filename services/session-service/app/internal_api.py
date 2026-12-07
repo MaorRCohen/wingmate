@@ -20,6 +20,7 @@ from app.deps import SessionDep
 from app.memories import SOURCE_CONVERSATION, SOURCE_USER, MemoryUnavailable, NewFact
 from app.schemas import (
     CitedCardOut,
+    ClosedWeekOut,
     NewFactsIn,
     PartTranscriptOut,
     PausedPartOut,
@@ -53,29 +54,57 @@ def write_memories(
         raise HTTPException(status_code=503, detail="Memory is unavailable right now") from exc
 
 
-@router.get("/parts/paused", response_model=list[PausedPartOut])
-def paused_parts(since: datetime, session: SessionDep) -> list[PausedPartOut]:
-    """The parts paused or closed at or after `since`, oldest first: insight-service's heartbeat.
+def _utc(moment: datetime) -> datetime:
+    """A naive time is read as UTC."""
+    return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment
 
-    A part of a user who is being deleted is left out. A naive `since` is read as UTC.
+
+@router.get("/parts/paused", response_model=list[PausedPartOut])
+def paused_parts(
+    session: SessionDep,
+    since: datetime | None = None,
+    week_id: uuid.UUID | None = None,
+) -> list[PausedPartOut]:
+    """The parts paused or closed, oldest first. insight-service asks two ways:
+
+    - since: the parts ended at or after that time (the heartbeat's window).
+    - week_id: the parts of one week (a week close makes sure each of them has a summary).
+    At least one of the two is needed. A part of a user who is being deleted is left out.
     """
-    if since.tzinfo is None:
-        since = since.replace(tzinfo=UTC)
-    rows = session.execute(
+    if since is None and week_id is None:
+        raise HTTPException(status_code=422, detail="Give since, week_id, or both")
+    statement = (
         select(Part.id, Part.week_id, Week.user_id)
         .join(Week, Week.id == Part.week_id)
         .join(User, User.id == Week.user_id)
-        .where(
-            Part.status.in_(("paused", "closed")),
-            Part.ended_at >= since,
-            User.deleting_at.is_(None),
-        )
+        .where(Part.status.in_(("paused", "closed")), User.deleting_at.is_(None))
         .order_by(Part.ended_at, Part.id)
-    ).all()
+    )
+    if since is not None:
+        statement = statement.where(Part.ended_at >= _utc(since))
+    if week_id is not None:
+        statement = statement.where(Part.week_id == week_id)
     return [
-        PausedPartOut(user_id=user_id, part_id=part_id, week_id=week_id)
-        for part_id, week_id, user_id in rows
+        PausedPartOut(user_id=user_id, part_id=part_id, week_id=week)
+        for part_id, week, user_id in session.execute(statement).all()
     ]
+
+
+@router.get("/weeks/closed", response_model=list[ClosedWeekOut])
+def closed_weeks(since: datetime, session: SessionDep) -> list[ClosedWeekOut]:
+    """The weeks whose budget was used up at or after `since`, oldest first (the heartbeat).
+
+    A week of a user who is being deleted is left out. A naive `since` is read as UTC.
+    """
+    rows = session.execute(
+        select(Week.id, Week.user_id)
+        .join(User, User.id == Week.user_id)
+        .where(
+            Week.closed_at.is_not(None), Week.closed_at >= _utc(since), User.deleting_at.is_(None)
+        )
+        .order_by(Week.closed_at, Week.id)
+    ).all()
+    return [ClosedWeekOut(user_id=user_id, week_id=week_id) for week_id, user_id in rows]
 
 
 @router.get("/parts/{part_id}/transcript", response_model=PartTranscriptOut)

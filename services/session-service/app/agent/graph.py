@@ -15,8 +15,9 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.graph.state import CompiledStateGraph
+from wingmate_common.feelings import feeling
 
-from app.agent.prompts import FALLBACK_TEXT, system_prompt
+from app.agent.prompts import FALLBACK_TEXT, Opening, system_prompt
 from app.agent.retrieval import SOURCE_ADAPTER, Background, MemorySource, gather, recall
 from app.agent.verify import ReplyDraft, check
 from app.clock import Clock
@@ -78,6 +79,14 @@ class ChatState(TypedDict):
     missing_slots: list[str]  # the slots not heard yet, as Slot values, in order
     reaction: str  # the Reaction of this message (safety node)
     gave_advice: bool  # the reply the user sees gives advice (respond); False otherwise
+    # The next-talk background of the part (set on its first message by app.chat): a dict with
+    # topics, feelings (ids) and task (the week's open task text, or None). opening_part says which
+    # part it belongs to, so a later part never reads an earlier part's background.
+    opening: dict | None
+    opening_part: str | None
+    # How the week's task went, as this turn's reply reports it (respond); None when not reported.
+    task_report: str | None  # "done" or "skipped"
+    task_report_text: str | None  # the user's own words for that report (the message that said it)
 
 
 RECENT_USER_MESSAGES = 3  # a short follow-up keeps the topic of the messages before it
@@ -106,6 +115,36 @@ def text_of(message: BaseMessage) -> str:
         elif isinstance(block, dict) and block.get("type") == "text":
             parts.append(block.get("text", ""))
     return "".join(parts)
+
+
+def opening_of(state: ChatState) -> Opening | None:
+    """The next-talk background of this message's part, as the prompt uses it; None if none.
+
+    Only the part the background was taken for: another part's background is never used.
+    """
+    value = state.get("opening")
+    if not value or state.get("opening_part") != state.get("part_id"):
+        return None
+    labels = [feeling(item).label for item in value.get("feelings", []) if _is_feeling(item)]
+    return Opening(topics=value.get("topics") or "", feelings=labels, task=value.get("task"))
+
+
+def _is_feeling(item: str) -> bool:
+    try:
+        feeling(item)
+    except ValueError:
+        return False
+    return True
+
+
+def part_message_count(state: ChatState) -> int:
+    """How many user messages of this message's part are in the conversation, this one included."""
+    part_id = state.get("part_id")
+    return sum(
+        1
+        for message in state["messages"]
+        if isinstance(message, HumanMessage) and message.additional_kwargs.get("part_id") == part_id
+    )
 
 
 def listening_now(state: ChatState) -> Phase | None:
@@ -239,6 +278,8 @@ def build_chat_graph(
             "background": [],
             "citations": [],
             "gave_advice": False,
+            "task_report": None,
+            "task_report_text": None,
         }
 
     def guard_input(state: ChatState) -> dict:
@@ -307,6 +348,8 @@ def build_chat_graph(
         gentle = state["action"] == Action.CONTINUE_GENTLE.value
         # The wrap-up only on a plain turn: a gentle check-in or a distress message is listened to.
         wrap_up = state.get("wrap_up", False) and state["action"] == Action.CONTINUE.value
+        opening = opening_of(state)
+        first_turn = opening is not None and part_message_count(state) == 1
         messages = [
             SystemMessage(
                 content=system_prompt(
@@ -318,6 +361,8 @@ def build_chat_graph(
                     wrap_up=wrap_up,
                     listen_phase=listening_now(state),
                     missing=[Slot(value) for value in state.get("missing_slots", [])],
+                    opening=opening,
+                    first_turn=first_turn,
                 )
             ),
             *state["messages"],
@@ -363,6 +408,13 @@ def build_chat_graph(
         agreed = (draft.agreed_task or "").strip()
         if wrap_up and agreed and verdict.feedback is None and not checked.blocked:
             update["agreed_task"] = agreed
+        # A task report only when the part had an open task to report on, and the reply the user
+        # sees is delivered. The user's words are kept with it: they are what said how it went.
+        reported = draft.task_report
+        delivered = verdict.feedback is None and not checked.blocked
+        if reported and delivered and opening is not None and opening.task:
+            update["task_report"] = reported
+            update["task_report_text"] = text_of(state["messages"][-1])
         return update
 
     def route(state: ChatState) -> str:

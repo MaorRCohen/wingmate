@@ -226,6 +226,11 @@ class PausedPartOut(BaseModel):
     week_id: uuid.UUID
 
 
+class ClosedWeekOut(BaseModel):
+    user_id: uuid.UUID
+    week_id: uuid.UUID
+
+
 class PartTranscriptOut(BaseModel):
     user_id: uuid.UUID
     week_id: uuid.UUID

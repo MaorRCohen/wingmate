@@ -89,6 +89,7 @@ def _chat(request: Request, session: Session) -> ChatService:
         deadline_s=state.settings.chat_deadline_s,
         insight=state.insight,
         tracing=state.tracing,
+        latest_timeout_s=state.settings.insight_latest_timeout_s,
     )
 
 

@@ -7,6 +7,7 @@ therapeutic structure the reply uses; the voice stays the same.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from app.agent.retrieval import Background, MemorySource, Source
 from app.depth import Depth
@@ -104,6 +105,50 @@ WRAP_UP_ADDITION = (
     "in this conversation; otherwise leave it null."
 )
 
+# The next talk: the first reply of a new part starts from what the last talks left, without
+# reading it out. The background is never quoted and never called a summary or a record.
+OPENING_RULES = (
+    "This is the first reply of a new talk. Open warmly, in your own words, and let the person "
+    "know "
+    "this is a safe space to come back to. If an open task is listed in the background, ask gently "
+    "how it went, in one question, and let the person decide how much to say. Do not bring up the "
+    "topics of the last talk unless the person does."
+)
+TASK_REPORT_RULES = (
+    "An open task from earlier this week is in the background. If in this message the person "
+    "clearly says how it went, set task_report: done if they did it, skipped if they did not do it "
+    "or do not want to. Otherwise leave task_report null."
+)
+BACKGROUND_NEVER_READ = (
+    "Background from the last talks. Use it only to understand the person. Never read it aloud, "
+    "never quote it, and never mention a summary, a record or notes."
+)
+
+
+@dataclass(frozen=True)
+class Opening:
+    """What the next talk starts from, as the first reply of a part needs it (see app.agent.graph).
+
+    topics and feelings come from the last part's summary; task is the week's open task, if any.
+    feelings are the Hebrew labels, so the reply never sees an id.
+    """
+
+    topics: str
+    feelings: Sequence[str]
+    task: str | None
+
+
+def opening_block(opening: Opening) -> str:
+    lines = [BACKGROUND_NEVER_READ]
+    if opening.topics:
+        lines.append(f"Topics of the last talk: {opening.topics}")
+    if opening.feelings:
+        lines.append("Feelings noticed in the last talk: " + ", ".join(opening.feelings))
+    if opening.task:
+        lines.append(f"Open task from earlier this week: {opening.task}")
+    return "\n".join(lines)
+
+
 NO_SOURCES_RULES = (
     "There are no sources for this message. Do not give advice: listen, reflect what the user "
     "said and ask one question. Set gives_advice to false and cite nothing."
@@ -188,12 +233,15 @@ def system_prompt(
     wrap_up: bool = False,
     listen_phase: Phase | None = None,
     missing: Sequence[Slot] = (),
+    opening: Opening | None = None,
+    first_turn: bool = False,
 ) -> str:
     """The persona, the depth of this message, and what the reply may use.
 
     sources are what the reply may cite. memories are the user's memories as context only: a
     light reply gets its memories this way and never cites them. listen_phase and missing come from
-    the listen-first state of the part; they only count in a deep message.
+    the listen-first state of the part; they only count in a deep message. opening is the next-talk
+    background of the part; first_turn is True for the part's first reply, which opens the talk.
     """
     parts = [PERSONA, LIGHT_ADDITION if depth is Depth.LIGHT else DEEP_ADDITION]
     listening = listening_addition(listen_phase, missing) if depth is Depth.DEEP else None
@@ -203,6 +251,12 @@ def system_prompt(
         parts.append(GENTLE_ADDITION)
     if wrap_up:
         parts.append(WRAP_UP_ADDITION)
+    if opening is not None:
+        parts.append(opening_block(opening))
+        if first_turn:
+            parts.append(OPENING_RULES)
+        if opening.task:
+            parts.append(TASK_REPORT_RULES)
     if memories:
         parts += [MEMORY_RULES, memories_block(memories)]
     if background:
