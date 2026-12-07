@@ -35,7 +35,7 @@ class AccountService:
         self._clock = clock
 
     def sign_up(
-        self, email: str, password: str, birth_date: date, email_consent: bool = False
+        self, email: str, password: str, birth_date: date, reminder_consent: bool = False
     ) -> User:
         now = self._clock()
         # The UTC date is used for everyone, so the age answer does not depend on the server's zone.
@@ -49,7 +49,7 @@ class AccountService:
             birth_year=birth_date.year,  # the only part of the birth date that is stored
             consent_at=now,
             terms_version=TERMS_VERSION,
-            email_consent=email_consent,  # a separate box: the terms do not ask for it
+            reminder_consent=reminder_consent,  # never set by accepting the Terms
             is_synthetic=False,
             created_at=now,
         )

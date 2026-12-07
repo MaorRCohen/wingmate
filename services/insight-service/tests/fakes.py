@@ -38,11 +38,12 @@ class FakeSessionClient:
         self.memory_error: Exception | None = None
         self.paused_error: Exception | None = None
         self.on_transcript: Callable[[], None] | None = None
-        self.candidates: list[ReminderCandidate] = []  # the users who ticked the email box
+        self.candidates: list[ReminderCandidate] = []  # the users who turned reminders on
         self.emails: dict[uuid.UUID, str] = {}  # their addresses, read only at send time
         self.candidates_error: Exception | None = None
         self.email_error: Exception | None = None
         self.email_requests: list[uuid.UUID] = []
+        self.purposes: list[str] = []
 
     def transcript(self, part_id: uuid.UUID) -> PartTranscript:
         self.transcript_calls.append(part_id)
@@ -70,8 +71,9 @@ class FakeSessionClient:
             raise self.candidates_error
         return list(self.candidates)
 
-    def user_email(self, user_id: uuid.UUID) -> str | None:
+    def user_email(self, user_id: uuid.UUID, purpose: str = "reminder") -> str | None:
         self.email_requests.append(user_id)
+        self.purposes.append(purpose)
         if self.email_error is not None:
             raise self.email_error
         return self.emails.get(user_id)

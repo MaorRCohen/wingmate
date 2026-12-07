@@ -531,7 +531,7 @@ def test_a_user_without_consent_gets_nothing_and_no_address_is_asked_for(
     engine: Engine,
     mailer: MemoryMailer,
 ):
-    sessions.candidates = []  # session-service lists only the users who ticked the box
+    sessions.candidates = []  # session-service lists only the users who turned reminders on
 
     reminders.run()
 
@@ -556,6 +556,7 @@ def test_the_address_is_read_at_send_time_and_stored_nowhere(
     reminders.run()
 
     assert sessions.email_requests == [USER_ID]
+    assert sessions.purposes == ["reminder"]
     assert mailer.sent[0].to == ADDRESS
     assert mailer.sent[0].subject == SUBJECT
     with engine.connect() as connection:

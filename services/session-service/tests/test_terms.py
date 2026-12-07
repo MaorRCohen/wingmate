@@ -1,17 +1,16 @@
 from fastapi.testclient import TestClient
 
-# The exact text the product owner approved. Changing it means a new TERMS_VERSION. The email
-# section is a draft until the product owner approves it.
+# The exact text the product owner approved. Changing it means a new TERMS_VERSION.
 APPROVED_TERMS_TEXT = (
     "Wingmate is only for people aged 18 or older. By creating an account, you confirm that you "
     "are at least 18 and that the date of birth you entered is true. If you provide false age "
     "information, you are responsible for that misrepresentation, and Wingmate is not responsible "
     "for use of the service in breach of this requirement. If we learn that an account belongs to "
     "someone under 18, we will close it and delete its data. "
-    "Emails are optional and separate from these terms: you can leave the email box unticked when "
-    "you sign up. If you tick it, we may send you reminder emails, and a progress email when you "
-    "ask for one. A progress email may include details of your conversations, so tick the box only "
-    "if you are comfortable with that."
+    "Email reminders are optional and separate from accepting these Terms. If you tick the box, we "
+    "may send you reminder emails. You can turn them off at any time in your account settings. "
+    "Progress emails are separate: you must request each one, and we'll show you what it contains "
+    "before sending. A progress email may include personal information from your conversations."
 )
 
 

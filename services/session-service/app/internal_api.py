@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, Request
@@ -141,7 +142,7 @@ def part_transcript(part_id: uuid.UUID, request: Request, session: SessionDep) -
 
 @router.get("/reminder-candidates", response_model=list[ReminderCandidateOut])
 def reminder_candidates(request: Request, session: SessionDep) -> list[ReminderCandidateOut]:
-    """The users who ticked the email box, with what insight-service's reminder rules need.
+    """The users who turned reminder emails on, with what insight-service's reminder rules need.
 
     Read-only: no week row is created here, so a user with no week yet reads as 50 minutes left.
     A user who is being deleted is left out. No email address is in the answer (see user_email).
@@ -150,7 +151,7 @@ def reminder_candidates(request: Request, session: SessionDep) -> list[ReminderC
     zone = ZoneInfo(request.app.state.settings.week_timezone)
     users = session.scalars(
         select(User)
-        .where(User.email_consent.is_(True), User.deleting_at.is_(None))
+        .where(User.reminder_consent.is_(True), User.deleting_at.is_(None))
         .order_by(User.created_at, User.id)
     ).all()
     candidates = []
@@ -180,11 +181,22 @@ def reminder_candidates(request: Request, session: SessionDep) -> list[ReminderC
 
 
 @router.get("/users/{user_id}/email", response_model=EmailOut)
-def user_email(user_id: uuid.UUID, session: SessionDep) -> EmailOut:
-    """The address of a user who ticked the email box. insight-service asks at send time and does
-    not keep it. 404 for everyone else: no box, an unknown user, or a user being deleted."""
+def user_email(
+    user_id: uuid.UUID,
+    session: SessionDep,
+    purpose: Literal["reminder", "progress"],
+) -> EmailOut:
+    """The address of a user, for one purpose. insight-service asks at send time, never keeps it.
+
+    - reminder: only for a user with reminder_consent. 404 for anyone else: reminders off, an
+      unknown user, or a user being deleted.
+    - progress: not yet (progress emails come in a later PR), so always 404.
+    Any other purpose is a 422.
+    """
+    if purpose == "progress":
+        raise HTTPException(status_code=404, detail="No progress email is available yet")
     user = session.get(User, user_id)
-    if user is None or user.deleting_at is not None or not user.email_consent:
+    if user is None or user.deleting_at is not None or not user.reminder_consent:
         raise HTTPException(status_code=404, detail="No email for this user")
     return EmailOut(email=user.email)
 

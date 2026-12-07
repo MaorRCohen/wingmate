@@ -33,7 +33,7 @@ from wingmate_common.migrations import (
     schema_differences,
 )
 
-HEAD = "003_email_consent"
+HEAD = "003_reminder_consent"
 MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
 
 
@@ -109,15 +109,15 @@ def test_an_existing_server_schema_is_stamped_at_the_baseline_and_keeps_its_rows
     assert revisions(engine) == [HEAD]
     assert {"is_premium"} <= columns(engine, "user")
     assert {"time_notice_shown"} <= columns(engine, "week")
-    assert {"email_consent"} <= columns(engine, "user")
+    assert {"reminder_consent"} <= columns(engine, "user")
     with engine.connect() as connection:
         row = connection.execute(
-            text(f'SELECT id, email, is_premium, email_consent FROM {SCHEMA}."user"')
+            text(f'SELECT id, email, is_premium, reminder_consent FROM {SCHEMA}."user"')
         ).one()
     assert row.id == user_id
     assert row.email == NOA_EMAIL
     assert row.is_premium is False
-    assert row.email_consent is False  # an existing account has not ticked the email box
+    assert row.reminder_consent is False  # an existing account has not ticked the email box
 
 
 def test_langgraphs_own_tables_do_not_stop_the_stamp_or_show_as_drift(engine: Engine):
@@ -149,7 +149,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "004_fails"
-down_revision = "003_email_consent"
+down_revision = "003_reminder_consent"
 branch_labels = None
 depends_on = None
 

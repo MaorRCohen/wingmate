@@ -29,8 +29,15 @@ class SignupIn(_RequestBody):
     birth_date: date
     confirm_18: Literal[True]
     consent: Literal[True]
-    # Optional: the box for reminder and progress emails. Unticked (false) when left out.
-    email_consent: bool = False
+    # Reminder emails are on only when this is true. Accepting the Terms never turns them on. Leave
+    # it out (false) to start with reminders off; PATCH /me/email-preferences changes it later.
+    reminder_consent: bool = Field(
+        default=False,
+        description=(
+            "Turns on reminder emails. Optional, false by default. Accepting the Terms alone "
+            "never enables emails."
+        ),
+    )
 
 
 class LoginIn(_RequestBody):
@@ -246,6 +253,17 @@ class ReminderCandidateOut(BaseModel):
 
 class EmailOut(BaseModel):
     email: str
+
+
+class EmailPreferencesIn(_RequestBody):
+    reminders: bool = Field(
+        description="True turns reminder emails on; False turns them off. Accepting the Terms "
+        "alone never turns them on."
+    )
+
+
+class EmailPreferencesOut(BaseModel):
+    reminders: bool
 
 
 class PartTranscriptOut(BaseModel):

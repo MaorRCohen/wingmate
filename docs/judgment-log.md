@@ -55,7 +55,9 @@ Each row: what the AI suggested, what was decided, and why.
 |---|---|---|
 | — | An outbox table in insight-service: the hourly heartbeat writes a row, and the row is sent in the send window; pending until it is sent, skipped or failed | The chat never waits for mail; retries and the history sit in one table |
 | — | The address is read from session-service at send time and never stored in insight | One place holds personal data; a deleted or withdrawn user cannot be emailed from an old copy |
-| — | Email is an optional box at signup, unticked by default, separate from the terms; the terms say what emails may contain (a progress email may show conversation details) | Accepting the terms is not a consent to mail; the person chooses |
+| — | Reminder consent is its own flag, set only by the optional box at signup or the settings switch (`PATCH /me/email-preferences`); accepting the Terms never sets it. The consent covers reminders only | Accepting the terms is not a consent to mail; the person chooses, and can change it at any time |
+| — | Progress emails are not covered by reminder consent: each one is requested, and the person sees what it contains before it is sent | A progress email may contain personal information from conversations, so each one needs a fresh choice |
+| — | The internal address endpoint takes a purpose: `reminder` needs reminder consent; `progress` answers 404 until PR 2b; any other purpose is a 422 | An address is given for one stated purpose, never as a general lookup |
 | — | Triggers: 24 h after the last conversation (after signup if never talked), and 24 h before the week resets; only with 10 minutes or more left | Covers someone who never came back, and a natural moment before the reset |
 | — | At most 2 per week window, 48 h apart; after 2 unanswered in a row one per 14 days, after 3 or more one per 30 days; any conversation resets the pace | Bounded noise and pressure; the door stays open |
 | — | "Answered" = any message after the reminder | Coming back at any time is an answer; no extra state needed |

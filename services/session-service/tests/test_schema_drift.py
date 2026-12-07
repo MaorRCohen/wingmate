@@ -58,7 +58,7 @@ def test_a_head_schema_differs_only_by_what_the_later_revisions_add_and_passes(
     assert result.returncode == 0, result.stdout + result.stderr
     assert "covered by a revision: extra column user.is_premium" in result.stdout
     assert "covered by a revision: extra column week.time_notice_shown" in result.stdout
-    assert "covered by a revision: extra column user.email_consent" in result.stdout
+    assert "covered by a revision: extra column user.reminder_consent" in result.stdout
     assert "NOT covered" not in result.stdout
 
 

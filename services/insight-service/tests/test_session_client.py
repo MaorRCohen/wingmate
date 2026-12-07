@@ -157,10 +157,19 @@ def test_the_reminder_candidates_are_read_with_the_token_and_parsed():
     )
 
 
-def test_a_users_address_is_read_at_send_time_with_the_token():
+def test_a_users_address_is_read_at_send_time_with_the_token_and_its_purpose():
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.headers["X-Internal-Token"] == TEST_INTERNAL_TOKEN
         assert request.url.path == f"/internal/users/{USER_ID}/email"
+        assert request.url.params["purpose"] == "reminder"
+        return httpx.Response(200, json={"email": "noa@example.com"})
+
+    assert client_with(handler).user_email(USER_ID, purpose="reminder") == "noa@example.com"
+
+
+def test_the_reminder_is_the_default_purpose_for_an_address():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.params["purpose"] == "reminder"
         return httpx.Response(200, json={"email": "noa@example.com"})
 
     assert client_with(handler).user_email(USER_ID) == "noa@example.com"

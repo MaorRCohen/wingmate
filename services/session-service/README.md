@@ -2,7 +2,7 @@
 
 Owns the `session` schema (Postgres). The migrations in `migrations/versions/` are the only source of that schema: the app never creates tables. LangGraph's checkpointer and memory store create their own tables in the same schema when the app starts; Alembic and the drift check leave those alone (`LANGGRAPH_TABLES` in `app/db.py`).
 
-Revisions: `001_baseline` is main's schema as the server has it (the EC2 database is stamped at it, not re-created). `002_time_notice_and_premium` adds `user.is_premium` and `week.time_notice_shown`. `003_email_consent` adds `user.email_consent` (the email box at signup). `user.deleting_at` is in the baseline, because main already has it.
+Revisions: `001_baseline` is main's schema as the server has it (the EC2 database is stamped at it, not re-created). `002_time_notice_and_premium` adds `user.is_premium` and `week.time_notice_shown`. `003_reminder_consent` adds `user.reminder_consent` (the reminder box at signup, or PATCH `/me/email-preferences`). `user.deleting_at` is in the baseline, because main already has it.
 
 ## Setup
 

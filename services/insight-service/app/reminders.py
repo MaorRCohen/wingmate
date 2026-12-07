@@ -13,7 +13,7 @@ The rules (decided in docs/judgment-log.md, 12-07):
 - A failed send is retried on the next pass, up to 3 attempts; after that the row is failed.
 
 Two steps run on every pass of the heartbeat (hourly):
-1. Queue: for each user who ticked the email box, if a reminder is due and the rules allow it, one
+1. Queue: for each user who turned reminders on, if a reminder is due and the rules allow it, one
    pending row is written (unless the user already has a pending one or the day's row exists).
 2. Send: in the send window only, each pending row is checked against the rules as they are at
    that moment, the address is read from session-service, and the email is sent.
@@ -200,7 +200,7 @@ class Reminders:
             if user_is_deleted(self._engine, queued.user_id):
                 continue  # the row goes with the user's delete; nothing is sent
             try:
-                address = self._sessions.user_email(queued.user_id)
+                address = self._sessions.user_email(queued.user_id, purpose=KIND)
             except SessionUnavailable as exc:
                 self._attempt_failed(queued, type(exc).__name__, counts)
                 continue

@@ -55,7 +55,7 @@ class ClosedWeek(BaseModel):
 
 
 class ReminderCandidate(BaseModel):
-    """A user who ticked the email box, with what the reminder rules need. No address."""
+    """A user who turned reminder emails on, with what the reminder rules need. No address."""
 
     user_id: uuid.UUID
     registered_at: datetime
@@ -112,10 +112,13 @@ class SessionClient:
         response = self._send("GET", "/internal/reminder-candidates")
         return [ReminderCandidate.model_validate(item) for item in response.json()]
 
-    def user_email(self, user_id: uuid.UUID) -> str | None:
-        """The address of a user who ticked the email box, read at send time. None when there is
-        none (session-service answers 404 for no box, an unknown user, or a user being deleted)."""
-        response = self._request("GET", f"/internal/users/{user_id}/email")
+    def user_email(self, user_id: uuid.UUID, purpose: str = "reminder") -> str | None:
+        """The address of a user, read at send time, for one purpose. None when session-service has
+        none for it (404: reminders off, an unknown user, a user being deleted, or a purpose it does
+        not offer yet)."""
+        response = self._request(
+            "GET", f"/internal/users/{user_id}/email", params={"purpose": purpose}
+        )
         if response.status_code == 404:
             return None
         if not response.is_success:
