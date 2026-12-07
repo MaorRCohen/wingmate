@@ -34,3 +34,16 @@ Each row: what the AI suggested, what was decided, and why.
 | Learn from outcomes automatically | No. Log no_help now; "what helped / didn't" as personal memory in insight-service; manual tuning after the demo | Behaviour changes in a therapeutic app need a human |
 | Slot mismatches 10/12: stop / retune prompt | One round only: temperature 0 (noise was the root cause), definitions instead of examples, 6 holdout sentences; stop after this round whatever the score | Avoid overfitting to 12 sentences |
 | temperature 0 for a deterministic classifier | Removed: Bedrock rejects temperature for this model. Added a real-Bedrock classifier smoke step to Deploy | The fail-safe hid the failure; CI uses fakes, so only a real call after deploy catches it |
+
+## 12-07: insight-service and the personal ranking
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| Summary as one free-text paragraph | Structured form: topics, feelings from a closed list, card ids, tips. The week summary is the union of the parts, with no model | Checkable in code; no names kept; the cards can be ranked |
+| Feelings: negative ones only | 16 feelings in wingmate_common: 8 hard, 7 good, and unclear, each with a Hebrew label. Positive feelings are included (Keltner & Bonanno 1997: laughter during bereavement) | A talk mixes hard and good; a hard-only list reads every mixed talk as only hard |
+| Show the part summary to the user (FR6) | Internal only, for the agent and the team. The next talk opens from it without reading it aloud or calling it a summary | A summary read back feels like a report about the person |
+| Weekly summary email (FR9) | No weekly email. A progress email after four weeks of talks, on request | An email nobody asked for is a report; asking keeps the user in charge |
+| Summaries pulled by a poll only / pushed by notice only | Notices push the work; an hourly heartbeat fills what a lost notice missed (parts and week closes) | A lost notice must not lose a summary; the heartbeat is cheap and idempotent |
+| "Learn from outcomes automatically: no" (06-12) | Superseded. Helped and not-helped cards become personal memory, plus a small personal ranking: ±0.04, only reordering cards already chosen | The user's own choices, not a model's; bounded so it can never hide a card or lift weak evidence |
+| Tips in shared guidance | The user's tips go into their own memory, marked "from you" | They are the user's words, about the user |
+| Account delete: remove rows, then ignore later writes | Tombstone plus a per-user lock: every write checks the tombstone in its own transaction | A summary in flight must not bring data back after a delete |

@@ -10,7 +10,7 @@
 
 ## 2. The solution (demo scope)
 
-- **Does:** starts with an open get-to-know questionnaire at the user's own pace — at least 10 questions, then the user can skip and come back to continue it any time; questions are open-ended so users can express themselves in their own words (as in expressive-writing research), and ordered from easy, mostly short answers to deeper ones; each answer is mapped to research findings · gives you a weekly budget of 50 minutes of conversation that you can use in one sitting or in parts; you can pause at any time and get a short summary, and always continue later that week · each conversation follows research-backed methods for loneliness and cites its sources (RAG over loneliness-treatment research, research on AI in mental-health support, and our own answer-to-research mapping); if the library has no source, it searches the web and tells you the answer comes from external sources · when the 50 minutes are used up, it closes the week with a summary, updates what it knows about you, and sets one small real-world task until the next talk (e.g. "message one old friend") · opens the next talk by asking how the task went · if more than 24 hours pass and there are minutes left, sends a reminder email · once a week, on a fixed day, resets the 50 minutes and sends a weekly summary · "What I Know About You" page to view, edit or delete anything it learned.
+- **Does:** starts with an open get-to-know questionnaire at the user's own pace — at least 10 questions, then the user can skip and come back to continue it any time; questions are open-ended so users can express themselves in their own words (as in expressive-writing research), and ordered from easy, mostly short answers to deeper ones; each answer is mapped to research findings · gives you a weekly budget of 50 minutes of conversation that you can use in one sitting or in parts; you can pause at any time and always continue later that week (each part gets an internal summary, which you do not see) · each conversation follows research-backed methods for loneliness and cites its sources (RAG over loneliness-treatment research, research on AI in mental-health support, and our own answer-to-research mapping); if the library has no source, it searches the web and tells you the answer comes from external sources · when the 50 minutes are used up, it closes the week, updates what it knows about you, and sets one small real-world task until the next talk (e.g. "message one old friend") · opens the next talk warmly and asks how the task went · if more than 24 hours pass and there are minutes left, sends a reminder email · once a week, on a fixed day, resets the 50 minutes · there is no weekly email; after four weeks of talks you can ask for a progress email · "What I Know About You" page to view, edit or delete anything it learned.
 - **Distress support:** on a possible safety risk, stops the conversation and directs you to human help (e.g. ERAN 1201).
 - **Does NOT:** present itself as a licensed therapist · diagnose or prescribe medication · replace emergency or crisis services · connect to your email, calendar or social apps · sell data or show ads · handle payments or organization accounts (business model only, not in the demo).
 
@@ -44,14 +44,14 @@ flowchart LR
   S --> W[Web search API]
   S -.traces.-> LF[Langfuse]
   N -.traces.-> LF
-  N --> E[Email: reminders + weekly summary]
+  N --> E[Email: reminders + progress email on request]
   S & N & K --> DB[(Postgres + pgvector)]
 ```
 
 | Service | Responsibility | Owns |
 |---|---|---|
 | **session-service** | Serves the UI; the conversation as a LangGraph agent: safety check → retrieve memories + research → web search fallback (marked as external) → respond with citations; tracks the weekly 50-minute budget; LangGraph's built-in memory keeps the conversation state (pause / continue) and what it learned about the user | Users, weeks, parts, LangGraph checkpoints and memory store, citations, risk alerts |
-| **insight-service** | Summarizes each paused part; when the week closes, updates what is known about the user and sets the next task; scheduled jobs: 24-hour reminders, weekly reset and summary, retry of any summary that failed | Summaries, tasks, scheduled jobs, outgoing emails |
+| **insight-service** | Summarizes each paused part (internal: for the agent and the team, never shown to the user); when the week closes, writes the week's summary and task; keeps the user's card preferences and the next talk's context; scheduled jobs: 24-hour reminders, weekly reset, a heartbeat that retries missed summaries and week closes, progress email on request | Summaries, tasks, user preferences, scheduled jobs, outgoing emails |
 | **knowledge-service** | The questionnaire and the research library: stores answers, maps each answer to research findings, and serves research search (RAG) | Questions, answers, answer-to-research mapping, research library with vector search |
 
 All HTTP errors use one structured format: `{ "error": { "code", "message", "request_id" } }`.
@@ -68,10 +68,10 @@ Design note: inspired by OpenClaw (open-source personal agent) — its "heartbea
 | FR3 | Each questionnaire answer is mapped to research findings and stored as part of the user's picture |
 | FR4 | One persona (a friend who is also a therapist) answers every message. When the message needs the library (relationships, meeting people, groups, loneliness, emotions), it responds with research-backed methods and cites ≥ 1 source (research library or the user's own history); if none is found, it searches the web and tells the user the answer comes from external sources. A light message (small talk, thanks, greetings, off-topic) uses memories only, with no research and no citations. Depth (light or deep) only changes how much therapeutic structure the reply uses. The distress protocol runs for every message. In every reply where it fits, the persona conveys that this is a safe space, in varied words; it never mentions minutes, the budget, payment or Premium (the app shows those) |
 | FR5 | Weekly budget of 50 minutes, usable in parts; minutes left are shown during the conversation. At 10 minutes or less, a one-time notice tells the user (non-Premium users get a light link to Premium, unless a risk alert came up in the part). In the last minutes the agent wraps up: it summarizes and agrees with the user on one small real-world task, kept for the next talk. Premium is a demo flag only; there is no payment |
-| FR6 | While minutes remain, the user can pause at any time and gets a short summary of the part; they can always continue later that week. When the 50 minutes are used up, the week closes with a summary, an update of what the system knows, and one small real-world task. The reply that uses up the minutes carries a fixed, short week-end message with the user's reset day; if a distress protocol fired in that part, no week-end message is sent and the help comes first |
-| FR7 | The next talk opens with the last summary and asks how the task went |
+| FR6 | While minutes remain, the user can pause at any time and always continue later that week. Each part gets a short summary for the agent and the team; the user does not see it. When the 50 minutes are used up, the week closes with a week summary for the team, an update of what the system knows, and one small real-world task. The reply that uses up the minutes carries a fixed, short week-end message with the user's reset day; if a distress protocol fired in that part, no week-end message is sent and the help comes first |
+| FR7 | The next talk opens warmly, starting from the last summary (never read aloud, never called a summary), and asks how the task went |
 | FR8 | Reminder email when 24+ hours pass with minutes left |
-| FR9 | On a fixed day each week: reset the 50 minutes and send a weekly summary |
+| FR9 | On a fixed day each week: reset the 50 minutes. No weekly email; after four weeks of talks, the user can ask for a progress email |
 | FR10 | "What I Know About You" page: view, edit and delete anything learned, with source and date; delete account removes everything |
 | FR11 | Distress protocol: on a risk sign, stop the conversation and show human help (ERAN 1201) |
 | FR12 | Conversation history: list past weeks, read a week's conversation (read-only, with citations), and delete a week's conversation |
@@ -103,8 +103,9 @@ erDiagram
   USER ||--o{ WEEK : has
   WEEK ||--o{ PART : contains
   PART ||--o{ CITATION : cites
-  PART ||--o| SUMMARY : "summarized by"
-  WEEK ||--o| TASK : "closes with"
+  PART ||--o| PART_SUMMARY : "summarized by"
+  WEEK ||--o| WEEK_SUMMARY : "summarized by"
+  WEEK ||--o| WEEK_TASK : "closes with"
   USER ||--o{ NOTIFICATION : receives
   USER ||--o{ RISK_ALERT : triggers
 ```
@@ -122,9 +123,13 @@ erDiagram
 | **answer_finding** | answer_id, research_doc_id, finding (what the research says for this kind of answer) | knowledge-service |
 | **research_doc** | card_id, title, kind (research / team_knowledge), sources ([{label, url}]), finding, agent_can_offer, tags, types (understanding / solution; can be both), evidence_level (high / medium / low), study_design, sample_size, n_studies, mention_to_user, embedding (Cohere Embed multilingual v3), embed_model | knowledge-service |
 | **card_phrasing** | card_id, text (a way users talk about the card), embedding; a card scores by its best phrasing | knowledge-service |
-| **summary** | part_id or week_id, text, created_at | insight-service |
-| **task** | week_id, text, status (open / done / skipped), user_report | insight-service |
-| **notification** | user_id, type (reminder / weekly summary), sent_at | insight-service |
+| **part_summary** | part_id, week_id, user_id, topics (short, Hebrew, no names), feelings (ids from the closed list), helped_cards, not_helped_cards (card ids), user_tips, skipped_llm, created_at. Internal: the user does not see it | insight-service |
+| **week_summary** | week_id, user_id, feelings, helped_cards, not_helped_cards: the union of the week's parts (no model), created_at | insight-service |
+| **week_task** | week_id, user_id, text, status (open / done / skipped), user_report (the user's own words), created_at | insight-service |
+| **deleted_user** | user_id, deleted_at: a tombstone written by account delete. Every insert for the user checks it under the user's lock | insight-service |
+| **feelings** (code, not a table) | 16 in wingmate_common: 8 hard (sadness, loneliness, anger, fear and worry, shame, guilt, emptiness, longing), 7 good (joy, humor, relief, hope, calm, pride, closeness), and unclear. Each has a Hebrew label | wingmate_common |
+| **card preferences** (computed, not stored) | the user's helped and not-helped card ids, from their part summaries (the latest decides). They only order the research search, by ±0.04 | insight-service, used by knowledge-service |
+| **notification** | user_id, type (reminder / progress email), sent_at | insight-service |
 
 Conversation messages live in LangGraph checkpoints (by `langgraph_thread_id`). Each service has its own schema in one Postgres database; services never read each other's tables, only call each other's APIs.
 
