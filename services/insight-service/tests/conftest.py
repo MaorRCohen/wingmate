@@ -17,6 +17,7 @@ from app.db import SCHEMA, make_engine
 from app.factory import create_insight_app
 from app.migrate import migrate
 from app.summaries import SummaryService
+from app.weeks import WeekService
 from fakes import FakeSessionClient, FakeSummaryModel, FakeTracer
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -80,8 +81,13 @@ def summaries(
 
 
 @pytest.fixture
-def app(engine: Engine, summaries: SummaryService) -> FastAPI:
-    return create_insight_app(engine, summaries=summaries)
+def weeks(engine: Engine, sessions: FakeSessionClient, summaries: SummaryService) -> WeekService:
+    return WeekService(engine=engine, sessions=sessions, summaries=summaries, clock=lambda: NOW)
+
+
+@pytest.fixture
+def app(engine: Engine, summaries: SummaryService, weeks: WeekService) -> FastAPI:
+    return create_insight_app(engine, summaries=summaries, weeks=weeks)
 
 
 @pytest.fixture

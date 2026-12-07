@@ -49,6 +49,11 @@ class PausedPart(BaseModel):
     week_id: uuid.UUID
 
 
+class ClosedWeek(BaseModel):
+    user_id: uuid.UUID
+    week_id: uuid.UUID
+
+
 @dataclass(frozen=True)
 class FactIn:
     """One memory fact for session-service. `source` is "conversation" or "user" (a tip)."""
@@ -73,9 +78,21 @@ class SessionClient:
         response = self._send("GET", f"/internal/parts/{part_id}/transcript")
         return PartTranscript.model_validate(response.json())
 
-    def paused_parts(self, since: datetime) -> list[PausedPart]:
-        response = self._send("GET", "/internal/parts/paused", params={"since": since.isoformat()})
+    def paused_parts(
+        self, since: datetime | None = None, week_id: uuid.UUID | None = None
+    ) -> list[PausedPart]:
+        """The parts paused or closed since a time, or of one week. At least one is needed."""
+        params: dict[str, str] = {}
+        if since is not None:
+            params["since"] = since.isoformat()
+        if week_id is not None:
+            params["week_id"] = str(week_id)
+        response = self._send("GET", "/internal/parts/paused", params=params)
         return [PausedPart.model_validate(item) for item in response.json()]
+
+    def closed_weeks(self, since: datetime) -> list[ClosedWeek]:
+        response = self._send("GET", "/internal/weeks/closed", params={"since": since.isoformat()})
+        return [ClosedWeek.model_validate(item) for item in response.json()]
 
     def write_facts(self, user_id: uuid.UUID, facts: list[FactIn]) -> None:
         body = {

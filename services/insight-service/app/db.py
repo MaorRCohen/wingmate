@@ -81,7 +81,19 @@ class WeekTask(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid)
     text: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16))
+    # The user's own words about how the task went, when they said (see the report route).
+    user_report: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DeletedUser(Base):
+    """A tombstone: the user asked to delete the account. Nothing is written for this user after
+    it: every insert checks this table in the same transaction (see app.tombstone)."""
+
+    __tablename__ = "deleted_user"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    deleted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class WeekSummary(Base):

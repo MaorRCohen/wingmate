@@ -6,36 +6,52 @@ Synthetic data only (persona "Noa"). The card titles and texts are made up.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
 from app.model import ModelReply, ModelUsage, SummaryDraft, SummaryModelError
-from app.session_client import FactIn, PartTranscript, PausedPart, SessionUnavailable
+from app.session_client import ClosedWeek, FactIn, PartTranscript, PausedPart, SessionUnavailable
 
 
 class FakeSessionClient:
-    """Serves the transcripts and paused parts that tests set. An unknown part is unavailable."""
+    """Serves the transcripts, parts and weeks that tests set. An unknown part is unavailable.
+
+    on_transcript, when a test sets it, runs once right after the next transcript is read: that is
+    how a test puts something (a delete, say) in the middle of a summary.
+    """
 
     def __init__(self) -> None:
         self.transcripts: dict[uuid.UUID, PartTranscript] = {}
         self.paused: list[PausedPart] = []
+        self.closed: list[ClosedWeek] = []
         self.transcript_calls: list[uuid.UUID] = []
-        self.paused_since: list[datetime] = []
+        self.paused_since: list[datetime | None] = []
         self.memory_writes: list[FactIn] = []
         self.memory_error: Exception | None = None
         self.paused_error: Exception | None = None
+        self.on_transcript: Callable[[], None] | None = None
 
     def transcript(self, part_id: uuid.UUID) -> PartTranscript:
         self.transcript_calls.append(part_id)
         if part_id not in self.transcripts:
             raise SessionUnavailable("no transcript for this part")
-        return self.transcripts[part_id]
+        found = self.transcripts[part_id]
+        if self.on_transcript is not None:
+            hook, self.on_transcript = self.on_transcript, None
+            hook()
+        return found
 
-    def paused_parts(self, since: datetime) -> list[PausedPart]:
+    def paused_parts(
+        self, since: datetime | None = None, week_id: uuid.UUID | None = None
+    ) -> list[PausedPart]:
         self.paused_since.append(since)
         if self.paused_error is not None:
             raise self.paused_error
-        return list(self.paused)
+        return [part for part in self.paused if week_id is None or part.week_id == week_id]
+
+    def closed_weeks(self, since: datetime) -> list[ClosedWeek]:
+        return list(self.closed)
 
     def write_facts(self, user_id: uuid.UUID, facts: list[FactIn]) -> None:
         if self.memory_error is not None:

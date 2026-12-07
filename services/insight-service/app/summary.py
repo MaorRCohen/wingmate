@@ -11,11 +11,21 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from typing import Protocol
 
 from wingmate_common.feelings import feeling
 
 from app.model import SummaryDraft
 from app.session_client import FactIn, TranscriptMessage
+
+
+class PartSummaryLike(Protocol):
+    """What a week's rollup reads from a part's summary: a row of part_summary, or a stand-in."""
+
+    feelings: list[str]
+    helped_cards: list[int]
+    not_helped_cards: list[int]
+
 
 MIN_USER_MESSAGES = 2
 MAX_TIPS = 5
@@ -125,6 +135,25 @@ def memory_facts(summary: Summary, titles: dict[int, str], part_id: uuid.UUID) -
             )
         )
     return facts
+
+
+@dataclass(frozen=True)
+class WeekRollup:
+    feelings: list[str]
+    helped_cards: list[int]
+    not_helped_cards: list[int]
+
+
+def week_rollup(parts: Iterable[PartSummaryLike]) -> WeekRollup:
+    """The union of the week's part summaries, in order, each item once. No model is used."""
+    feelings: list[str] = []
+    helped: list[int] = []
+    not_helped: list[int] = []
+    for part in parts:
+        feelings += [item for item in part.feelings if item not in feelings]
+        helped += [item for item in part.helped_cards if item not in helped]
+        not_helped += [item for item in part.not_helped_cards if item not in not_helped]
+    return WeekRollup(feelings=feelings, helped_cards=helped, not_helped_cards=not_helped)
 
 
 def _fact(kind: str, prefix: str, title: str, part_id: uuid.UUID) -> FactIn:

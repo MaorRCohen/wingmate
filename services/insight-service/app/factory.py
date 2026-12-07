@@ -21,6 +21,7 @@ from wingmate_common import create_app
 from app.heartbeat import Heartbeat, run_heartbeat
 from app.internal_api import router as internal_router
 from app.summaries import SummaryService
+from app.weeks import WeekService
 
 SERVICE_NAME = "insight-service"
 STOP_WAIT_S = 5.0
@@ -30,6 +31,7 @@ def create_insight_app(
     engine: Engine,
     *,
     summaries: SummaryService,
+    weeks: WeekService,
     heartbeat: Heartbeat | None = None,
     heartbeat_interval_s: float = 0.0,
 ) -> FastAPI:
@@ -57,6 +59,7 @@ def create_insight_app(
     app = create_app(SERVICE_NAME, lifespan=lifespan)
     app.state.engine = engine
     app.state.summaries = summaries
+    app.state.weeks = weeks
     app.state.heartbeat_thread = None
     app.include_router(internal_router)
     return app

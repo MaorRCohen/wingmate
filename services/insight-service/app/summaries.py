@@ -4,6 +4,10 @@ The order is what keeps a part to one summary. A part that already has its row i
 (before any call). The row is inserted with ON CONFLICT DO NOTHING on part_id, so two summaries
 of the same part cannot both be saved. Memory comes after the row: if it fails, the summary stays.
 
+A deleted user is never written for: the check is made before the session call, and again in the
+insert's own transaction (app.tombstone), so a delete that lands while the summary is in flight
+leaves no row behind.
+
 A failure before the insert (session-service unavailable, a transcript that belongs to another
 user, the model failing) raises SummaryFailed and saves nothing. The heartbeat retries it.
 """
@@ -25,7 +29,7 @@ from sqlalchemy.orm import Session
 
 from app.db import PartSummary
 from app.model import ModelReply, SummaryModel, SummaryModelError
-from app.session_client import SessionClient, SessionUnavailable
+from app.session_client import PartTranscript, SessionClient, SessionUnavailable
 from app.summary import (
     MIN_USER_MESSAGES,
     Summary,
@@ -36,6 +40,7 @@ from app.summary import (
     skipped_summary,
     user_message_count,
 )
+from app.tombstone import Write, user_is_deleted, write_unless_deleted
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +51,7 @@ class Outcome(StrEnum):
     SAVED = "saved"  # the model made the summary
     SKIPPED = "skipped"  # a short part: saved with skipped_llm, no model call
     ALREADY = "already"  # this part already has its summary: nothing was done
+    DELETED = "deleted"  # the user is deleted: nothing was done
 
 
 class SummaryFailed(Exception):
@@ -75,6 +81,8 @@ class SummaryService:
         self._clock = clock
 
     def summarize(self, *, user_id: uuid.UUID, part_id: uuid.UUID, week_id: uuid.UUID) -> Outcome:
+        if user_is_deleted(self._engine, user_id):
+            return Outcome.DELETED
         if self._has_summary(part_id):
             return Outcome.ALREADY
         transcript = self._read_transcript(part_id, user_id)
@@ -87,7 +95,10 @@ class SummaryService:
             summary, reply = self._ask_model(messages)
         latency_ms = int((time.monotonic() - started) * 1000)
 
-        if not self._save(summary, user_id=user_id, part_id=part_id, week_id=week_id):
+        written = self._save(summary, user_id=user_id, part_id=part_id, week_id=week_id)
+        if written is Write.DELETED:
+            return Outcome.DELETED  # the user was deleted while the summary was in flight
+        if written is Write.CONFLICT:
             return Outcome.ALREADY  # a concurrent summary of this part won the insert
         self._remember(summary, user_id=user_id, part_id=part_id, messages=messages)
         self._report(summary, latency_ms=latency_ms, reply=reply)
@@ -97,7 +108,7 @@ class SummaryService:
         with Session(self._engine) as session:
             return bool(session.scalar(select(exists().where(PartSummary.part_id == part_id))))
 
-    def _read_transcript(self, part_id: uuid.UUID, user_id: uuid.UUID):
+    def _read_transcript(self, part_id: uuid.UUID, user_id: uuid.UUID) -> PartTranscript:
         try:
             transcript = self._sessions.transcript(part_id)
         except SessionUnavailable as exc:
@@ -106,7 +117,7 @@ class SummaryService:
             raise SummaryFailed("the transcript belongs to another user")
         return transcript
 
-    def _ask_model(self, messages) -> tuple[Summary, ModelReply]:
+    def _ask_model(self, messages: list) -> tuple[Summary, ModelReply]:
         try:
             reply = self._model.summarize(build_prompt(messages))
         except SummaryModelError as exc:
@@ -120,7 +131,7 @@ class SummaryService:
         user_id: uuid.UUID,
         part_id: uuid.UUID,
         week_id: uuid.UUID,
-    ) -> bool:
+    ) -> Write:
         row = {
             "id": uuid.uuid4(),
             "part_id": part_id,
@@ -142,10 +153,7 @@ class SummaryService:
             .on_conflict_do_nothing(index_elements=["part_id"])
             .returning(PartSummary.id)
         )
-        with Session(self._engine) as session:
-            saved_id = session.execute(statement).scalar_one_or_none()
-            session.commit()
-        return saved_id is not None
+        return write_unless_deleted(self._engine, user_id, statement)
 
     def _remember(
         self,
@@ -153,7 +161,7 @@ class SummaryService:
         *,
         user_id: uuid.UUID,
         part_id: uuid.UUID,
-        messages,
+        messages: list,
     ) -> None:
         """Writes the facts to session-service's memory. A failure is logged; the summary stays."""
         facts = memory_facts(summary, cited_titles(messages), part_id)

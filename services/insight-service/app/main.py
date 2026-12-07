@@ -11,6 +11,7 @@ from app.session_client import SessionClient
 from app.settings import Settings
 from app.summaries import SummaryService
 from app.tracing import SummaryTracing
+from app.weeks import WeekService
 
 
 def utc_now() -> datetime:
@@ -30,8 +31,10 @@ summaries = SummaryService(
     tracer=SummaryTracing.from_settings(settings),
     clock=utc_now,
 )
+weeks = WeekService(engine=engine, sessions=sessions, summaries=summaries, clock=utc_now)
 heartbeat = Heartbeat(
     summaries=summaries,
+    weeks=weeks,
     sessions=sessions,
     clock=utc_now,
     window=timedelta(days=settings.heartbeat_window_days),
@@ -39,6 +42,7 @@ heartbeat = Heartbeat(
 app = create_insight_app(
     engine,
     summaries=summaries,
+    weeks=weeks,
     heartbeat=heartbeat,
     heartbeat_interval_s=settings.heartbeat_interval_s,
 )
