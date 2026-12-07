@@ -87,6 +87,10 @@ class ChatState(TypedDict):
     # How the week's task went, as this turn's reply reports it (respond); None when not reported.
     task_report: str | None  # "done" or "skipped"
     task_report_text: str | None  # the user's own words for that report (the message that said it)
+    # The user's own card preferences for the part, taken with the next-talk context on its first
+    # message: {"helped": [ids], "not_helped": [ids]}. card_prefs_part says which part it is for.
+    card_prefs: dict | None
+    card_prefs_part: str | None
 
 
 RECENT_USER_MESSAGES = 3  # a short follow-up keeps the topic of the messages before it
@@ -127,6 +131,16 @@ def opening_of(state: ChatState) -> Opening | None:
         return None
     labels = [feeling(item).label for item in value.get("feelings", []) if _is_feeling(item)]
     return Opening(topics=value.get("topics") or "", feelings=labels, task=value.get("task"))
+
+
+def prefs_of(state: ChatState) -> tuple[list[int], list[int]]:
+    """The user's helped and not-helped cards for this message's part; empty for another part.
+
+    They order the research search and nothing else (see knowledge-service's search)."""
+    value = state.get("card_prefs")
+    if not value or state.get("card_prefs_part") != state.get("part_id"):
+        return [], []
+    return list(value.get("helped", [])), list(value.get("not_helped", []))
 
 
 def _is_feeling(item: str) -> bool:
@@ -321,12 +335,15 @@ def build_chat_graph(
             # While the persona is still listening, only the understanding cards may be used: no
             # solution card reaches the user before they have asked for help.
             listening = listening_now(state) in LISTENING_PHASES
+            helped, not_helped = prefs_of(state)
             found = gather(
                 knowledge,
                 settings,
                 user_id=state["user_id"],
                 query=query,
                 types=[UNDERSTANDING] if listening else None,
+                helped_cards=helped,
+                not_helped_cards=not_helped,
             )
             research, background = found.sources, found.background
         if state["depth"] == Depth.DEEP.value:

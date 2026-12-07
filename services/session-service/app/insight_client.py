@@ -16,6 +16,7 @@ PART_PAUSED_PATH = "/internal/parts/paused"
 WEEK_CLOSED_PATH = "/internal/weeks/closed"
 USER_PATH = "/internal/users/{user_id}"
 LATEST_PATH = "/internal/users/{user_id}/latest"
+CARD_PREFS_PATH = "/internal/users/{user_id}/card-prefs"
 TASK_PATH = "/internal/weeks/{week_id}/task"
 REQUEST_TIMEOUT_SECONDS = 5.0
 
@@ -57,6 +58,15 @@ class InsightClient:
         InsightUnavailable, and the caller goes on without it.
         """
         response = self._call("GET", LATEST_PATH.format(user_id=user_id), timeout_s=timeout_s)
+        body = response.json()
+        if not isinstance(body, dict):
+            raise InsightUnavailable("insight-service answered something other than an object")
+        return body
+
+    def card_prefs(self, user_id: uuid.UUID, *, timeout_s: float) -> dict[str, Any]:
+        """The user's own helped and not-helped cards: {"helped": [...], "not_helped": [...]}.
+        Same short timeout and failure rule as latest."""
+        response = self._call("GET", CARD_PREFS_PATH.format(user_id=user_id), timeout_s=timeout_s)
         body = response.json()
         if not isinstance(body, dict):
             raise InsightUnavailable("insight-service answered something other than an object")

@@ -7,6 +7,7 @@ nothing of that kind, and the questionnaire proxy answers 503.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import httpx
@@ -33,6 +34,9 @@ class ResearchHit(BaseModel):
     evidence_level: str
     chunk_text: str
     score: float  # cosine similarity to the query, 1.0 = identical direction
+    # The personal ranking's adjustment, from knowledge-service: +0.04, -0.04 or 0. Kept apart from
+    # the score, so the relevance floor still judges the similarity alone (see retrieval).
+    pref_bonus: float = 0.0
 
 
 class AnsweredQuestion(BaseModel):
@@ -49,16 +53,27 @@ class KnowledgeClient:
         )
 
     def search(
-        self, query: str, k: int, user_id: str, types: list[str] | None = None
+        self,
+        query: str,
+        k: int,
+        user_id: str,
+        types: list[str] | None = None,
+        helped_cards: Sequence[int] = (),
+        not_helped_cards: Sequence[int] = (),
     ) -> list[ResearchHit]:
         """The best research for the query, plus the research behind the user's answer findings.
 
         types limits the cards to those sharing one of the types. Sent only when there are some: an
-        empty list is no filter, so it is left out, as None is.
+        empty list is no filter, so it is left out, as None is. The user's helped and not-helped
+        cards are sent the same way: knowledge-service orders by them, it never adds or removes.
         """
         body: dict[str, Any] = {"query": query, "k": k, "user_id": user_id}
         if types:
             body["types"] = types
+        if helped_cards:
+            body["helped_cards"] = list(helped_cards)
+        if not_helped_cards:
+            body["not_helped_cards"] = list(not_helped_cards)
         response = self._send("POST", SEARCH_PATH, json=body)
         response.raise_for_status()
         return [ResearchHit.model_validate(item) for item in response.json()]

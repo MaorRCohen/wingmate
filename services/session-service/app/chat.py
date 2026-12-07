@@ -68,6 +68,22 @@ class ChatResult:
     time_notice: TimeNotice | None = None  # the one-time notice, when this reply is the first at 10
 
 
+def prefs_from(body: object) -> dict[str, list[int]]:
+    """insight-service's card-prefs answer, as the graph keeps it: whole card ids only. A broken
+    answer gives no preferences."""
+    empty: dict[str, list[int]] = {"helped": [], "not_helped": []}
+    if not isinstance(body, dict):
+        return empty
+
+    def ids(key: str) -> list[int]:
+        found = body.get(key) or []
+        if not isinstance(found, list):
+            return []
+        return [item for item in found if isinstance(item, int) and not isinstance(item, bool)]
+
+    return {"helped": ids("helped"), "not_helped": ids("not_helped")}
+
+
 def opening_from(latest: object) -> dict[str, Any] | None:
     """insight-service's /latest answer, as the graph keeps it. None when there is nothing to start
     from, or the answer is not the shape expected (a broken answer means no background)."""
@@ -141,6 +157,9 @@ class ChatService:
             # in the graph state for the part. A failed or slow insight-service means none.
             graph_input["opening"] = self._opening(user)
             graph_input["opening_part"] = str(part.id)
+            # The same moment and the same rule for the user's card preferences (see the search).
+            graph_input["card_prefs"] = self._card_prefs(user)
+            graph_input["card_prefs_part"] = str(part.id)
         remaining = self._deadline_s - (time.monotonic() - started)
         with run.attributes():
             state = self._run_before(
@@ -325,6 +344,15 @@ class ChatService:
             logger.warning("no next-talk context from insight-service (%s)", type(exc).__name__)
             return None
         return opening_from(latest)
+
+    def _card_prefs(self, user: User) -> dict[str, list[int]]:
+        """The user's helped and not-helped cards, or none. Never raises: the search goes on."""
+        try:
+            body = self._insight.card_prefs(user.id, timeout_s=self._latest_timeout_s)
+        except Exception as exc:
+            logger.warning("no card preferences from insight-service (%s)", type(exc).__name__)
+            return {"helped": [], "not_helped": []}
+        return prefs_from(body)
 
     def _report_task(self, part: Part, state: dict[str, Any]) -> None:
         """Sends the task report of a delivered reply to insight-service. Best effort: a failure
