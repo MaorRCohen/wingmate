@@ -21,6 +21,7 @@ from wingmate_common import create_internal_router
 
 from app.db import PartSummary, WeekTask
 from app.schemas import (
+    CardPrefsOut,
     LatestOut,
     LatestPartOut,
     OpenTaskOut,
@@ -29,7 +30,8 @@ from app.schemas import (
     WeekClosedIn,
 )
 from app.summaries import SummaryService
-from app.tombstone import forget_user
+from app.summary import card_preferences
+from app.tombstone import forget_user, user_is_deleted
 from app.weeks import WeekService
 
 logger = logging.getLogger(__name__)
@@ -96,6 +98,22 @@ def latest(user_id: uuid.UUID, request: Request) -> LatestOut:
         part=None if part is None else LatestPartOut(topics=part.topics, feelings=part.feelings),
         task=None if task is None else OpenTaskOut(week_id=task.week_id, text=task.text),
     )
+
+
+@router.get("/users/{user_id}/card-prefs", response_model=CardPrefsOut)
+def card_prefs(user_id: uuid.UUID, request: Request) -> CardPrefsOut:
+    """The user's own card preferences, from all their part summaries (the latest decides).
+    Empty for a user who is being deleted, or has no summaries."""
+    if user_is_deleted(request.app.state.engine, user_id):
+        return CardPrefsOut(helped=[], not_helped=[])
+    with Session(request.app.state.engine) as session:
+        parts = session.scalars(
+            select(PartSummary)
+            .where(PartSummary.user_id == user_id)
+            .order_by(PartSummary.created_at, PartSummary.id)
+        ).all()
+    prefs = card_preferences(parts)
+    return CardPrefsOut(helped=prefs.helped, not_helped=prefs.not_helped)
 
 
 @router.patch("/weeks/{week_id}/task", status_code=204)

@@ -41,6 +41,14 @@ class LatestOut(BaseModel):
     task: OpenTaskOut | None
 
 
+class CardPrefsOut(BaseModel):
+    """The user's own card preferences: the cards that helped them and the ones that did not,
+    from all their part summaries (the latest summary decides). Empty for a deleted user."""
+
+    helped: list[int]
+    not_helped: list[int]
+
+
 class TaskReportIn(BaseModel):
     """How the week's task went, as the user said it. user_report is the user's own words."""
 

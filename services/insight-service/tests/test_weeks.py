@@ -62,7 +62,9 @@ def test_closing_a_week_builds_its_summary_as_the_union_of_its_parts(
     (week,) = rows(db, WeekSummary)
     assert week.feelings == ["sadness", "hope"]
     assert week.helped_cards == [4]  # card 4 was cited in the second part only
-    assert week.not_helped_cards == [3, 4]  # each part's no_help message names its reply's card
+    # Each part's no_help message names its reply's card. Both parts share a fake time, so the
+    # order between them is not fixed: the set is what matters here.
+    assert sorted(week.not_helped_cards) == [3, 4]
 
 
 def test_the_task_is_the_agreed_task_of_the_latest_transcript_that_has_one(

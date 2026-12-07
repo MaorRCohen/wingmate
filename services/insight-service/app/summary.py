@@ -156,6 +156,32 @@ def week_rollup(parts: Iterable[PartSummaryLike]) -> WeekRollup:
     return WeekRollup(feelings=feelings, helped_cards=helped, not_helped_cards=not_helped)
 
 
+@dataclass(frozen=True)
+class CardPreferences:
+    helped: list[int]
+    not_helped: list[int]
+
+
+def card_preferences(parts: Iterable[PartSummaryLike]) -> CardPreferences:
+    """The user's own card preferences, from all their part summaries.
+
+    The parts are read oldest first, so the latest summary decides: a card that a later summary
+    lists as helped (or not helped) moves to that list and leaves the other one. Within one
+    summary, a card in both lists counts as not helped (the conversation's own evidence wins over
+    the model's guess).
+    """
+    helped: set[int] = set()
+    not_helped: set[int] = set()
+    for part in parts:
+        for card in part.helped_cards:
+            helped.add(card)
+            not_helped.discard(card)
+        for card in part.not_helped_cards:
+            not_helped.add(card)
+            helped.discard(card)
+    return CardPreferences(helped=sorted(helped), not_helped=sorted(not_helped))
+
+
 def _fact(kind: str, prefix: str, title: str, part_id: uuid.UUID) -> FactIn:
     text = (prefix + title)[:MEMORY_TEXT_MAX_CHARS]
     return FactIn(kind=kind, text=text, source_part_id=part_id)
