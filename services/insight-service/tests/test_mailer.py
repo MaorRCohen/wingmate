@@ -43,11 +43,10 @@ def test_ses_gets_one_plain_text_email_from_the_sender():
 def test_a_ses_failure_names_the_exception_type_and_not_the_address():
     client = Mock()
     client.send_email.side_effect = RuntimeError(f"rejected {ADDRESS}")
+    mailer = SesMailer(client, from_address="wingmate@example.com")
 
     with pytest.raises(MailError) as caught:
-        SesMailer(client, from_address="wingmate@example.com").send(
-            to=ADDRESS, subject=SUBJECT, body_text=BODY
-        )
+        mailer.send(to=ADDRESS, subject=SUBJECT, body_text=BODY)
 
     assert str(caught.value) == "RuntimeError"
     assert ADDRESS not in str(caught.value)
@@ -61,9 +60,15 @@ def test_log_mode_says_an_email_would_have_gone_and_nothing_about_who_or_what(
     LogMailer().send(to=ADDRESS, subject=SUBJECT, body_text=BODY)
 
     assert "email not sent" in caplog.text
-    assert str(len(BODY)) in caplog.text
+    assert f"subject {len(SUBJECT)} characters" in caplog.text
+    assert f"body {len(BODY)} characters" in caplog.text
     assert ADDRESS not in caplog.text
     assert BODY not in caplog.text
+
+
+def test_log_mode_refuses_an_empty_recipient_as_ses_would():
+    with pytest.raises(MailError, match="EmptyRecipient"):
+        LogMailer().send(to="", subject=SUBJECT, body_text=BODY)
 
 
 def test_the_memory_mailer_keeps_what_it_was_asked_to_send():

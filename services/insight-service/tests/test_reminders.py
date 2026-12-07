@@ -560,7 +560,8 @@ def test_the_address_is_read_at_send_time_and_stored_nowhere(
     assert mailer.sent[0].subject == SUBJECT
     with engine.connect() as connection:
         stored = connection.execute(text("SELECT * FROM insight.email_outbox")).all()
-    assert stored and ADDRESS not in repr(stored)
+    assert stored
+    assert ADDRESS not in repr(stored)
 
 
 def test_a_user_whose_consent_is_gone_by_send_time_is_skipped(

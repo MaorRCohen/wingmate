@@ -60,10 +60,18 @@ class SesMailer:
 
 
 class LogMailer:
-    """Log mode: says that an email would have gone, and its length. Nothing about who or what."""
+    """Log mode: writes that an email would have gone, with the lengths of its subject and body.
+    The recipient is only checked for presence, the way SES refuses an empty one: the address and
+    the text are never written."""
 
     def send(self, *, to: str, subject: str, body_text: str) -> None:
-        logger.info("email not sent (MAIL_MODE=log, %d characters)", len(body_text))
+        if not to:
+            raise MailError("EmptyRecipient")
+        logger.info(
+            "email not sent (MAIL_MODE=log): subject %d characters, body %d characters",
+            len(subject),
+            len(body_text),
+        )
 
 
 @dataclass

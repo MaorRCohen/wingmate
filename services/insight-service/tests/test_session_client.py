@@ -177,5 +177,7 @@ def test_an_address_call_that_fails_is_session_unavailable():
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(503, json={})
 
+    client = client_with(handler)
+
     with pytest.raises(SessionUnavailable):
-        client_with(handler).user_email(USER_ID)
+        client.user_email(USER_ID)
