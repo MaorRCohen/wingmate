@@ -62,7 +62,8 @@ def test_a_summary_is_recorded_with_counts_and_tokens_only():
     }
     assert observation["usage_details"] == {"input": 120, "output": 40}
     assert observation["model"] == "us.anthropic.claude-haiku-5-5"
-    assert "input" not in observation and "output" not in observation
+    assert "input" not in observation
+    assert "output" not in observation
 
 
 def test_a_skipped_summary_has_no_tokens_to_report():

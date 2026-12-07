@@ -61,8 +61,10 @@ def test_a_connection_failure_on_latest_is_unavailable():
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectTimeout("synthetic timeout", request=request)
 
+    client = client_with(handler)
+
     with pytest.raises(InsightUnavailable):
-        client_with(handler).latest(USER, timeout_s=2.0)
+        client.latest(USER, timeout_s=2.0)
 
 
 def test_the_task_report_is_patched_with_the_status_and_the_users_words():

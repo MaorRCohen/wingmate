@@ -98,18 +98,27 @@ def test_facts_are_posted_with_their_kind_source_and_part():
 
 
 @pytest.mark.parametrize("status", [404, 503])
-def test_an_error_answer_is_session_unavailable(status: int):
+def test_an_error_answer_to_the_transcript_is_session_unavailable(status: int):
     client = client_with(lambda request: httpx.Response(status, json={}))
 
     with pytest.raises(SessionUnavailable):
         client.transcript(uuid.uuid4())
+
+
+@pytest.mark.parametrize("status", [404, 503])
+def test_an_error_answer_to_the_memory_write_is_session_unavailable(status: int):
+    client = client_with(lambda request: httpx.Response(status, json={}))
+    fact = FactIn(kind="fact", text="x", source_part_id=uuid.uuid4())
+
     with pytest.raises(SessionUnavailable):
-        client.write_facts(USER_ID, [FactIn(kind="fact", text="x", source_part_id=uuid.uuid4())])
+        client.write_facts(USER_ID, [fact])
 
 
 def test_a_connection_error_is_session_unavailable():
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("synthetic network failure", request=request)
 
+    client = client_with(handler)
+
     with pytest.raises(SessionUnavailable):
-        client_with(handler).paused_parts(NOW)
+        client.paused_parts(NOW)

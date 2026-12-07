@@ -83,19 +83,24 @@ def test_a_reply_without_the_tool_answer_is_a_model_error():
         "usage": {"inputTokens": 1, "outputTokens": 1},
     }
 
+    model = BedrockSummaryModel(FakeConverseClient(text_only), model_id=MODEL_ID)
+
     with pytest.raises(SummaryModelError):
-        BedrockSummaryModel(FakeConverseClient(text_only), model_id=MODEL_ID).summarize("p")
+        model.summarize("p")
 
 
 def test_a_tool_answer_of_the_wrong_shape_is_a_model_error():
     bad = {**GOOD_INPUT, "helped_cards": "three"}
 
+    model = BedrockSummaryModel(FakeConverseClient(tool_answer(bad)), model_id=MODEL_ID)
+
     with pytest.raises(SummaryModelError):
-        BedrockSummaryModel(FakeConverseClient(tool_answer(bad)), model_id=MODEL_ID).summarize("p")
+        model.summarize("p")
 
 
 def test_a_bedrock_error_is_a_model_error():
     client = FakeConverseClient(error=RuntimeError("synthetic bedrock outage"))
+    model = BedrockSummaryModel(client, model_id=MODEL_ID)
 
     with pytest.raises(SummaryModelError):
-        BedrockSummaryModel(client, model_id=MODEL_ID).summarize("Synthetic prompt.")
+        model.summarize("Synthetic prompt.")
