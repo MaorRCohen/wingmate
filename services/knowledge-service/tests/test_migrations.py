@@ -7,6 +7,9 @@ legacy_models.py, which is what the EC2 database holds today (create_all, no ver
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 from alembic import command
 from sqlalchemy import inspect, text
@@ -25,9 +28,12 @@ from wingmate_common.migrations import (
     schema_differences,
 )
 
-HEAD = "003_card_phrasing"
+HEAD = "004_questionnaire_he"
 SYNTHETIC_USER = "noa-test"  # the persona used in tests; never real data
 SAVED_ANSWER = "Synthetic answer from Noa."
+QUESTIONS = json.loads(
+    (Path(__file__).resolve().parents[1] / "app" / "questions_he.json").read_text(encoding="utf-8")
+)
 
 
 def alembic_config(engine: Engine):
@@ -109,6 +115,23 @@ def seed_main_data(engine: Engine) -> int:
         return answer.id
 
 
+def execute(engine: Engine, sql: str) -> None:
+    with engine.begin() as connection:
+        connection.execute(text(sql))
+
+
+def question_count(engine: Engine) -> int:
+    return scalar(engine, f"SELECT count(*) FROM {SCHEMA}.question")
+
+
+def answer_count(engine: Engine) -> int:
+    return scalar(engine, f"SELECT count(*) FROM {SCHEMA}.answer")
+
+
+def question_columns(engine: Engine) -> set[str]:
+    return {column["name"] for column in inspect(engine).get_columns("question", schema=SCHEMA)}
+
+
 def placeholder_docs(engine: Engine) -> int:
     return scalar(
         engine,
@@ -161,7 +184,7 @@ def test_the_migrate_script_exits_0_when_current_and_1_when_a_migration_fails(
     assert "rolled back" in capsys.readouterr().err
 
 
-def test_an_existing_server_schema_is_stamped_and_keeps_its_saved_answers(engine: Engine):
+def test_an_existing_server_schema_is_stamped_and_its_placeholders_are_replaced(engine: Engine):
     build_main_schema(engine)
     answer_id = seed_main_data(engine)
     assert placeholder_docs(engine) == 3
@@ -169,10 +192,62 @@ def test_an_existing_server_schema_is_stamped_and_keeps_its_saved_answers(engine
     migrate(engine)
 
     assert revisions(engine) == [HEAD]
-    assert saved_answer_text(engine, answer_id) == SAVED_ANSWER
-    assert findings_of(engine, answer_id) == 0  # the findings went with the placeholder docs
-    assert placeholder_docs(engine) == 0
+    assert placeholder_docs(engine) == 0  # 002: the placeholder research docs
+    assert answer_count(engine) == 0  # 004: the answer to a placeholder question goes with it
+    assert findings_of(engine, answer_id) == 0
+    assert question_count(engine) == 99
     assert differences(engine, Base.metadata) == []
+
+
+def test_the_questionnaire_at_head_is_the_99_questions_in_the_file(engine: Engine):
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                f'SELECT "order", text_m, text_f, text_p, depth, is_required, source_no '
+                f'FROM {SCHEMA}.question ORDER BY "order"'
+            )
+        ).all()
+
+    expected = [
+        (
+            row["order"],
+            row["text_m"],
+            row["text_f"],
+            row["text_p"],
+            row["depth"],
+            row["order"] <= 5,
+            row["source_no"],
+        )
+        for row in QUESTIONS
+    ]
+    assert [tuple(row) for row in rows] == expected
+    assert scalar(engine, f"SELECT count(*) FROM {SCHEMA}.question WHERE is_required") == 5
+    assert scalar(engine, f"SELECT count(*) FROM {SCHEMA}.question WHERE text_m ~ '[A-Za-z]'") == 0
+
+
+def test_downgrading_the_questionnaire_keeps_the_questions_and_answers_in_one_text_column(
+    engine: Engine,
+):
+    execute(
+        engine,
+        f"INSERT INTO {SCHEMA}.answer (user_id, question_id, text, answered_at) "
+        f"SELECT '{SYNTHETIC_USER}', id, '{SAVED_ANSWER}', now() "
+        f'FROM {SCHEMA}.question WHERE "order" = 1',
+    )
+
+    command.downgrade(alembic_config(engine), "003_card_phrasing")
+
+    assert revisions(engine) == ["003_card_phrasing"]
+    assert "text" in question_columns(engine)
+    assert not {"text_m", "text_f", "text_p", "source_no"} & question_columns(engine)
+    assert question_count(engine) == 99
+    assert answer_count(engine) == 1
+
+    migrate(engine)
+
+    assert revisions(engine) == [HEAD]
+    assert question_count(engine) == 99
+    assert answer_count(engine) == 0  # the upgrade removes answers again, as the first run did
 
 
 def test_a_failing_migration_changes_nothing_and_leaves_the_schema_at_the_baseline(engine: Engine):

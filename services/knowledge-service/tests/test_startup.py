@@ -22,12 +22,18 @@ def test_startup_never_creates_the_schema(app, engine: Engine):
     assert inspect(engine).get_table_names(schema=SCHEMA) == []
 
 
-def test_startup_seeds_15_questions_and_the_29_library_cards(client: TestClient, db: Session):
-    assert db.scalar(select(func.count()).select_from(Question)) == 15
+def test_startup_seeds_the_29_library_cards_and_leaves_the_99_questions_alone(
+    client: TestClient, db: Session
+):
+    # The questions come from migration 004. Startup does not write to the question table.
+    assert db.scalar(select(func.count()).select_from(Question)) == 99
     assert db.scalar(select(func.count()).select_from(ResearchDoc)) == 29
-    assert db.scalar(
-        select(func.count()).select_from(ResearchDoc).where(ResearchDoc.card_id.is_(None))
-    ) == 0
+    assert (
+        db.scalar(
+            select(func.count()).select_from(ResearchDoc).where(ResearchDoc.card_id.is_(None))
+        )
+        == 0
+    )
 
 
 class UnavailableEmbedder:
@@ -46,7 +52,7 @@ def test_startup_survives_an_embedding_outage_and_seeds_research_on_next_start(
     outage_app = create_knowledge_app(engine=engine, embedder=UnavailableEmbedder())
     with TestClient(outage_app, headers=INTERNAL_HEADERS) as client:
         assert client.get("/health").status_code == 200
-        assert len(client.get("/questions").json()) == 15
+        assert len(client.get("/questions").json()) == 99
     assert db.scalar(select(func.count()).select_from(ResearchDoc)) == 0
 
     with TestClient(create_knowledge_app(engine=engine, embedder=embedder)):
@@ -55,11 +61,11 @@ def test_startup_survives_an_embedding_outage_and_seeds_research_on_next_start(
     assert db.scalar(select(func.count()).select_from(ResearchDoc)) == 29
 
 
-def test_restarting_does_not_duplicate_seed_data(app, db: Session):
+def test_restarting_does_not_duplicate_or_restore_questions(app, db: Session):
     with TestClient(app):
         pass
     with TestClient(app):
         pass
 
-    assert db.scalar(select(func.count()).select_from(Question)) == 15
+    assert db.scalar(select(func.count()).select_from(Question)) == 99
     assert db.scalar(select(func.count()).select_from(ResearchDoc)) == 29

@@ -48,9 +48,15 @@ class Question(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     order: Mapped[int] = mapped_column(Integer, unique=True)
-    text: Mapped[str] = mapped_column(Text)
+    # The same question in the three address forms: masculine, feminine, plural or neutral. The
+    # API returns one of them, chosen by the caller (see app/service.py question_text).
+    text_m: Mapped[str] = mapped_column(Text)
+    text_f: Mapped[str] = mapped_column(Text)
+    text_p: Mapped[str] = mapped_column(Text)
     depth: Mapped[str] = mapped_column(String(16))
     is_required: Mapped[bool] = mapped_column(Boolean)
+    # The question's number in the source list it was loaded from (app/questions_he.json).
+    source_no: Mapped[int] = mapped_column(Integer)
 
 
 class Answer(Base):
