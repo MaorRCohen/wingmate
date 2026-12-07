@@ -31,13 +31,26 @@ Rules:
 {FEELING_LIST}
 - helped_cards: the ids of the research cards (listed with the conversation) that the person said
   helped them. Only ids from that list. Use [] when none did.
-- user_tips: things the person did themselves that helped, rewritten in general words, in Hebrew,
-  at most {MAX_TIPS_IN_ANSWER}. No names, places or personal details. Use [] when there are none.
+- user_tips: things the person herself said she did and that helped her, rewritten in general words,
+  in Hebrew, at most {MAX_TIPS_IN_ANSWER}. No names, places or personal details. Use [] when there
+  are none. Each tip has message_index: the number in brackets of the USER message where she said
+  she did it. A suggestion the agent made is not a tip, so never give the number of an agent line.
+The conversation lines start with a number in brackets and the speaker: [n] user, or [n] agent.
 Do not add anything the conversation does not say."""
 
 
 class SummaryModelError(Exception):
     """The summary could not be made: the call failed, or the answer was not the expected shape."""
+
+
+class TipDraft(BaseModel):
+    """One tip as the model gives it: its text, and the number of the user message it came from.
+
+    The index may be missing: the code then drops the tip (see app.summary.checked_summary).
+    """
+
+    text: str = ""
+    message_index: int | None = None
 
 
 class SummaryDraft(BaseModel):
@@ -46,7 +59,7 @@ class SummaryDraft(BaseModel):
     topics: str = ""
     feelings: list[str] = Field(default_factory=list)
     helped_cards: list[int] = Field(default_factory=list)
-    user_tips: list[str] = Field(default_factory=list)
+    user_tips: list[TipDraft] = Field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -80,7 +93,20 @@ TOOL_CONFIG: dict[str, Any] = {
                             "helped_cards": {"type": "array", "items": {"type": "integer"}},
                             "user_tips": {
                                 "type": "array",
-                                "items": {"type": "string"},
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "text": {"type": "string"},
+                                        "message_index": {
+                                            "type": "integer",
+                                            "description": (
+                                                "The number in brackets of the user message "
+                                                "where she said she did it."
+                                            ),
+                                        },
+                                    },
+                                    "required": ["text", "message_index"],
+                                },
                                 "maxItems": MAX_TIPS_IN_ANSWER,
                             },
                         },
