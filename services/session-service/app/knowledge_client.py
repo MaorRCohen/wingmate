@@ -26,7 +26,8 @@ class KnowledgeUnavailable(Exception):
 
 
 class ResearchHit(BaseModel):
-    id: int
+    id: int  # the research_doc row
+    card_id: int | None = None  # the card in the library file: the id the insight summaries use
     title: str
     url: str | None
     evidence_level: str

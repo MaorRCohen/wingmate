@@ -105,7 +105,10 @@ class ChatService:
 
         careful_mode = part.careful_mode
         now = self._clock()
-        message = HumanMessage(content=text, additional_kwargs={"created_at": now.isoformat()})
+        message = HumanMessage(
+            content=text,
+            additional_kwargs={"created_at": now.isoformat(), "part_id": str(part.id)},
+        )
         run = self._tracing.start_run(user, part.week_id)
         deferred = DeferredCheckpointer(self._checkpointer)
         graph = self._build_graph(deferred)

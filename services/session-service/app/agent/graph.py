@@ -183,8 +183,8 @@ def build_chat_graph(
 ) -> CompiledStateGraph:
     """Compiles the graph. Every message gets created_at from the clock, so history can show it."""
 
-    def stamp() -> dict[str, str]:
-        return {"created_at": clock().isoformat()}
+    def stamp(state: ChatState) -> dict[str, str | None]:
+        return {"created_at": clock().isoformat(), "part_id": state.get("part_id")}
 
     def safety(state: ChatState) -> dict:
         *earlier, current = state["messages"]
@@ -209,9 +209,17 @@ def build_chat_graph(
         previous = Depth(state["depth"]) if same_part and state.get("depth") else None
         streak = state.get("light_streak", 0) if same_part else 0
         depth, streak = next_depth(previous, streak, assessment.depth)
+        # The user's message keeps the classifier's reaction (the transcript reads it). Same id, so
+        # the reducer replaces the stored message rather than adding one.
+        stamped = HumanMessage(
+            content=current.content,
+            id=current.id,
+            additional_kwargs={**current.additional_kwargs, "reaction": assessment.reaction.value},
+        )
         # Sources, background, memories, citations and advice are per message, so each turn
         # starts empty.
         return {
+            "messages": [stamped],
             "action": assessment.action.value,
             "level": assessment.level.value if assessment.level is not None else None,
             "depth": depth.value,
@@ -248,7 +256,7 @@ def build_chat_graph(
 
     def prompt_attack(state: ChatState) -> dict:
         text = PROMPT_ATTACK_TEXT  # fixed text, and no model call
-        message = AIMessage(content=text, additional_kwargs=stamp())
+        message = AIMessage(content=text, additional_kwargs=stamp(state))
         return {
             "messages": [*blocked_input_update(state), message],
             "reply": text,
@@ -259,7 +267,7 @@ def build_chat_graph(
         text = STOP_TEXT
         if state["level"] == Level.IMMINENT.value:
             text = f"{STOP_TEXT}\n{IMMINENT_LINE}"
-        message = AIMessage(content=text, additional_kwargs=stamp())
+        message = AIMessage(content=text, additional_kwargs=stamp(state))
         return {"messages": [*blocked_input_update(state), message], "reply": text}
 
     def retrieve(state: ChatState) -> dict:
@@ -339,7 +347,7 @@ def build_chat_graph(
             text, citations = OFF_LIMITS_TEXT, []
         message = AIMessage(
             content=text,
-            additional_kwargs={**stamp(), "citations": citations},
+            additional_kwargs={**stamp(state), "citations": citations},
         )
         # Advice counts only in the reply the user sees: not in a fallback, not when blocked.
         gave_advice = draft.gives_advice and verdict.feedback is None and not checked.blocked

@@ -196,3 +196,22 @@ class NewFactIn(_RequestBody):
 
 class NewFactsIn(_RequestBody):
     facts: list[NewFactIn] = Field(max_length=20)
+
+
+class TranscriptMessageOut(BaseModel):
+    """One message of a part, for insight-service. A user message has a reaction; a reply has the
+    card ids of its research citations. The other field is null, or empty, for that role."""
+
+    role: Literal["user", "assistant"]
+    text: str
+    at: datetime | None  # when the message was written; None only for a message stored before that
+    reaction: str | None  # user messages: none, wants_help or no_help
+    cited_card_ids: list[int]  # assistant messages: the research cards cited; empty for a user
+
+
+class PartTranscriptOut(BaseModel):
+    user_id: uuid.UUID
+    week_id: uuid.UUID
+    status: Literal["active", "paused", "closed"]
+    messages: list[TranscriptMessageOut]  # this part's messages, oldest first
+    agreed_task: str | None  # the week's agreed task, once a wrap-up agreed one

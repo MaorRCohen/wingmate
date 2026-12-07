@@ -44,6 +44,8 @@ class Source(BaseModel):
     evidence_level: str
     excerpt: str
     research_doc_id: int
+    # The card in the library file, for the transcript. None for a source stored before this field.
+    card_id: int | None = None
 
 
 class MemorySource(BaseModel):
@@ -108,6 +110,7 @@ def research_sources(
             evidence_level=hit.evidence_level,
             excerpt=hit.chunk_text,
             research_doc_id=hit.id,
+            card_id=hit.card_id,
         )
         for number, hit in enumerate(close[:RESEARCH_SOURCES], start=1)
     ]
