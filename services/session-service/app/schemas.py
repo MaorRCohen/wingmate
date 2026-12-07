@@ -187,26 +187,43 @@ class MemoryEditIn(_RequestBody):
 
 
 class NewFactIn(_RequestBody):
-    """One fact from insight-service. `source_part_id` is checked as an id, not kept."""
+    """One fact from insight-service. `source_part_id` is checked as an id, not kept.
+
+    `source` is where the fact came from: a conversation (the default), or a tip the user gave in
+    their own words ("user", stored as "from you").
+    """
 
     kind: MemoryKind
     text: MemoryText
     source_part_id: uuid.UUID
+    source: Literal["conversation", "user"] = "conversation"
 
 
 class NewFactsIn(_RequestBody):
     facts: list[NewFactIn] = Field(max_length=20)
 
 
+class CitedCardOut(BaseModel):
+    card_id: int
+    title: str
+
+
 class TranscriptMessageOut(BaseModel):
     """One message of a part, for insight-service. A user message has a reaction; a reply has the
-    card ids of its research citations. The other field is null, or empty, for that role."""
+    research cards it cites. The other fields are null, or empty, for that role."""
 
     role: Literal["user", "assistant"]
     text: str
     at: datetime | None  # when the message was written; None only for a message stored before that
     reaction: str | None  # user messages: none, wants_help or no_help
     cited_card_ids: list[int]  # assistant messages: the research cards cited; empty for a user
+    cited_cards: list[CitedCardOut]  # the same cards, with the titles the reply showed
+
+
+class PausedPartOut(BaseModel):
+    user_id: uuid.UUID
+    part_id: uuid.UUID
+    week_id: uuid.UUID
 
 
 class PartTranscriptOut(BaseModel):

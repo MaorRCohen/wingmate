@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 MemoryKind = Literal["fact", "goal", "preference", "feeling"]
 SOURCE_CONVERSATION = "from a conversation"
 SOURCE_EDITED = "edited by you"
+SOURCE_USER = "from you"  # a tip the user gave in their own words, as insight-service reports it
 MEMORY_TEXT_MAX = 500
 NAMESPACE = "memories"
 PAGE_SIZE = 100
@@ -42,6 +43,7 @@ class MemoryUnavailable(Exception):
 class NewFact:
     kind: MemoryKind
     text: str
+    source: str = SOURCE_CONVERSATION
 
 
 @dataclass(frozen=True)
@@ -103,7 +105,7 @@ class MemoryService:
                     {
                         "kind": fact.kind,
                         "text": fact.text,
-                        "source": SOURCE_CONVERSATION,
+                        "source": fact.source,
                         "created_at": created_at.isoformat(),
                         "updated_at": now.isoformat(),
                         "embed_model": self._settings.embed_model_id,

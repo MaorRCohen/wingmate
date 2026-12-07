@@ -74,6 +74,7 @@ def test_the_transcript_lists_the_part_in_order_with_roles_reactions_and_card_id
     assert first_user["reaction"] == "wants_help"
     assert first_reply["reaction"] is None
     assert first_reply["cited_card_ids"] == [7]
+    assert first_reply["cited_cards"] == [{"card_id": 7, "title": "Synthetic study"}]
     assert second_user["reaction"] == "no_help"
     assert second_reply["cited_card_ids"] == []
     assert all(message["at"] for message in body["messages"])
