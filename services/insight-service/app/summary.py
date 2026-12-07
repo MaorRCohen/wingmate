@@ -1,0 +1,153 @@
+"""The rules a part summary is built from. No database, no model, no network: all of it is checked
+by tests.
+
+A part is summarized by the model only when it has at least MIN_USER_MESSAGES user messages. The
+cards a person did not find helpful come from the conversation itself, not from the model: a user
+message with reaction no_help names the cards of the reply just before it.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+
+from wingmate_common.feelings import feeling
+
+from app.model import SummaryDraft
+from app.session_client import FactIn, TranscriptMessage
+
+MIN_USER_MESSAGES = 2
+MAX_TIPS = 5
+TOPICS_MAX_CHARS = 400
+TIP_MAX_CHARS = 300
+MEMORY_TEXT_MAX_CHARS = 400  # session-service accepts at most 500; the prefix stays well under
+HELPED_PREFIX = "עזר לה: "
+NOT_HELPED_PREFIX = "לא עזר לה: "
+
+
+@dataclass(frozen=True)
+class Summary:
+    topics: str
+    feelings: list[str] = field(default_factory=list)
+    helped_cards: list[int] = field(default_factory=list)
+    not_helped_cards: list[int] = field(default_factory=list)
+    user_tips: list[str] = field(default_factory=list)
+    skipped_llm: bool = False
+
+
+def user_message_count(messages: list[TranscriptMessage]) -> int:
+    return sum(1 for message in messages if message.role == "user")
+
+
+def cited_titles(messages: list[TranscriptMessage]) -> dict[int, str]:
+    """Every research card the replies of this part cited, with the title the reply showed."""
+    titles: dict[int, str] = {}
+    for message in messages:
+        if message.role != "assistant":
+            continue
+        for card in message.cited_cards:
+            titles.setdefault(card.card_id, card.title)
+    return titles
+
+
+def not_helped_card_ids(messages: list[TranscriptMessage]) -> list[int]:
+    """The cards of the reply just before each no_help message, in order, each card once."""
+    found: list[int] = []
+    for index, message in enumerate(messages):
+        if message.role != "user" or message.reaction != "no_help" or index == 0:
+            continue
+        before = messages[index - 1]
+        if before.role != "assistant":
+            continue
+        for card_id in before.cited_card_ids:
+            if card_id not in found:
+                found.append(card_id)
+    return found
+
+
+def skipped_summary(messages: list[TranscriptMessage]) -> Summary:
+    """A part too short for the model: only the cards from no_help messages, which need no model."""
+    return Summary(
+        topics="",
+        not_helped_cards=not_helped_card_ids(messages),
+        skipped_llm=True,
+    )
+
+
+def checked_summary(draft: SummaryDraft, messages: list[TranscriptMessage]) -> Summary:
+    """The model's answer, kept only where it is valid for this part.
+
+    A helped card must have been cited in this part. A feeling must be an id of the closed list.
+    Tips are stripped, empty ones dropped, and the list is capped.
+    """
+    cited = set(cited_titles(messages))
+    return Summary(
+        topics=draft.topics.strip()[:TOPICS_MAX_CHARS],
+        feelings=_unique(item for item in draft.feelings if _is_feeling(item)),
+        helped_cards=_unique(card for card in draft.helped_cards if card in cited),
+        not_helped_cards=not_helped_card_ids(messages),
+        user_tips=_tips(draft.user_tips),
+    )
+
+
+def build_prompt(messages: list[TranscriptMessage]) -> str:
+    """The conversation and the cards it cited, for the model. Text only: nothing is logged."""
+    lines = ["Conversation of one part, oldest first:", "<conversation>"]
+    for message in messages:
+        cards = ""
+        if message.cited_card_ids:
+            cards = " [cards: " + ", ".join(str(card) for card in message.cited_card_ids) + "]"
+        lines.append(f"{message.role}: {message.text}{cards}")
+    lines += ["</conversation>", "", "Research cards cited in this part (id: title):", "<cards>"]
+    lines += [f"{card_id}: {title}" for card_id, title in cited_titles(messages).items()]
+    lines.append("</cards>")
+    return "\n".join(lines)
+
+
+def memory_facts(summary: Summary, titles: dict[int, str], part_id: uuid.UUID) -> list[FactIn]:
+    """One fact per card the person did not find helpful, one per card that helped, one per tip
+    (the tips are marked as the user's own words). Cards with no title are skipped."""
+    facts: list[FactIn] = []
+    for card_id in summary.not_helped_cards:
+        if card_id in titles:
+            facts.append(_fact("preference", NOT_HELPED_PREFIX, titles[card_id], part_id))
+    for card_id in summary.helped_cards:
+        if card_id in titles:
+            facts.append(_fact("preference", HELPED_PREFIX, titles[card_id], part_id))
+    for tip in summary.user_tips:
+        facts.append(
+            FactIn(
+                kind="fact",
+                text=tip[:MEMORY_TEXT_MAX_CHARS],
+                source_part_id=part_id,
+                source="user",
+            )
+        )
+    return facts
+
+
+def _fact(kind: str, prefix: str, title: str, part_id: uuid.UUID) -> FactIn:
+    text = (prefix + title)[:MEMORY_TEXT_MAX_CHARS]
+    return FactIn(kind=kind, text=text, source_part_id=part_id)
+
+
+def _tips(tips: Iterable[str]) -> list[str]:
+    kept = [tip.strip()[:TIP_MAX_CHARS] for tip in tips if tip.strip()]
+    return kept[:MAX_TIPS]
+
+
+def _is_feeling(item: str) -> bool:
+    try:
+        feeling(item)
+    except ValueError:
+        return False
+    return True
+
+
+def _unique[T](items: Iterable[T]) -> list[T]:
+    found: list[T] = []
+    for item in items:
+        if item not in found:
+            found.append(item)
+    return found

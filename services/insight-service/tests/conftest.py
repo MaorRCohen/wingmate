@@ -1,7 +1,7 @@
 """Shared test fixtures.
 
 Tests run against a real Postgres given by TEST_DATABASE_URL (CI starts one as a service
-container). Synthetic data only: the persona is Noa, and ids are made up.
+container). Session-service, Bedrock and Langfuse are always fakes: no test uses the network.
 
 WARNING: each test drops the `insight` schema of the database at TEST_DATABASE_URL.
 Only point it at a throwaway database.
@@ -13,16 +13,17 @@ import os
 from collections.abc import Iterator
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
-from sqlalchemy import text
-from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
-
 from app.db import SCHEMA, make_engine
 from app.factory import create_insight_app
 from app.migrate import migrate
-from helpers import TEST_INTERNAL_TOKEN
+from app.summaries import SummaryService
+from fakes import FakeSessionClient, FakeSummaryModel, FakeTracer
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from helpers import NOW, TEST_INTERNAL_TOKEN
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
 
 
 @pytest.fixture
@@ -51,8 +52,36 @@ def internal_token(monkeypatch: pytest.MonkeyPatch) -> str:
 
 
 @pytest.fixture
-def app(engine: Engine) -> FastAPI:
-    return create_insight_app(engine)
+def sessions() -> FakeSessionClient:
+    return FakeSessionClient()
+
+
+@pytest.fixture
+def model() -> FakeSummaryModel:
+    return FakeSummaryModel()
+
+
+@pytest.fixture
+def tracer() -> FakeTracer:
+    return FakeTracer()
+
+
+@pytest.fixture
+def summaries(
+    engine: Engine, sessions: FakeSessionClient, model: FakeSummaryModel, tracer: FakeTracer
+) -> SummaryService:
+    return SummaryService(
+        engine=engine,
+        sessions=sessions,
+        model=model,
+        tracer=tracer,
+        clock=lambda: NOW,
+    )
+
+
+@pytest.fixture
+def app(engine: Engine, summaries: SummaryService) -> FastAPI:
+    return create_insight_app(engine, summaries=summaries)
 
 
 @pytest.fixture
