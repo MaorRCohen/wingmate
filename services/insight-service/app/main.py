@@ -1,10 +1,8 @@
-"""insight-service: summaries, weekly jobs and emails (skeleton only)."""
+"""insight-service entrypoint. Settings come from the environment (see .env.example)."""
 
-from wingmate_common import create_app
+from app.db import database_url_from_env, make_engine
+from app.factory import SERVICE_NAME, create_insight_app
 
-from app.internal_api import router as internal_router
+app = create_insight_app(make_engine(database_url_from_env()))
 
-SERVICE_NAME = "insight-service"
-
-app = create_app(SERVICE_NAME)
-app.include_router(internal_router)
+__all__ = ["SERVICE_NAME", "app"]

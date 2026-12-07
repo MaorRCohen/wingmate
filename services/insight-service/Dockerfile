@@ -29,6 +29,8 @@ RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r requireme
     && rm -rf /tmp/wheels
 
 COPY insight-service/app/ ./app/
+COPY insight-service/alembic.ini ./alembic.ini
+COPY insight-service/migrations/ ./migrations/
 
 USER wingmate
 EXPOSE 8000

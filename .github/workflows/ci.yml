@@ -71,6 +71,16 @@ jobs:
           python -m app.migrate
           alembic check
 
+      - name: "Migrations on an empty database (insight-service: migrate script, then alembic check)"
+        # The same check as session-service: the migrations build the schema, and the models match.
+        if: matrix.service == 'insight-service'
+        working-directory: services/insight-service
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          python -m app.migrate
+          alembic check
+
       - name: Test (pytest)
         working-directory: services/${{ matrix.service }}
         run: pytest

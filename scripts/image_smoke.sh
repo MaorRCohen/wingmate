@@ -2,7 +2,7 @@
 # The image smoke: the stack the way the server runs it, from the real images.
 #
 # It builds the images with docker compose (as the deploy does), starts a temporary Postgres, runs
-# the two migrate services, runs the drift check inside the session-service image (it must exit 0),
+# the three migrate services, runs the drift check inside the session-service image (it must exit 0),
 # starts the three services, and checks /health in each one (as the deploy does).
 #
 # No AWS call is made. The knowledge library's embedding fails at start, which the service survives
@@ -56,6 +56,7 @@ compose up -d --wait postgres
 step "Running the migrate services"
 compose run --rm knowledge-migrate
 compose run --rm session-migrate
+compose run --rm insight-migrate
 
 step "Drift check inside the session-service image (must exit 0)"
 compose run --rm --no-deps session-service python scripts/schema_drift.py

@@ -1,5 +1,8 @@
 # wingmate_common, from ../shared. pip resolves ../shared from the current directory, so
 # install from the service directory: cd services/<service> && pip install -r requirements-dev.txt
-../shared
+../shared[migrations]
 fastapi==0.165.0
 uvicorn==0.55.0
+sqlalchemy==2.1.9
+alembic==1.20.1
+psycopg[binary]==3.3.9

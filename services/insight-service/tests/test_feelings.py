@@ -60,9 +60,7 @@ def test_an_unknown_feeling_id_is_refused():
         ([], False),
     ],
 )
-def test_is_mixed_is_true_only_when_hard_and_good_are_both_present(
-    ids: list[str], expected: bool
-):
+def test_is_mixed_is_true_only_when_hard_and_good_are_both_present(ids: list[str], expected: bool):
     assert is_mixed(ids) is expected
 
 
