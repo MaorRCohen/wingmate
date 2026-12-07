@@ -68,6 +68,37 @@ class ChatResult:
     time_notice: TimeNotice | None = None  # the one-time notice, when this reply is the first at 10
 
 
+def prefs_from(body: object) -> dict[str, list[int]]:
+    """insight-service's card-prefs answer, as the graph keeps it: whole card ids only. A broken
+    answer gives no preferences."""
+    empty: dict[str, list[int]] = {"helped": [], "not_helped": []}
+    if not isinstance(body, dict):
+        return empty
+
+    def ids(key: str) -> list[int]:
+        found = body.get(key) or []
+        if not isinstance(found, list):
+            return []
+        return [item for item in found if isinstance(item, int) and not isinstance(item, bool)]
+
+    return {"helped": ids("helped"), "not_helped": ids("not_helped")}
+
+
+def opening_from(latest: object) -> dict[str, Any] | None:
+    """insight-service's /latest answer, as the graph keeps it. None when there is nothing to start
+    from, or the answer is not the shape expected (a broken answer means no background)."""
+    if not isinstance(latest, dict):
+        return None
+    part = latest.get("part") if isinstance(latest.get("part"), dict) else {}
+    task = latest.get("task") if isinstance(latest.get("task"), dict) else {}
+    topics = str(part.get("topics") or "").strip()
+    feelings = [str(item) for item in part.get("feelings") or []]
+    task_text = str(task.get("text") or "").strip()
+    if not (topics or feelings or task_text):
+        return None
+    return {"topics": topics, "feelings": feelings, "task": task_text or None}
+
+
 class ChatService:
     def __init__(
         self,
@@ -82,6 +113,7 @@ class ChatService:
         deadline_s: float,
         insight: InsightClient,
         tracing: Tracing,
+        latest_timeout_s: float = 2.0,
     ) -> None:
         self._session = session
         self._clock = clock
@@ -92,6 +124,7 @@ class ChatService:
         self._pool = pool
         self._deadline_s = deadline_s
         self._insight = insight
+        self._latest_timeout_s = latest_timeout_s
         self._tracing = tracing
 
     def send(self, user: User, part_id: uuid.UUID, text: str) -> ChatResult:
@@ -105,22 +138,34 @@ class ChatService:
 
         careful_mode = part.careful_mode
         now = self._clock()
-        message = HumanMessage(content=text, additional_kwargs={"created_at": now.isoformat()})
+        message = HumanMessage(
+            content=text,
+            additional_kwargs={"created_at": now.isoformat(), "part_id": str(part.id)},
+        )
         run = self._tracing.start_run(user, part.week_id)
         deferred = DeferredCheckpointer(self._checkpointer)
         graph = self._build_graph(deferred)
+        graph_input: dict[str, Any] = {
+            "messages": [message],
+            "careful_mode": careful_mode,
+            "user_id": str(user.id),
+            "part_id": str(part.id),
+            "wrap_up": self._last_minutes(user, part, now),
+        }
+        if part.last_activity_at is None:
+            # The first message of a part: its next-talk background is taken once, here, and kept
+            # in the graph state for the part. A failed or slow insight-service means none.
+            graph_input["opening"] = self._opening(user)
+            graph_input["opening_part"] = str(part.id)
+            # The same moment and the same rule for the user's card preferences (see the search).
+            graph_input["card_prefs"] = self._card_prefs(user)
+            graph_input["card_prefs_part"] = str(part.id)
         remaining = self._deadline_s - (time.monotonic() - started)
         with run.attributes():
             state = self._run_before(
                 remaining,
                 graph,
-                {
-                    "messages": [message],
-                    "careful_mode": careful_mode,
-                    "user_id": str(user.id),
-                    "part_id": str(part.id),
-                    "wrap_up": self._last_minutes(user, part, now),
-                },
+                graph_input,
                 {
                     "configurable": {"thread_id": part.langgraph_thread_id},
                     "callbacks": run.callbacks,
@@ -163,6 +208,8 @@ class ChatService:
         )
         if week_closed:
             self._tell_insight_week_closed(user, part.week_id)
+        if assessment.action is not Action.STOP:
+            self._report_task(part, state)  # only a reply the user sees reports the task
 
         if assessment.action is Action.STOP:
             return ChatResult(kind="stop", text=state["reply"])
@@ -288,6 +335,39 @@ class ChatService:
         run.score("has_citation", int(bool(cited_ids)))
         run.score("n_sources", n_sources)
         run.record_cited_ids(cited_ids)
+
+    def _opening(self, user: User) -> dict[str, Any] | None:
+        """The next-talk background from insight-service, or None. Never raises."""
+        try:
+            latest = self._insight.latest(user.id, timeout_s=self._latest_timeout_s)
+        except Exception as exc:
+            logger.warning("no next-talk context from insight-service (%s)", type(exc).__name__)
+            return None
+        return opening_from(latest)
+
+    def _card_prefs(self, user: User) -> dict[str, list[int]]:
+        """The user's helped and not-helped cards, or none. Never raises: the search goes on."""
+        try:
+            body = self._insight.card_prefs(user.id, timeout_s=self._latest_timeout_s)
+        except Exception as exc:
+            logger.warning("no card preferences from insight-service (%s)", type(exc).__name__)
+            return {"helped": [], "not_helped": []}
+        return prefs_from(body)
+
+    def _report_task(self, part: Part, state: dict[str, Any]) -> None:
+        """Sends the task report of a delivered reply to insight-service. Best effort: a failure
+        is logged, and the reply stands."""
+        status = state.get("task_report")
+        if not status:
+            return
+        try:
+            self._insight.report_task(
+                week_id=part.week_id,
+                status=status,
+                user_report=state.get("task_report_text"),
+            )
+        except Exception as exc:
+            logger.warning("insight-service did not get the task report (%s)", type(exc).__name__)
 
     def _tell_insight_week_closed(self, user: User, week_id: uuid.UUID) -> None:
         # Best effort, like the pause notice: the week is already closed, and insight-service

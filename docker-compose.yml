@@ -38,14 +38,35 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
+  # One-shot: applies the insight schema migrations (app/migrate.py), then exits. Same image as
+  # insight-service. insight-service starts only after this exits with code 0, so a failed migration
+  # stops the stack before the service runs against the wrong schema.
+  insight-migrate:
+    build:
+      context: ./services
+      dockerfile: insight-service/Dockerfile
+    image: wingmate-insight-service
+    command: ["python", "-m", "app.migrate"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   insight-service:
     build:
       context: ./services
       dockerfile: insight-service/Dockerfile
+    image: wingmate-insight-service
     env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
     depends_on:
       postgres:
         condition: service_healthy
+      insight-migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   # One-shot: applies the knowledge schema migrations (app/migrate.py), then exits. Same image as

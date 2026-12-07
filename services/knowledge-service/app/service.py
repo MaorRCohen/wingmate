@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 
 from sqlalchemy import Select, delete, func, select
 from sqlalchemy.orm import Session
@@ -12,6 +13,9 @@ from app.embeddings import EmbeddingClient
 
 REQUIRED_QUESTION_COUNT = 10  # the user may skip the questionnaire after this many required answers
 FINDINGS_PER_ANSWER = 3
+# The personal ranking: a card the user found helpful moves up by this much, one they did not moves
+# down by it. It only changes the order of the cards a search returns; see KnowledgeService.search.
+PREFERENCE_BONUS = 0.04
 
 
 class QuestionNotFound(Exception):
@@ -22,6 +26,23 @@ class QuestionNotFound(Exception):
 class SearchHit:
     doc: ResearchDoc
     score: float  # cosine similarity, 1.0 = identical direction
+    # The personal ranking's adjustment for this card: +PREFERENCE_BONUS, -PREFERENCE_BONUS or 0.
+    # It is separate from the score, so the caller's threshold still sees the similarity alone.
+    pref_bonus: float = 0.0
+
+
+def preference_bonus(
+    card_id: int | None, helped: Sequence[int], not_helped: Sequence[int]
+) -> float:
+    """The adjustment for one card. A card in both lists counts as not helped (the same rule as
+    the user's preferences in insight-service). A card with no card_id gets none."""
+    if card_id is None:
+        return 0.0
+    if card_id in not_helped:
+        return -PREFERENCE_BONUS
+    if card_id in helped:
+        return PREFERENCE_BONUS
+    return 0.0
 
 
 @dataclass(frozen=True)
@@ -130,6 +151,8 @@ class KnowledgeService:
         k: int,
         user_id: str | None = None,
         types: list[str] | None = None,
+        helped_cards: Sequence[int] = (),
+        not_helped_cards: Sequence[int] = (),
     ) -> list[SearchHit]:
         """The k best research cards for the query, best first.
 
@@ -140,6 +163,12 @@ class KnowledgeService:
         findings are candidates as well, scored the same way, even when they are not among the k
         best. With types, only cards that share at least one of those types count. The caller
         applies its own threshold. The library is a few dozen cards, so every card is scored here.
+
+        helped_cards and not_helped_cards are the user's own preferences (card ids). They change
+        only the order. The returned set is fixed by similarity before any preference applies. Each
+        returned hit carries its pref_bonus, and the list is ordered by score plus that bonus. So a
+        preference never adds or removes a card; a caller's threshold on the score is unaffected.
+        Without preferences the order is by score, as before.
         """
         model = self._embedder.model_id
         vector = self._embedder.embed_query(query)
@@ -182,7 +211,14 @@ class KnowledgeService:
             )
             for doc_id, hit in mapped.items():
                 hits.setdefault(doc_id, hit)
-        return sorted(hits.values(), key=lambda hit: hit.score, reverse=True)
+        returned = [
+            replace(
+                hit,
+                pref_bonus=preference_bonus(hit.doc.card_id, helped_cards, not_helped_cards),
+            )
+            for hit in hits.values()
+        ]
+        return sorted(returned, key=lambda hit: hit.score + hit.pref_bonus, reverse=True)
 
     def delete_user(self, user_id: str) -> None:
         # The findings go too: answer_finding rows cascade from answer.

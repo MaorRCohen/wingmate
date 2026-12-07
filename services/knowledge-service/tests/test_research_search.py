@@ -26,6 +26,7 @@ CHUNK_FIELDS = {
     "topic",
     "chunk_text",
     "score",
+    "pref_bonus",
 }
 
 

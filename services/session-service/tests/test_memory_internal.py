@@ -74,6 +74,31 @@ def test_written_facts_are_stored_for_that_user_with_their_source(
     ]
 
 
+def test_a_fact_the_user_wrote_is_stored_as_from_you(client: TestClient, internal: dict):
+    user = signup(client).json()
+    own_tip = {**fact("Noa's own tip: a walk with a friend", kind="fact"), "source": "user"}
+
+    response = client.post(
+        WRITE_PATH.format(user_id=user["id"]), json={"facts": [own_tip]}, headers=internal
+    )
+
+    assert response.status_code == 204
+    memories = client.get("/memories").json()
+    assert [m["source"] for m in memories] == ["from you"]
+
+
+def test_an_unknown_source_is_a_validation_error(client: TestClient, internal: dict):
+    user = signup(client).json()
+    bad = {**fact("Noa likes tea", kind="preference"), "source": "a stranger"}
+
+    response = client.post(
+        WRITE_PATH.format(user_id=user["id"]), json={"facts": [bad]}, headers=internal
+    )
+
+    assert response.status_code == 422
+    assert client.get("/memories").json() == []
+
+
 def test_a_fact_with_an_unknown_kind_is_a_validation_error(client: TestClient, internal: dict):
     user = signup(client).json()
 

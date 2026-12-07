@@ -145,18 +145,22 @@ def migrate_schema(
     *,
     alembic_ini: Path,
     schema: str,
-    baseline: str,
-    main_tables: frozenset[str],
+    baseline: str | None = None,
+    main_tables: frozenset[str] = frozenset(),
     ignored_tables: frozenset[str] = frozenset(),
     config: Config | None = None,
 ) -> None:
     """Brings the schema to head. The whole run holds the migration lock.
 
-    - No tables of ours yet: `upgrade head` creates them.
+    - No tables of ours yet: `upgrade head` creates them. A service with no main schema (no
+      baseline, no main_tables) always gets here or to the refusal below.
     - No version table and exactly main's tables (the server today): stamp the baseline, then
       `upgrade head`, which then runs only the revisions after it.
     - A version table: `upgrade head`, which does nothing when there is nothing new.
     - Anything else: UnknownSchemaState. Guessing would risk the data.
+
+    The stamp needs both a baseline and tables to match. An empty schema is never stamped: stamping
+    it would record revisions whose tables do not exist.
     """
     with migration_lock(engine):
         config = config or alembic_config(alembic_ini)
@@ -164,12 +168,12 @@ def migrate_schema(
         names = set(inspect(engine).get_table_names(schema=schema))
         if VERSION_TABLE not in names:
             tables = names - ignored_tables
-            if tables == main_tables:
+            if baseline is not None and tables and tables == main_tables:
                 command.stamp(config, baseline)
             elif tables:
                 raise UnknownSchemaState(
-                    f"The {schema} schema has tables that are neither a fresh schema nor main's "
-                    f"{len(main_tables)} tables: {sorted(tables)}. Not migrating: fix it by hand."
+                    f"The {schema} schema has tables that are not its migrations' tables and "
+                    f"have no version table: {sorted(tables)}. Not migrating: fix it by hand."
                 )
         command.upgrade(config, "head")
 

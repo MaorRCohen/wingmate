@@ -189,6 +189,8 @@ class FakeKnowledge:
         self.delete_error: Exception | None = None
         self.searches: list[tuple[str, int, str]] = []
         self.search_types: list[list[str] | None] = []  # the types of each search, None = all cards
+        # The (helped, not_helped) card ids sent with each search.
+        self.search_preferences: list[tuple[list[int], list[int]]] = []
         self.answer_requests: list[str] = []
         self.delete_requests: list[tuple[str, float]] = []
 
@@ -215,10 +217,17 @@ class FakeKnowledge:
             raise self.delete_error
 
     def search(
-        self, query: str, k: int, user_id: str, types: list[str] | None = None
+        self,
+        query: str,
+        k: int,
+        user_id: str,
+        types: list[str] | None = None,
+        helped_cards: Sequence[int] = (),
+        not_helped_cards: Sequence[int] = (),
     ) -> list[ResearchHit]:
         self.searches.append((query, k, user_id))
         self.search_types.append(types)
+        self.search_preferences.append((list(helped_cards), list(not_helped_cards)))
         if self.search_error is not None:
             raise self.search_error
         return list(self.research)

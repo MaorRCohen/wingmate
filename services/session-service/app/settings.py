@@ -79,6 +79,9 @@ class Settings(BaseSettings):
     # Compose service names and the port every service listens on.
     knowledge_url: str = "http://knowledge-service:8000"
     insight_url: str = "http://insight-service:8000"
+    # The first message of a part waits this long at most for the next-talk context. A failure or
+    # a slow answer means the talk goes on without it.
+    insight_latest_timeout_s: float = 2.0
 
     # Account delete: each other service must answer within this many seconds, or the delete waits.
     delete_timeout_s: float = 10.0

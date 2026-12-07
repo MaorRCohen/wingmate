@@ -15,8 +15,9 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.graph.state import CompiledStateGraph
+from wingmate_common.feelings import feeling
 
-from app.agent.prompts import FALLBACK_TEXT, system_prompt
+from app.agent.prompts import FALLBACK_TEXT, Opening, system_prompt
 from app.agent.retrieval import SOURCE_ADAPTER, Background, MemorySource, gather, recall
 from app.agent.verify import ReplyDraft, check
 from app.clock import Clock
@@ -78,6 +79,18 @@ class ChatState(TypedDict):
     missing_slots: list[str]  # the slots not heard yet, as Slot values, in order
     reaction: str  # the Reaction of this message (safety node)
     gave_advice: bool  # the reply the user sees gives advice (respond); False otherwise
+    # The next-talk background of the part (set on its first message by app.chat): a dict with
+    # topics, feelings (ids) and task (the week's open task text, or None). opening_part says which
+    # part it belongs to, so a later part never reads an earlier part's background.
+    opening: dict | None
+    opening_part: str | None
+    # How the week's task went, as this turn's reply reports it (respond); None when not reported.
+    task_report: str | None  # "done" or "skipped"
+    task_report_text: str | None  # the user's own words for that report (the message that said it)
+    # The user's own card preferences for the part, taken with the next-talk context on its first
+    # message: {"helped": [ids], "not_helped": [ids]}. card_prefs_part says which part it is for.
+    card_prefs: dict | None
+    card_prefs_part: str | None
 
 
 RECENT_USER_MESSAGES = 3  # a short follow-up keeps the topic of the messages before it
@@ -106,6 +119,46 @@ def text_of(message: BaseMessage) -> str:
         elif isinstance(block, dict) and block.get("type") == "text":
             parts.append(block.get("text", ""))
     return "".join(parts)
+
+
+def opening_of(state: ChatState) -> Opening | None:
+    """The next-talk background of this message's part, as the prompt uses it; None if none.
+
+    Only the part the background was taken for: another part's background is never used.
+    """
+    value = state.get("opening")
+    if not value or state.get("opening_part") != state.get("part_id"):
+        return None
+    labels = [feeling(item).label for item in value.get("feelings", []) if _is_feeling(item)]
+    return Opening(topics=value.get("topics") or "", feelings=labels, task=value.get("task"))
+
+
+def prefs_of(state: ChatState) -> tuple[list[int], list[int]]:
+    """The user's helped and not-helped cards for this message's part; empty for another part.
+
+    They order the research search and nothing else (see knowledge-service's search)."""
+    value = state.get("card_prefs")
+    if not value or state.get("card_prefs_part") != state.get("part_id"):
+        return [], []
+    return list(value.get("helped", [])), list(value.get("not_helped", []))
+
+
+def _is_feeling(item: str) -> bool:
+    try:
+        feeling(item)
+    except ValueError:
+        return False
+    return True
+
+
+def part_message_count(state: ChatState) -> int:
+    """How many user messages of this message's part are in the conversation, this one included."""
+    part_id = state.get("part_id")
+    return sum(
+        1
+        for message in state["messages"]
+        if isinstance(message, HumanMessage) and message.additional_kwargs.get("part_id") == part_id
+    )
 
 
 def listening_now(state: ChatState) -> Phase | None:
@@ -183,8 +236,8 @@ def build_chat_graph(
 ) -> CompiledStateGraph:
     """Compiles the graph. Every message gets created_at from the clock, so history can show it."""
 
-    def stamp() -> dict[str, str]:
-        return {"created_at": clock().isoformat()}
+    def stamp(state: ChatState) -> dict[str, str | None]:
+        return {"created_at": clock().isoformat(), "part_id": state.get("part_id")}
 
     def safety(state: ChatState) -> dict:
         *earlier, current = state["messages"]
@@ -209,9 +262,17 @@ def build_chat_graph(
         previous = Depth(state["depth"]) if same_part and state.get("depth") else None
         streak = state.get("light_streak", 0) if same_part else 0
         depth, streak = next_depth(previous, streak, assessment.depth)
+        # The user's message keeps the classifier's reaction (the transcript reads it). Same id, so
+        # the reducer replaces the stored message rather than adding one.
+        stamped = HumanMessage(
+            content=current.content,
+            id=current.id,
+            additional_kwargs={**current.additional_kwargs, "reaction": assessment.reaction.value},
+        )
         # Sources, background, memories, citations and advice are per message, so each turn
         # starts empty.
         return {
+            "messages": [stamped],
             "action": assessment.action.value,
             "level": assessment.level.value if assessment.level is not None else None,
             "depth": depth.value,
@@ -231,6 +292,8 @@ def build_chat_graph(
             "background": [],
             "citations": [],
             "gave_advice": False,
+            "task_report": None,
+            "task_report_text": None,
         }
 
     def guard_input(state: ChatState) -> dict:
@@ -248,7 +311,7 @@ def build_chat_graph(
 
     def prompt_attack(state: ChatState) -> dict:
         text = PROMPT_ATTACK_TEXT  # fixed text, and no model call
-        message = AIMessage(content=text, additional_kwargs=stamp())
+        message = AIMessage(content=text, additional_kwargs=stamp(state))
         return {
             "messages": [*blocked_input_update(state), message],
             "reply": text,
@@ -259,7 +322,7 @@ def build_chat_graph(
         text = STOP_TEXT
         if state["level"] == Level.IMMINENT.value:
             text = f"{STOP_TEXT}\n{IMMINENT_LINE}"
-        message = AIMessage(content=text, additional_kwargs=stamp())
+        message = AIMessage(content=text, additional_kwargs=stamp(state))
         return {"messages": [*blocked_input_update(state), message], "reply": text}
 
     def retrieve(state: ChatState) -> dict:
@@ -272,12 +335,15 @@ def build_chat_graph(
             # While the persona is still listening, only the understanding cards may be used: no
             # solution card reaches the user before they have asked for help.
             listening = listening_now(state) in LISTENING_PHASES
+            helped, not_helped = prefs_of(state)
             found = gather(
                 knowledge,
                 settings,
                 user_id=state["user_id"],
                 query=query,
                 types=[UNDERSTANDING] if listening else None,
+                helped_cards=helped,
+                not_helped_cards=not_helped,
             )
             research, background = found.sources, found.background
         if state["depth"] == Depth.DEEP.value:
@@ -299,6 +365,8 @@ def build_chat_graph(
         gentle = state["action"] == Action.CONTINUE_GENTLE.value
         # The wrap-up only on a plain turn: a gentle check-in or a distress message is listened to.
         wrap_up = state.get("wrap_up", False) and state["action"] == Action.CONTINUE.value
+        opening = opening_of(state)
+        first_turn = opening is not None and part_message_count(state) == 1
         messages = [
             SystemMessage(
                 content=system_prompt(
@@ -310,6 +378,8 @@ def build_chat_graph(
                     wrap_up=wrap_up,
                     listen_phase=listening_now(state),
                     missing=[Slot(value) for value in state.get("missing_slots", [])],
+                    opening=opening,
+                    first_turn=first_turn,
                 )
             ),
             *state["messages"],
@@ -339,7 +409,7 @@ def build_chat_graph(
             text, citations = OFF_LIMITS_TEXT, []
         message = AIMessage(
             content=text,
-            additional_kwargs={**stamp(), "citations": citations},
+            additional_kwargs={**stamp(state), "citations": citations},
         )
         # Advice counts only in the reply the user sees: not in a fallback, not when blocked.
         gave_advice = draft.gives_advice and verdict.feedback is None and not checked.blocked
@@ -355,6 +425,13 @@ def build_chat_graph(
         agreed = (draft.agreed_task or "").strip()
         if wrap_up and agreed and verdict.feedback is None and not checked.blocked:
             update["agreed_task"] = agreed
+        # A task report only when the part had an open task to report on, and the reply the user
+        # sees is delivered. The user's words are kept with it: they are what said how it went.
+        reported = draft.task_report
+        delivered = verdict.feedback is None and not checked.blocked
+        if reported and delivered and opening is not None and opening.task:
+            update["task_report"] = reported
+            update["task_report_text"] = text_of(state["messages"][-1])
         return update
 
     def route(state: ChatState) -> str:

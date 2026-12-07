@@ -44,6 +44,8 @@ class Source(BaseModel):
     evidence_level: str
     excerpt: str
     research_doc_id: int
+    # The card in the library file, for the transcript. None for a source stored before this field.
+    card_id: int | None = None
 
 
 class MemorySource(BaseModel):
@@ -88,17 +90,26 @@ def research_sources(
     similarity + the evidence bonus for its level (an unknown level gets none). A card is kept only
     when its score is within margin of the best score, and at most RESEARCH_SOURCES are used, best
     first. Scores are rounded to 9 decimals so that an exact tie is a tie, not a float accident.
+
+    The personal ranking (pref_bonus, from knowledge-service) orders the cards chosen that way, and
+    only that: the floor, the margin and the cap pick the same cards with or without it. So a
+    preference never adds a card that the floor, the margin or the cap would leave out, and never
+    removes one that they keep.
     """
 
     def score(hit: ResearchHit) -> float:
         return round(hit.score + bonus.get(hit.evidence_level, 0.0), 9)
+
+    def ordered(hit: ResearchHit) -> float:
+        return round(score(hit) + hit.pref_bonus, 9)
 
     usable = [hit for hit in hits if hit.score >= min_relevance]
     ranked = sorted(usable, key=lambda hit: (score(hit), hit.score), reverse=True)
     if not ranked:
         return []
     cutoff = round(score(ranked[0]) - margin, 9)
-    close = [hit for hit in ranked if score(hit) >= cutoff]
+    close = [hit for hit in ranked if score(hit) >= cutoff][:RESEARCH_SOURCES]
+    chosen = sorted(close, key=lambda hit: (ordered(hit), hit.score), reverse=True)
     return [
         Source(
             id=f"R{number}",
@@ -108,8 +119,9 @@ def research_sources(
             evidence_level=hit.evidence_level,
             excerpt=hit.chunk_text,
             research_doc_id=hit.id,
+            card_id=hit.card_id,
         )
-        for number, hit in enumerate(close[:RESEARCH_SOURCES], start=1)
+        for number, hit in enumerate(chosen, start=1)
     ]
 
 
@@ -147,15 +159,26 @@ def gather(
     user_id: str,
     query: str,
     types: list[str] | None = None,
+    helped_cards: Sequence[int] = (),
+    not_helped_cards: Sequence[int] = (),
 ) -> Retrieval:
     """What the model may cite and know for one message. Never raises: a failure gives nothing.
 
-    types limits the research to cards of those types; None means every card.
+    types limits the research to cards of those types; None means every card. helped_cards and
+    not_helped_cards are the user's own preferences: they only order the research (see
+    research_sources).
     """
     research = _or_empty(
         "research search",
         lambda: research_sources(
-            knowledge.search(query, RESEARCH_CANDIDATES, user_id, types=types),
+            knowledge.search(
+                query,
+                RESEARCH_CANDIDATES,
+                user_id,
+                types=types,
+                helped_cards=helped_cards,
+                not_helped_cards=not_helped_cards,
+            ),
             min_relevance=settings.research_min_relevance,
             bonus=settings.evidence_bonus,
             margin=settings.research_margin,

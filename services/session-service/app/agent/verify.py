@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -47,6 +48,11 @@ class ReplyDraft(BaseModel):
     gives_advice: bool = Field(
         default=False,
         description="True only when the reply suggests a method or a step.",
+    )
+    task_report: Literal["done", "skipped"] | None = Field(
+        default=None,
+        description="Only when the person clearly said how the open task from earlier went: done "
+        "if they did it, skipped if they did not do it or do not want to. Otherwise null.",
     )
     agreed_task: str | None = Field(
         default=None,

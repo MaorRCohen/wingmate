@@ -106,7 +106,14 @@ def get_questionnaire(user_id: UserId, service: ServiceDep) -> QuestionnaireOut:
 
 @router.post("/research/search", response_model=list[ResearchChunkOut], tags=["research"])
 def search_research(payload: SearchIn, service: ServiceDep) -> list[ResearchChunkOut]:
-    hits = service.search(payload.query, payload.k, payload.user_id, payload.types)
+    hits = service.search(
+        payload.query,
+        payload.k,
+        payload.user_id,
+        payload.types,
+        helped_cards=payload.helped_cards or (),
+        not_helped_cards=payload.not_helped_cards or (),
+    )
     return [_chunk_out(hit) for hit in hits]
 
 
@@ -135,6 +142,7 @@ def _chunk_out(hit: SearchHit) -> ResearchChunkOut:
         topic=doc.topic,
         chunk_text=doc.chunk_text,
         score=hit.score,
+        pref_bonus=hit.pref_bonus,
     )
 
 
