@@ -24,6 +24,7 @@ SETTING_ENV_VARS = [
     "GUARDRAIL_ID",
     "GUARDRAIL_VERSION",
     "GUARDRAIL_TIMEOUT_S",
+    "DEMO_PREMIUM_TOGGLE",
 ]
 
 
@@ -65,6 +66,14 @@ def test_cookie_secure_can_be_turned_on_from_the_environment(monkeypatch):
     monkeypatch.setenv("COOKIE_SECURE", "true")
 
     assert Settings().cookie_secure is True
+
+
+def test_the_demo_premium_switch_is_off_by_default_and_can_be_turned_on(monkeypatch):
+    assert Settings().demo_premium_toggle is False
+
+    monkeypatch.setenv("DEMO_PREMIUM_TOGGLE", "true")
+
+    assert Settings().demo_premium_toggle is True
 
 
 def test_secrets_default_to_empty_so_nothing_is_configured_by_accident():

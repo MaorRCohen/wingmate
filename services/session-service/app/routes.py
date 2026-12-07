@@ -49,6 +49,7 @@ from app.schemas import (
     MemoryOut,
     MeOut,
     PartOut,
+    PreferencesIn,
     QuestionAnswerIn,
     SignupIn,
     TermsOut,
@@ -140,7 +141,11 @@ def signup(payload: SignupIn, request: Request, response: Response, session: Ses
     service = AccountService(session, _clock(request))
     try:
         user = service.sign_up(
-            payload.email, payload.password, payload.birth_date, payload.reminder_consent
+            payload.email,
+            payload.password,
+            payload.birth_date,
+            payload.reminder_consent,
+            payload.address_form,
         )
     except TooYoung as exc:
         raise HTTPException(
@@ -187,6 +192,25 @@ def set_email_preferences(
     user.reminder_consent = payload.reminders
     session.commit()
     return EmailPreferencesOut(reminders=user.reminder_consent)
+
+
+@router.patch(
+    "/me/preferences",
+    tags=["account"],
+    responses=error_responses(401, 403, 409, 422),
+)
+def set_preferences(
+    payload: PreferencesIn, request: Request, user: WritableUser, session: SessionDep
+) -> MeOut:
+    """Changes the signed-in account's own address form, world and avatar. is_premium is a demo
+    flag: it is set only when the server runs with DEMO_PREMIUM_TOGGLE on, and refused with 403
+    otherwise. A refused request changes nothing, not even the other fields."""
+    if payload.is_premium is not None and not request.app.state.settings.demo_premium_toggle:
+        raise HTTPException(status_code=403, detail="Changing Premium is not available here")
+    for name in payload.model_fields_set:
+        setattr(user, name, getattr(payload, name))
+    session.commit()
+    return MeOut.model_validate(user)
 
 
 @router.delete("/me", status_code=204, tags=["account"], responses=error_responses(401, 422, 503))
@@ -380,7 +404,8 @@ def _relay(call: Callable[..., httpx.Response], *args: object) -> Response:
 
 @router.get("/questionnaire", tags=["questionnaire"], responses=error_responses(401, 503))
 def get_questionnaire(request: Request, user: CurrentUser) -> Response:
-    return _relay(request.app.state.knowledge.questionnaire, str(user.id))
+    # The question text comes back in the user's own address form.
+    return _relay(request.app.state.knowledge.questionnaire, str(user.id), user.address_form)
 
 
 @router.post(

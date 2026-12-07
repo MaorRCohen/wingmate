@@ -201,3 +201,28 @@ def test_a_server_error_from_knowledge_service_also_gives_503(
 
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "service_unavailable"
+
+
+@pytest.mark.parametrize("form", ["m", "f", "p"])
+def test_get_questionnaire_asks_knowledge_for_the_users_address_form(
+    proxied: TestClient, stub: KnowledgeStub, form: str
+):
+    signup(proxied, address_form=form)
+
+    response = proxied.get("/questionnaire")
+
+    assert response.status_code == 200
+    (request,) = stub.requests
+    assert request.url.params["form"] == form
+
+
+def test_the_questionnaire_follows_a_change_of_address_form_in_settings(
+    proxied: TestClient, stub: KnowledgeStub
+):
+    signup(proxied)  # the default: plural
+
+    assert proxied.patch("/me/preferences", json={"address_form": "f"}).status_code == 200
+    proxied.get("/questionnaire")
+
+    (request,) = stub.requests
+    assert request.url.params["form"] == "f"

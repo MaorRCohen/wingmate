@@ -63,7 +63,8 @@ def test_a_remembered_fact_is_offered_cited_with_its_date_and_kept_in_the_histor
 
     assert "[M1]" in system_prompt(llm)
     assert SISTER in system_prompt(llm)
-    assert body["text"] == "You mentioned your sister in Haifa [M1]."
+    # The marker is not shown: the memory is cited by id in cited_ids (see test_memory_references).
+    assert body["text"] == "You mentioned your sister in Haifa."
     assert body["citations"] == [{"id": "M1", "kind": "memory", "text": SISTER, "date": TODAY}]
     (saved,) = citations_of(client, part_id)
     assert saved.kind == "memory"

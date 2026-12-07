@@ -69,6 +69,9 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://localhost:5432/wingmate"
     # Secure cookies need HTTPS. The demo runs on plain HTTP, so this stays off by default.
     cookie_secure: bool = False
+    # The demo Premium switch: when true, PATCH /me/preferences may set is_premium. Off by default:
+    # there is no payment behind Premium, so a demo turns this on on purpose.
+    demo_premium_toggle: bool = False
 
     jwt_secret: str = ""
     internal_token: str = ""

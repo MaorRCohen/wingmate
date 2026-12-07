@@ -192,6 +192,7 @@ class FakeKnowledge:
         # The (helped, not_helped) card ids sent with each search.
         self.search_preferences: list[tuple[list[int], list[int]]] = []
         self.answer_requests: list[str] = []
+        self.answer_forms: list[str] = []  # the address form of each answers read
         self.delete_requests: list[tuple[str, float]] = []
 
     def fail(self, error: Exception) -> None:
@@ -232,8 +233,9 @@ class FakeKnowledge:
             raise self.search_error
         return list(self.research)
 
-    def answers(self, user_id: str) -> list[AnsweredQuestion]:
+    def answers(self, user_id: str, form: str = "p") -> list[AnsweredQuestion]:
         self.answer_requests.append(user_id)
+        self.answer_forms.append(form)
         if self.answers_error is not None:
             raise self.answers_error
         return list(self.answered)

@@ -18,6 +18,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.agent.graph import text_of
+from app.agent.verify import strip_memory_markers
 from app.db import Citation, Part, User, Week
 
 
@@ -79,10 +80,14 @@ class HistoryService:
                 role = "assistant"
             else:
                 continue
+            text = text_of(message)
+            if role == "assistant":
+                # A reply saved before the memory-marker rule may still carry [M1]: never shown.
+                text = strip_memory_markers(text)
             messages.append(
                 HistoryMessage(
                     role=role,
-                    text=text_of(message),
+                    text=text,
                     created_at=datetime.fromisoformat(message.additional_kwargs["created_at"]),
                     citations=message.additional_kwargs.get("citations", []),
                 )

@@ -15,6 +15,8 @@ from pydantic import BaseModel
 
 from wingmate_common import internal_headers
 
+from app.preferences import DEFAULT_ADDRESS_FORM, AddressForm
+
 SEARCH_PATH = "/research/search"
 QUESTIONNAIRE_PATH = "/users/{user_id}/questionnaire"
 ANSWERS_PATH = "/answers"
@@ -78,14 +80,22 @@ class KnowledgeClient:
         response.raise_for_status()
         return [ResearchHit.model_validate(item) for item in response.json()]
 
-    def answers(self, user_id: str) -> list[AnsweredQuestion]:
-        response = self.questionnaire(user_id)
+    def answers(
+        self, user_id: str, form: AddressForm = DEFAULT_ADDRESS_FORM
+    ) -> list[AnsweredQuestion]:
+        """The user's answered questions, with the question text in the address form asked."""
+        response = self.questionnaire(user_id, form)
         response.raise_for_status()
         return [AnsweredQuestion.model_validate(item) for item in response.json()["answers"]]
 
-    def questionnaire(self, user_id: str) -> httpx.Response:
-        """knowledge-service's questionnaire for the user, unchanged. For the proxy."""
-        return self._send("GET", QUESTIONNAIRE_PATH.format(user_id=user_id))
+    def questionnaire(
+        self, user_id: str, form: AddressForm = DEFAULT_ADDRESS_FORM
+    ) -> httpx.Response:
+        """knowledge-service's questionnaire for the user, in the address form, unchanged. For the
+        proxy."""
+        return self._send(
+            "GET", QUESTIONNAIRE_PATH.format(user_id=user_id), params={"form": form}
+        )
 
     def save_answer(self, user_id: str, question_id: int, text: str) -> httpx.Response:
         """Saves one answer, unchanged. For the proxy: the caller sets the user id."""
@@ -107,11 +117,12 @@ class KnowledgeClient:
         path: str,
         json: dict[str, Any] | None = None,
         *,
+        params: dict[str, str] | None = None,
         timeout: float = REQUEST_TIMEOUT_SECONDS,
     ) -> httpx.Response:
         try:
             response = self._http.request(
-                method, path, json=json, headers=internal_headers(), timeout=timeout
+                method, path, json=json, params=params, headers=internal_headers(), timeout=timeout
             )
         except httpx.TransportError as exc:
             raise KnowledgeUnavailable(type(exc).__name__) from exc

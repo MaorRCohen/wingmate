@@ -20,6 +20,10 @@ from app.agent.retrieval import MemorySource, Source
 # A source id as the model writes it in the text: a letter and a number in square brackets.
 MARKER = re.compile(r"\[([A-Z]\d+)\]")
 
+# A memory's marker, such as [M1]. Memories are cited by id in cited_ids only: a marker that still
+# reaches the text is removed by strip_memory_markers. Research markers ([R1]) stay in the text.
+MEMORY_MARKER = re.compile(r"[ \t]*\[M\d+\]")
+
 # The agent never talks about this app's Premium, its minutes or its subscription: the app shows
 # those. Only phrases about the app are caught. Ordinary words (a budget, a membership, minutes in
 # advice) are fine. Hebrew phrases match as written; the minutes phrase allows a number in between.
@@ -85,6 +89,17 @@ def check(draft: ReplyDraft, sources: Sequence[Source | MemorySource]) -> Verdic
         cited_ids=cited,
         feedback=feedback,
     )
+
+
+def strip_memory_markers(text: str) -> str:
+    """The text with every memory marker removed; research markers and everything else stay.
+
+    Only the spaces and tabs right before a marker go, so the rest of the text, its line breaks
+    included, is unchanged. A marker at the start leaves no space at the start.
+    """
+    if not MEMORY_MARKER.search(text):
+        return text
+    return MEMORY_MARKER.sub("", text).strip(" \t")
 
 
 def _feedback(unknown: list[str], valid: list[str]) -> str:
