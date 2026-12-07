@@ -7,7 +7,14 @@ import json
 from typing import Any
 
 import pytest
-from app.model import MODEL_ID, TOOL_NAME, BedrockSummaryModel, SummaryModelError
+from app.model import (
+    MODEL_ID,
+    TOOL_CONFIG,
+    TOOL_NAME,
+    BedrockSummaryModel,
+    SummaryModelError,
+    TipDraft,
+)
 
 
 class FakeConverseClient:
@@ -42,7 +49,7 @@ GOOD_INPUT = {
     "topics": "Synthetic topic.",
     "feelings": ["sadness"],
     "helped_cards": [3],
-    "user_tips": ["Synthetic tip"],
+    "user_tips": [{"text": "Synthetic tip", "message_index": 0}],
 }
 
 
@@ -73,8 +80,17 @@ def test_the_tool_answer_is_read_into_a_draft_with_the_token_counts():
     assert reply.draft.topics == "Synthetic topic."
     assert reply.draft.feelings == ["sadness"]
     assert reply.draft.helped_cards == [3]
-    assert reply.draft.user_tips == ["Synthetic tip"]
+    assert reply.draft.user_tips == [TipDraft(text="Synthetic tip", message_index=0)]
     assert (reply.usage.input_tokens, reply.usage.output_tokens) == (120, 40)
+
+
+def test_each_tip_in_the_tool_schema_asks_for_its_text_and_its_message_index():
+    tips = TOOL_CONFIG["tools"][0]["toolSpec"]["inputSchema"]["json"]["properties"]["user_tips"]
+    item = tips["items"]
+
+    assert set(item["properties"]) == {"text", "message_index"}
+    assert item["properties"]["message_index"]["type"] == "integer"
+    assert set(item["required"]) == {"text", "message_index"}
 
 
 def test_a_reply_without_the_tool_answer_is_a_model_error():

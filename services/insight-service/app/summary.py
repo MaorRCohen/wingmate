@@ -15,7 +15,7 @@ from typing import Protocol
 
 from wingmate_common.feelings import feeling
 
-from app.model import SummaryDraft
+from app.model import SummaryDraft, TipDraft
 from app.session_client import FactIn, TranscriptMessage
 
 
@@ -89,7 +89,7 @@ def checked_summary(draft: SummaryDraft, messages: list[TranscriptMessage]) -> S
     """The model's answer, kept only where it is valid for this part.
 
     A helped card must have been cited in this part. A feeling must be an id of the closed list.
-    Tips are stripped, empty ones dropped, and the list is capped.
+    A tip is kept only if its message_index names a user message of this part (see _tips).
     """
     cited = set(cited_titles(messages))
     return Summary(
@@ -97,18 +97,22 @@ def checked_summary(draft: SummaryDraft, messages: list[TranscriptMessage]) -> S
         feelings=_unique(item for item in draft.feelings if _is_feeling(item)),
         helped_cards=_unique(card for card in draft.helped_cards if card in cited),
         not_helped_cards=not_helped_card_ids(messages),
-        user_tips=_tips(draft.user_tips),
+        user_tips=_tips(draft.user_tips, messages),
     )
 
 
 def build_prompt(messages: list[TranscriptMessage]) -> str:
-    """The conversation and the cards it cited, for the model. Text only: nothing is logged."""
+    """The conversation and the cards it cited, for the model. Text only: nothing is logged.
+
+    Each message starts with its number in brackets, which is the message_index a tip cites.
+    """
     lines = ["Conversation of one part, oldest first:", "<conversation>"]
-    for message in messages:
+    for index, message in enumerate(messages):
+        speaker = "user" if message.role == "user" else "agent"
         cards = ""
         if message.cited_card_ids:
             cards = " [cards: " + ", ".join(str(card) for card in message.cited_card_ids) + "]"
-        lines.append(f"{message.role}: {message.text}{cards}")
+        lines.append(f"[{index}] {speaker}: {message.text}{cards}")
     lines += ["</conversation>", "", "Research cards cited in this part (id: title):", "<cards>"]
     lines += [f"{card_id}: {title}" for card_id, title in cited_titles(messages).items()]
     lines.append("</cards>")
@@ -187,9 +191,27 @@ def _fact(kind: str, prefix: str, title: str, part_id: uuid.UUID) -> FactIn:
     return FactIn(kind=kind, text=text, source_part_id=part_id)
 
 
-def _tips(tips: Iterable[str]) -> list[str]:
-    kept = [tip.strip()[:TIP_MAX_CHARS] for tip in tips if tip.strip()]
+def _tips(tips: Iterable[TipDraft], messages: list[TranscriptMessage]) -> list[str]:
+    """The tips that are the user's own words, stripped, empty ones dropped, capped.
+
+    A tip is the user's only if its message_index names a message of this part that is a user
+    message. A missing or out-of-range index, or an agent's message, drops the tip. The source
+    check runs before the cap, so dropped tips never use up a place.
+    """
+    kept: list[str] = []
+    for tip in tips:
+        if not _is_user_message(tip.message_index, messages):
+            continue
+        text = tip.text.strip()
+        if text:
+            kept.append(text[:TIP_MAX_CHARS])
     return kept[:MAX_TIPS]
+
+
+def _is_user_message(index: int | None, messages: list[TranscriptMessage]) -> bool:
+    if index is None or not 0 <= index < len(messages):
+        return False
+    return messages[index].role == "user"
 
 
 def _is_feeling(item: str) -> bool:

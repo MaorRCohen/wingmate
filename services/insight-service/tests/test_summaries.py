@@ -8,7 +8,7 @@ import uuid
 
 import pytest
 from app.db import PartSummary
-from app.model import SummaryDraft, SummaryModelError
+from app.model import SummaryDraft, SummaryModelError, TipDraft
 from app.session_client import FactIn, SessionUnavailable
 from app.summaries import Outcome, SummaryFailed, SummaryService
 from fakes import FakeSessionClient, FakeSummaryModel, FakeTracer
@@ -109,7 +109,14 @@ def test_a_second_summary_of_the_same_part_saves_nothing(
 ):
     part_id = new_part_id()
     a_part_with_two_messages(sessions, part_id)
-    model.answer(SummaryDraft(topics="", feelings=[], helped_cards=[], user_tips=["Synthetic tip"]))
+    model.answer(
+        SummaryDraft(
+            topics="",
+            feelings=[],
+            helped_cards=[],
+            user_tips=[TipDraft(text="Synthetic tip", message_index=0)],
+        )
+    )
 
     first = summarize(summaries, part_id)
     writes_after_first = len(sessions.memory_writes)
@@ -210,7 +217,7 @@ def test_each_card_and_each_tip_becomes_one_memory_fact(
             topics="",
             feelings=[],
             helped_cards=[4],
-            user_tips=["Synthetic tip: a walk with a friend"],
+            user_tips=[TipDraft(text="Synthetic tip: a walk with a friend", message_index=4)],
         )
     )
 
@@ -251,7 +258,7 @@ def test_the_tracer_gets_counts_and_tokens_for_the_summary(
             topics="",
             feelings=["sadness", "hope"],
             helped_cards=[3],
-            user_tips=["Synthetic tip"],
+            user_tips=[TipDraft(text="Synthetic tip", message_index=0)],
         )
     )
 
@@ -281,7 +288,7 @@ def test_no_text_of_the_part_reaches_the_tracer(
             topics="Synthetic topic words",
             feelings=["sadness"],
             helped_cards=[3],
-            user_tips=["Synthetic tip words"],
+            user_tips=[TipDraft(text="Synthetic tip words", message_index=0)],
         )
     )
 
@@ -291,3 +298,24 @@ def test_no_text_of_the_part_reaches_the_tracer(
         for value in call.values():
             assert isinstance(value, int | bool | type(None))
     assert "Synthetic" not in repr(tracer.calls)
+
+
+def test_a_tip_taken_from_an_agent_reply_is_not_saved_as_the_users_own(
+    summaries: SummaryService,
+    sessions: FakeSessionClient,
+    model: FakeSummaryModel,
+):
+    part_id = new_part_id()
+    a_part_with_two_messages(sessions, part_id)  # index 1 is the agent's first reply
+    model.answer(
+        SummaryDraft(
+            topics="",
+            feelings=[],
+            helped_cards=[],
+            user_tips=[TipDraft(text="Synthetic: try a walk with a friend", message_index=1)],
+        )
+    )
+
+    summarize(summaries, part_id)
+
+    assert [fact for fact in sessions.memory_writes if fact.source == "user"] == []
