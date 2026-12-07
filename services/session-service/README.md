@@ -2,7 +2,7 @@
 
 Owns the `session` schema (Postgres). The migrations in `migrations/versions/` are the only source of that schema: the app never creates tables. LangGraph's checkpointer and memory store create their own tables in the same schema when the app starts; Alembic and the drift check leave those alone (`LANGGRAPH_TABLES` in `app/db.py`).
 
-Revisions: `001_baseline` is main's schema as the server has it (the EC2 database is stamped at it, not re-created). `002_time_notice_and_premium` adds `user.is_premium` and `week.time_notice_shown`. `user.deleting_at` is in the baseline, because main already has it.
+Revisions: `001_baseline` is main's schema as the server has it (the EC2 database is stamped at it, not re-created). `002_time_notice_and_premium` adds `user.is_premium` and `week.time_notice_shown`. `003_email_consent` adds `user.email_consent` (the email box at signup). `user.deleting_at` is in the baseline, because main already has it.
 
 ## Setup
 
@@ -35,7 +35,7 @@ On the server:
 docker compose exec session-service python scripts/schema_drift.py
 ```
 
-It prints the recorded revision and every difference from `001_baseline`, each marked as covered by 002 or not. Exit 0: nothing outside 002. Exit 1: a difference 002 does not explain. Exit 2: the check could not run. The transaction is read-only, so the check writes nothing.
+It prints the recorded revision and every difference from `001_baseline`, each marked as covered by a revision or not (`EXPECTED_BY_002` in `app/schema_snapshot.py` lists what 002 and later add). Exit 0: nothing outside those. Exit 1: a difference no revision explains. Exit 2: the check could not run. The transaction is read-only, so the check writes nothing.
 
 ## Rehearsing a deploy on a real backup
 

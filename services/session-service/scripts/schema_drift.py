@@ -4,11 +4,11 @@ Run it on the server, where the session schema lives:
     docker compose exec session-service python scripts/schema_drift.py
 
 It writes nothing: the transaction is read-only, enforced by Postgres. It prints every difference
-from the baseline and whether 002 explains it.
+from the baseline and whether a revision after 001 explains it (app/schema_snapshot.py).
 
-Exit codes: 0 when every difference is one 002 adds (or there is none); 1 when some difference is
-not covered by 002; 2 when the check could not run (no DATABASE_URL, no connection). Nothing printed
-here includes the database URL.
+Exit codes: 0 when every difference is one a later revision adds (or there is none); 1 when some
+difference is not covered by one; 2 when the check could not run (no DATABASE_URL, no connection).
+Nothing printed here includes the database URL.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ def main() -> int:
     if not differences:
         print("No difference from 001_baseline.")
     for difference in differences:
-        label = "covered by 002" if difference.covered else "NOT covered by 002"
+        label = "covered by a revision" if difference.covered else "NOT covered by a revision"
         print(f"{label}: {difference.text}")
     return 1 if any(not difference.covered for difference in differences) else 0
 

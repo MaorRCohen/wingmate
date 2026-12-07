@@ -29,6 +29,8 @@ class SignupIn(_RequestBody):
     birth_date: date
     confirm_18: Literal[True]
     consent: Literal[True]
+    # Optional: the box for reminder and progress emails. Unticked (false) when left out.
+    email_consent: bool = False
 
 
 class LoginIn(_RequestBody):
@@ -229,6 +231,21 @@ class PausedPartOut(BaseModel):
 class ClosedWeekOut(BaseModel):
     user_id: uuid.UUID
     week_id: uuid.UUID
+
+
+class ReminderCandidateOut(BaseModel):
+    """What insight-service needs to decide about one reminder. No email address: that is fetched
+    separately, at send time (see EmailOut)."""
+
+    user_id: uuid.UUID
+    registered_at: datetime
+    last_conversation_at: datetime | None  # the last message of any part; null when none
+    minutes_left: int  # this week, rounded down
+    next_reset_at: datetime
+
+
+class EmailOut(BaseModel):
+    email: str
 
 
 class PartTranscriptOut(BaseModel):

@@ -54,6 +54,20 @@ class ClosedWeek(BaseModel):
     week_id: uuid.UUID
 
 
+class ReminderCandidate(BaseModel):
+    """A user who ticked the email box, with what the reminder rules need. No address."""
+
+    user_id: uuid.UUID
+    registered_at: datetime
+    last_conversation_at: datetime | None  # the last message of any part; None when never talked
+    minutes_left: int  # this week, rounded down
+    next_reset_at: datetime
+
+
+class EmailAnswer(BaseModel):
+    email: str
+
+
 @dataclass(frozen=True)
 class FactIn:
     """One memory fact for session-service. `source` is "conversation" or "user" (a tip)."""
@@ -94,6 +108,20 @@ class SessionClient:
         response = self._send("GET", "/internal/weeks/closed", params={"since": since.isoformat()})
         return [ClosedWeek.model_validate(item) for item in response.json()]
 
+    def reminder_candidates(self) -> list[ReminderCandidate]:
+        response = self._send("GET", "/internal/reminder-candidates")
+        return [ReminderCandidate.model_validate(item) for item in response.json()]
+
+    def user_email(self, user_id: uuid.UUID) -> str | None:
+        """The address of a user who ticked the email box, read at send time. None when there is
+        none (session-service answers 404 for no box, an unknown user, or a user being deleted)."""
+        response = self._request("GET", f"/internal/users/{user_id}/email")
+        if response.status_code == 404:
+            return None
+        if not response.is_success:
+            raise SessionUnavailable(f"session-service answered {response.status_code}")
+        return EmailAnswer.model_validate(response.json()).email
+
     def write_facts(self, user_id: uuid.UUID, facts: list[FactIn]) -> None:
         body = {
             "facts": [
@@ -108,11 +136,14 @@ class SessionClient:
         }
         self._send("POST", f"/internal/users/{user_id}/memories", json=body)
 
-    def _send(self, method: str, path: str, **kwargs: object) -> httpx.Response:
+    def _request(self, method: str, path: str, **kwargs: object) -> httpx.Response:
         try:
-            response = self._http.request(method, path, headers=internal_headers(), **kwargs)
+            return self._http.request(method, path, headers=internal_headers(), **kwargs)
         except httpx.HTTPError as exc:
             raise SessionUnavailable(type(exc).__name__) from exc
+
+    def _send(self, method: str, path: str, **kwargs: object) -> httpx.Response:
+        response = self._request(method, path, **kwargs)
         if not response.is_success:
             raise SessionUnavailable(f"session-service answered {response.status_code}")
         return response

@@ -5,7 +5,8 @@ LangGraph's tables and the version table are left out. The baseline is
 migrations/baseline_schema.json: what 001_baseline creates. The test suite checks that the file is
 exactly that, since 001 is frozen.
 
-Only 002's additions are expected differences from the baseline. Anything else is drift.
+Only the columns that the revisions after the baseline add (EXPECTED_BY_002: 002 and every later
+revision, one entry per column) are expected differences from the baseline. Anything else is drift.
 """
 
 from __future__ import annotations
@@ -25,9 +26,13 @@ SNAPSHOT_PATH = Path(__file__).resolve().parent.parent / "migrations" / "baselin
 VERSION_TABLE = "alembic_version"
 IGNORED_TABLES = LANGGRAPH_TABLES | {VERSION_TABLE}
 
-# What 002 adds to the baseline. These, and only these, may differ from the baseline without drift.
+# What 002 and the revisions after it add to the baseline. These, and only these, may differ from
+# the baseline without drift. Each later schema revision lists its new columns here.
 EXPECTED_BY_002: dict[str, dict[str, dict[str, Any]]] = {
-    "user": {"is_premium": {"type": "boolean", "nullable": False}},
+    "user": {
+        "is_premium": {"type": "boolean", "nullable": False},
+        "email_consent": {"type": "boolean", "nullable": False},
+    },
     "week": {"time_notice_shown": {"type": "boolean", "nullable": False}},
 }
 

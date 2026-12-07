@@ -96,6 +96,33 @@ class DeletedUser(Base):
     deleted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class EmailOutbox(Base):
+    """One outgoing email, decided by the heartbeat and sent when its send window comes.
+
+    The address is never stored here: it is read from session-service when the email is sent. The
+    body is fixed when the row is made. A row is pending until it is sent, skipped (the rules no
+    longer allow it), or failed (every attempt failed). One reminder per user per day at most:
+    period_key is that day, and the unique key makes a second row for the same day a no-op.
+    """
+
+    __tablename__ = "email_outbox"
+    __table_args__ = (
+        UniqueConstraint("user_id", "kind", "period_key", name="uq_email_outbox_user_kind_period"),
+        CheckConstraint("kind IN ('reminder', 'progress')", name="kind_valid"),
+        CheckConstraint("status IN ('pending', 'sent', 'failed', 'skipped')", name="status_valid"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    kind: Mapped[str] = mapped_column(String(16))
+    period_key: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(16))
+    attempts: Mapped[int] = mapped_column(Integer)
+    body_text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+
+
 class WeekSummary(Base):
     """One summary per week, written when the week closes (PR 6)."""
 

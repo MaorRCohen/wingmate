@@ -5,7 +5,7 @@ The Langfuse client is a fake that records what it is given. Synthetic data only
 
 from typing import Any
 
-from app.tracing import ALLOWED_KEYS, REDACTED, SummaryTracing, mask_otel_spans
+from app.tracing import ALLOWED_KEYS, REDACTED, ReminderTracing, SummaryTracing, mask_otel_spans
 from langfuse.types import MaskOtelSpansParams, OtelSpanData, OtelSpanIdentifier
 
 
@@ -103,3 +103,23 @@ def test_an_attribute_outside_the_allowlist_is_redacted():
         "langfuse.observation.input": REDACTED
     }
     assert "langfuse.observation.metadata.feelings" in ALLOWED_KEYS
+
+
+def test_a_reminder_pass_is_recorded_with_its_three_counts_only():
+    fake = FakeLangfuse()
+
+    ReminderTracing(fake).record(sent=2, skipped=1, failed=0)
+
+    (observation,) = fake.observations
+    assert observation["as_type"] == "span"
+    assert observation["name"] == "email_reminders"
+    assert observation["metadata"] == {"sent": 2, "skipped": 1, "failed": 0}
+
+
+def test_the_reminder_counts_are_on_the_masking_allowlist():
+    for key in ("sent", "skipped", "failed"):
+        assert f"langfuse.observation.metadata.{key}" in ALLOWED_KEYS
+
+
+def test_reminder_tracing_without_a_client_does_nothing():
+    ReminderTracing(None).record(sent=1, skipped=0, failed=0)  # no error, nothing sent

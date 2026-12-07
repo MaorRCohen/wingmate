@@ -50,14 +50,15 @@ def test_the_baseline_snapshot_is_exactly_what_001_creates(engine: Engine):
     assert live == json.loads(SNAPSHOT_PATH.read_text(encoding="utf-8"))
 
 
-def test_a_head_schema_differs_only_by_what_002_adds_and_passes(
+def test_a_head_schema_differs_only_by_what_the_later_revisions_add_and_passes(
     engine: Engine, database_url: str
 ):
     result = run_drift(database_url)  # the fixture migrated to head
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "covered by 002: extra column user.is_premium" in result.stdout
-    assert "covered by 002: extra column week.time_notice_shown" in result.stdout
+    assert "covered by a revision: extra column user.is_premium" in result.stdout
+    assert "covered by a revision: extra column week.time_notice_shown" in result.stdout
+    assert "covered by a revision: extra column user.email_consent" in result.stdout
     assert "NOT covered" not in result.stdout
 
 
@@ -83,13 +84,13 @@ def test_main_s_own_schema_with_no_version_table_passes(engine: Engine, database
     assert "No difference from 001_baseline." in result.stdout
 
 
-def test_a_column_outside_002_is_drift(engine: Engine, database_url: str):
+def test_a_column_outside_the_revisions_is_drift(engine: Engine, database_url: str):
     alter(engine, f'ALTER TABLE {SCHEMA}."user" ADD COLUMN nickname text')
 
     result = run_drift(database_url)
 
     assert result.returncode == 1
-    assert "NOT covered by 002: extra column user.nickname" in result.stdout
+    assert "NOT covered by a revision: extra column user.nickname" in result.stdout
 
 
 def test_a_changed_type_is_drift(engine: Engine, database_url: str):
@@ -98,7 +99,7 @@ def test_a_changed_type_is_drift(engine: Engine, database_url: str):
     result = run_drift(database_url)
 
     assert result.returncode == 1
-    assert "NOT covered by 002: column user.email changed" in result.stdout
+    assert "NOT covered by a revision: column user.email changed" in result.stdout
 
 
 def test_a_changed_nullability_is_drift(engine: Engine, database_url: str):
@@ -116,7 +117,7 @@ def test_a_missing_index_is_drift(engine: Engine, database_url: str):
     result = run_drift(database_url)
 
     assert result.returncode == 1
-    assert "NOT covered by 002: missing index ix_session_week_user_id" in result.stdout
+    assert "NOT covered by a revision: missing index ix_session_week_user_id" in result.stdout
 
 
 def test_without_a_database_url_the_check_does_not_run(engine: Engine):

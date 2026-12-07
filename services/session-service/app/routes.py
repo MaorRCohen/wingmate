@@ -137,7 +137,9 @@ def get_terms() -> TermsOut:
 def signup(payload: SignupIn, request: Request, response: Response, session: SessionDep) -> MeOut:
     service = AccountService(session, _clock(request))
     try:
-        user = service.sign_up(payload.email, payload.password, payload.birth_date)
+        user = service.sign_up(
+            payload.email, payload.password, payload.birth_date, payload.email_consent
+        )
     except TooYoung as exc:
         raise HTTPException(
             status_code=422, detail="You must be 18 or older to use Wingmate"

@@ -6,6 +6,8 @@ Each tick looks back over the window (14 days) at session-service, and does two 
 A deleted user's parts and weeks are skipped (their outcome is "deleted", and nothing is asked of
 session-service for them). A failure of one part or week does not stop the tick, and a failed tick
 does not stop the loop.
+With reminders given, the tick also runs the email reminders (app.reminders), after the parts and
+weeks. A failure there is logged and does not stop the tick.
 """
 
 from __future__ import annotations
@@ -14,8 +16,10 @@ import logging
 import threading
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from typing import Any
 
-from app.session_client import SessionClient
+from app.reminders import Reminders
+from app.session_client import SessionClient, SessionUnavailable
 from app.summaries import SummaryService
 from app.weeks import WeekService
 
@@ -31,14 +35,16 @@ class Heartbeat:
         sessions: SessionClient,
         clock: Callable[[], datetime],
         window: timedelta,
+        reminders: Reminders | None = None,
     ) -> None:
         self._summaries = summaries
         self._weeks = weeks
         self._sessions = sessions
         self._clock = clock
         self._window = window
+        self._reminders = reminders
 
-    def tick(self) -> dict[str, dict[str, int]]:
+    def tick(self) -> dict[str, Any]:
         """One pass. Raises when session-service cannot list the parts or the weeks."""
         since = self._clock() - self._window
         parts = {"saved": 0, "skipped": 0, "already": 0, "deleted": 0, "failed": 0}
@@ -61,7 +67,10 @@ class Heartbeat:
                 logger.warning("heartbeat: a week was not closed (%s)", type(exc).__name__)
                 continue
             weeks[outcome.value] += 1
-        return {"parts": parts, "weeks": weeks}
+        counts: dict[str, Any] = {"parts": parts, "weeks": weeks}
+        if self._reminders is not None:
+            counts["reminders"] = _remind(self._reminders)
+        return counts
 
     def beat(self) -> None:
         """A tick that logs its failure instead of raising, so the loop goes on."""
@@ -71,6 +80,17 @@ class Heartbeat:
             logger.warning("heartbeat tick failed (%s)", type(exc).__name__)
             return
         logger.info("heartbeat tick: %s", counts)
+
+
+def _remind(reminders: Reminders) -> dict[str, int]:
+    """The email reminders of this pass. Their failure is logged; the rest of the tick stands."""
+    try:
+        return reminders.run()
+    except SessionUnavailable as exc:
+        logger.warning("reminders were not run: session-service unavailable (%s)", exc)
+    except Exception as exc:
+        logger.warning("reminders were not run (%s)", type(exc).__name__)
+    return {"error": 1}
 
 
 def run_heartbeat(heartbeat: Heartbeat, stop: threading.Event, interval_s: float) -> None:

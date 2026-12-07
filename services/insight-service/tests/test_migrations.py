@@ -20,7 +20,7 @@ from wingmate_common.migrations import (
     schema_differences,
 )
 
-HEAD = "003_week_task_report"
+HEAD = "004_email_outbox"
 
 
 def alembic_config(engine: Engine):

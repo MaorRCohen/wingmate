@@ -19,10 +19,10 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.expression import Executable
 
-from app.db import DeletedUser, PartSummary, WeekSummary, WeekTask
+from app.db import DeletedUser, EmailOutbox, PartSummary, WeekSummary, WeekTask
 
 # The tables that hold one user's rows. The delete removes them all.
-USER_TABLES = (PartSummary, WeekTask, WeekSummary)
+USER_TABLES = (PartSummary, WeekTask, WeekSummary, EmailOutbox)
 
 
 class Write(StrEnum):
