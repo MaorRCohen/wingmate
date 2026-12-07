@@ -33,7 +33,7 @@ from wingmate_common.migrations import (
     schema_differences,
 )
 
-HEAD = "003_reminder_consent"
+HEAD = "004_ui_preferences"
 MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
 
 
@@ -104,20 +104,44 @@ def test_an_existing_server_schema_is_stamped_at_the_baseline_and_keeps_its_rows
             {"id": user_id, "email": NOA_EMAIL},
         )
 
-    migrate(engine)  # stamps 001 (no CREATE TABLE runs, or it would fail), then runs 002 and 003
+    migrate(engine)  # stamps 001 (no CREATE TABLE runs, or it would fail), then runs 002 to 004
 
     assert revisions(engine) == [HEAD]
     assert {"is_premium"} <= columns(engine, "user")
     assert {"time_notice_shown"} <= columns(engine, "week")
     assert {"reminder_consent"} <= columns(engine, "user")
+    assert {"address_form", "theme", "avatar"} <= columns(engine, "user")
     with engine.connect() as connection:
         row = connection.execute(
-            text(f'SELECT id, email, is_premium, reminder_consent FROM {SCHEMA}."user"')
+            text(
+                "SELECT id, email, is_premium, reminder_consent, address_form, theme, avatar "
+                f'FROM {SCHEMA}."user"'
+            )
         ).one()
     assert row.id == user_id
     assert row.email == NOA_EMAIL
     assert row.is_premium is False
     assert row.reminder_consent is False  # an existing account has not ticked the email box
+    # An existing account keeps the defaults: polite plural, the aurora world, the orb avatar.
+    assert (row.address_form, row.theme, row.avatar) == ("p", "aurora", "orb")
+
+
+def test_a_new_row_gets_the_ui_preference_defaults_when_none_are_given(engine: Engine):
+    # The column defaults, not the app, fill them in: a row written without them is still valid.
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                f'INSERT INTO {SCHEMA}."user" (id, email, password_hash, birth_year, consent_at, '
+                "terms_version, created_at) VALUES (:id, :email, 'synthetic-hash', 1995, now(), "
+                "'synthetic-v1', now())"
+            ),
+            {"id": uuid.uuid4(), "email": NOA_EMAIL},
+        )
+    with engine.connect() as connection:
+        row = connection.execute(
+            text(f'SELECT address_form, theme, avatar FROM {SCHEMA}."user"')
+        ).one()
+    assert (row.address_form, row.theme, row.avatar) == ("p", "aurora", "orb")
 
 
 def test_langgraphs_own_tables_do_not_stop_the_stamp_or_show_as_drift(engine: Engine):
@@ -142,14 +166,14 @@ def test_a_failing_migration_is_rolled_back_and_the_ones_before_it_stay(
     # A copy of the migrations with one more revision that adds a column and then fails.
     script_dir = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS, script_dir, ignore=shutil.ignore_patterns("__pycache__"))
-    (script_dir / "versions" / "004_fails.py").write_text(
+    (script_dir / "versions" / "005_fails.py").write_text(
         '''"""A revision that fails after a change: the change must be rolled back."""
 
 from alembic import op
 import sqlalchemy as sa
 
-revision = "004_fails"
-down_revision = "003_reminder_consent"
+revision = "005_fails"
+down_revision = "004_ui_preferences"
 branch_labels = None
 depends_on = None
 
@@ -169,8 +193,8 @@ def downgrade() -> None:
     with pytest.raises(RuntimeError, match="synthetic failure"):
         migrate(engine, config_for(engine, script_dir))
 
-    assert revisions(engine) == [HEAD]  # 001, 002 and 003 were applied and kept
-    assert "should_not_exist" not in columns(engine, "user")  # 004 left nothing behind
+    assert revisions(engine) == [HEAD]  # 001 to 004 were applied and kept
+    assert "should_not_exist" not in columns(engine, "user")  # 005 left nothing behind
     # The lock went back with the failed run: taking it now does not wait.
     taken = threading.Event()
 

@@ -6,9 +6,23 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from app.memories import MEMORY_TEXT_MAX, MemoryKind
+from app.preferences import (
+    DEFAULT_ADDRESS_FORM,
+    AddressForm,
+    Avatar,
+    Theme,
+)
 
 
 def _normalize_email(value: Any) -> Any:
@@ -38,6 +52,13 @@ class SignupIn(_RequestBody):
             "never enables emails."
         ),
     )
+    address_form: AddressForm = Field(
+        default=DEFAULT_ADDRESS_FORM,
+        description=(
+            "How the persona addresses the user in Hebrew: m (masculine), f (feminine) or p "
+            "(plural, the polite form). Optional, p by default; changed later in settings."
+        ),
+    )
 
 
 class LoginIn(_RequestBody):
@@ -49,6 +70,23 @@ class AccountDeleteIn(_RequestBody):
     password: str = Field(min_length=1)  # asked again: a stolen cookie alone cannot delete
 
 
+class PreferencesIn(_RequestBody):
+    """The choices to change. A field left out stays as it is. A field sent as null is refused."""
+
+    address_form: AddressForm | None = None
+    theme: Theme | None = None
+    avatar: Avatar | None = None
+    # A demo flag: accepted only while DEMO_PREMIUM_TOGGLE is on (see the route).
+    is_premium: bool | None = None
+
+    @model_validator(mode="after")
+    def no_explicit_null(self) -> PreferencesIn:
+        for name in self.model_fields_set:
+            if getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        return self
+
+
 class MeOut(BaseModel):
     # Deliberately no password_hash: the profile is the only account data a client sees.
     model_config = ConfigDict(from_attributes=True)
@@ -58,6 +96,11 @@ class MeOut(BaseModel):
     birth_year: int
     consent_at: datetime
     terms_version: str
+    address_form: AddressForm
+    theme: Theme
+    avatar: Avatar
+    is_premium: bool  # the demo flag; there is no payment behind it
+    reminder_consent: bool  # the reminder emails switch (PATCH /me/email-preferences)
 
 
 class TermsOut(BaseModel):

@@ -290,6 +290,7 @@ def test_a_chat_and_an_insight_write_after_the_wipe_are_gone_after_the_second_sw
                 "messages": [HumanMessage(content="Sent just before the delete.")],
                 "careful_mode": False,
                 "user_id": user_id,
+                "address_form": "p",  # the chat sets it on every message, as app.chat does
             },
             config={"configurable": {"thread_id": threads[0]}},
         )

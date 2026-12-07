@@ -32,6 +32,9 @@ EXPECTED_BY_002: dict[str, dict[str, dict[str, Any]]] = {
     "user": {
         "is_premium": {"type": "boolean", "nullable": False},
         "reminder_consent": {"type": "boolean", "nullable": False},
+        "address_form": {"type": "character varying(1)", "nullable": False},
+        "theme": {"type": "character varying(16)", "nullable": False},
+        "avatar": {"type": "character varying(16)", "nullable": False},
     },
     "week": {"time_notice_shown": {"type": "boolean", "nullable": False}},
 }

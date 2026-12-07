@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.clock import Clock
 from app.db import User
+from app.preferences import DEFAULT_ADDRESS_FORM, AddressForm
 from app.security import dummy_hash, hash_password, verify_password
 from app.terms import TERMS_VERSION
 
@@ -35,7 +36,12 @@ class AccountService:
         self._clock = clock
 
     def sign_up(
-        self, email: str, password: str, birth_date: date, reminder_consent: bool = False
+        self,
+        email: str,
+        password: str,
+        birth_date: date,
+        reminder_consent: bool = False,
+        address_form: AddressForm = DEFAULT_ADDRESS_FORM,
     ) -> User:
         now = self._clock()
         # The UTC date is used for everyone, so the age answer does not depend on the server's zone.
@@ -50,6 +56,7 @@ class AccountService:
             consent_at=now,
             terms_version=TERMS_VERSION,
             reminder_consent=reminder_consent,  # never set by accepting the Terms
+            address_form=address_form,
             is_synthetic=False,
             created_at=now,
         )

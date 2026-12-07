@@ -104,11 +104,11 @@ def test_the_reminder_box_must_be_a_true_or_false_answer(client: TestClient):
     assert response.status_code == 422
 
 
-def test_the_me_answer_does_not_carry_the_box(client: TestClient):
-    # The client sees its own profile as before; the consent is for insight-service's reads.
+def test_the_me_answer_shows_the_box_as_it_is_stored(client: TestClient):
+    # The settings screen reads the switch from /me; the value is the one stored, not a copy.
     signup(client, reminder_consent=True)
 
-    assert "reminder_consent" not in client.get("/me").json()
+    assert client.get("/me").json()["reminder_consent"] is True
 
 
 def test_the_api_docs_say_the_terms_alone_never_enable_emails(client: TestClient):

@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field, TypeAdapter
 
 from app.knowledge_client import AnsweredQuestion, KnowledgeClient, ResearchHit
 from app.memories import Memory, MemoryService
+from app.preferences import DEFAULT_ADDRESS_FORM, AddressForm
 from app.settings import Settings
 
 logger = logging.getLogger(__name__)
@@ -161,12 +162,13 @@ def gather(
     types: list[str] | None = None,
     helped_cards: Sequence[int] = (),
     not_helped_cards: Sequence[int] = (),
+    address_form: AddressForm = DEFAULT_ADDRESS_FORM,
 ) -> Retrieval:
     """What the model may cite and know for one message. Never raises: a failure gives nothing.
 
     types limits the research to cards of those types; None means every card. helped_cards and
     not_helped_cards are the user's own preferences: they only order the research (see
-    research_sources).
+    research_sources). address_form is the form the questionnaire answers are read in.
     """
     research = _or_empty(
         "research search",
@@ -186,7 +188,7 @@ def gather(
     )
     background = _or_empty(
         "questionnaire",
-        lambda: background_answers(knowledge.answers(user_id)),
+        lambda: background_answers(knowledge.answers(user_id, address_form)),
     )
     return Retrieval(sources=research, background=background)
 

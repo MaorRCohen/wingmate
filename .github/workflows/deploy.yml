@@ -41,6 +41,8 @@ jobs:
 
       - name: Write .env on EC2 from GitHub Secrets
         # Values go through SSH stdin, never on the command line, and are never echoed.
+        # Non-secret settings live here too, as plain lines below. This file is rewritten on every
+        # deploy, so a line added to it on the server by hand would be lost.
         env:
           POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
@@ -62,6 +64,9 @@ jobs:
             printf 'LANGFUSE_PUBLIC_KEY=%s\n' "$LANGFUSE_PUBLIC_KEY"
             printf 'LANGFUSE_SECRET_KEY=%s\n' "$LANGFUSE_SECRET_KEY"
             printf 'LANGFUSE_HOST=%s\n' "$LANGFUSE_HOST"
+            # Non-secret: the demo Premium switch (session-service accepts is_premium only while
+            # this is true). A plain value, not a GitHub Secret.
+            printf 'DEMO_PREMIUM_TOGGLE=true\n'
           } | ssh -i "$RUNNER_TEMP/ec2_key" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
               "ubuntu@$EC2_HOST" 'umask 077 && cat > ~/wingmate/.env'
 

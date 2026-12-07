@@ -74,3 +74,14 @@ Each row: what the AI suggested, what was decided, and why.
 | At least 10 required answers before the user can skip | At least 5 required (order 1 to 5) | open questions are tiring; the user still gets a first picture early, and can keep going |
 | Wait until Saturday for the real questions (placeholders until then) | Load all 99 real questions now (migration 004) | the UI is built against the real content, not placeholders |
 | One wording per question | Three address forms per question: masculine, feminine, plural or neutral; plural is the default | the friend persona speaks the user's own form; Android 14 grammatical inflection needs the forms; plural for neutral |
+
+## 07-12: settings and the persona's address
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | Address form chosen at signup (masculine, feminine or plural; plural by default), changeable in settings | the persona speaks the user's own form, and the user decides rather than the app guessing from a name |
+| — | Three forms only, the same three as the questionnaire | one set of forms across the app; plural is the polite default |
+| Strip the `[M#]` markers in the UI | Server-side: the persona never writes a memory's marker, and any leftover is removed from the reply and from the stored history before the user sees it | one place for the rule, and the history shows the same text as the reply on every client |
+| — | The persona refers to a memory in words ("כמו שסיפרת לי...") and still cites it by id | a friend who remembers does not footnote; the citation still holds for the team's records |
+| — | Six worlds and eleven avatars in settings; defaults aurora and orb | the user chooses how the app looks; look only, nothing paid for |
+| — | `is_premium` is a demo switch, settable only while `DEMO_PREMIUM_TOGGLE` is on (off by default) | there is no payment yet: the demo can show Premium, and production users cannot switch it on for free |

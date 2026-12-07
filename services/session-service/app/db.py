@@ -59,6 +59,11 @@ class User(Base):
     # Reminder emails are on: set by the box at signup or by PATCH /me/email-preferences. Accepting
     # the Terms never sets it. Reminders go out only while this is true.
     reminder_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # The UI choices (app.preferences): the address form the persona uses, the world and the avatar.
+    # Set at signup or by PATCH /me/preferences. Migration 004 adds them with these defaults.
+    address_form: Mapped[str] = mapped_column(String(1), default="p", server_default="p")
+    theme: Mapped[str] = mapped_column(String(16), default="aurora", server_default="aurora")
+    avatar: Mapped[str] = mapped_column(String(16), default="orb", server_default="orb")
 
 
 class Week(Base):

@@ -149,6 +149,7 @@ class ChatService:
             "messages": [message],
             "careful_mode": careful_mode,
             "user_id": str(user.id),
+            "address_form": user.address_form,  # read for this message: a change applies at once
             "part_id": str(part.id),
             "wrap_up": self._last_minutes(user, part, now),
         }

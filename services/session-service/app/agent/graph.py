@@ -19,7 +19,7 @@ from wingmate_common.feelings import feeling
 
 from app.agent.prompts import FALLBACK_TEXT, Opening, system_prompt
 from app.agent.retrieval import SOURCE_ADAPTER, Background, MemorySource, gather, recall
-from app.agent.verify import ReplyDraft, check
+from app.agent.verify import ReplyDraft, check, strip_memory_markers
 from app.clock import Clock
 from app.depth import Depth, next_depth
 from app.guardrail import (
@@ -53,6 +53,7 @@ class ChatState(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
     careful_mode: bool  # the part's careful mode when the message arrived (set by the caller)
     user_id: str  # whose answers the retrieve node reads (set by the caller)
+    address_form: str  # m, f or p: how the reply addresses the user (set by the caller)
     part_id: str  # the part this message belongs to (set by the caller)
     depth: str | None  # the depth of the part, "light" or "deep" (set by the safety node)
     light_streak: int  # light classifications in a row while the part is deep (safety node)
@@ -344,6 +345,7 @@ def build_chat_graph(
                 types=[UNDERSTANDING] if listening else None,
                 helped_cards=helped,
                 not_helped_cards=not_helped,
+                address_form=state["address_form"],
             )
             research, background = found.sources, found.background
         if state["depth"] == Depth.DEEP.value:
@@ -380,6 +382,7 @@ def build_chat_graph(
                     missing=[Slot(value) for value in state.get("missing_slots", [])],
                     opening=opening,
                     first_turn=first_turn,
+                    address_form=state["address_form"],
                 )
             ),
             *state["messages"],
@@ -400,7 +403,8 @@ def build_chat_graph(
         cited: list[str] = []
         text = FALLBACK_TEXT
         if verdict.feedback is None:
-            text, cited = verdict.text, verdict.cited_ids
+            # A memory marker that reached the text is removed; the cited ids are kept as they are.
+            text, cited = strip_memory_markers(verdict.text), verdict.cited_ids
         citations = [source.model_dump() for source in sources if source.id in cited]
         # The output check runs on the reply the user would see. A blocked reply is replaced, and
         # its citations go with it, so the saved message and the reply always match.

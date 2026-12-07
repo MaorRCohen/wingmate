@@ -6,7 +6,18 @@ from app.security import issue_token
 from app.terms import TERMS_VERSION
 from helpers import NOA_EMAIL, NOW, SESSION_COOKIE, FakeClock, signup
 
-PROFILE_FIELDS = {"id", "email", "birth_year", "consent_at", "terms_version"}
+PROFILE_FIELDS = {
+    "id",
+    "email",
+    "birth_year",
+    "consent_at",
+    "terms_version",
+    "address_form",
+    "theme",
+    "avatar",
+    "is_premium",
+    "reminder_consent",
+}
 
 
 def assert_unauthorized(response) -> None:
