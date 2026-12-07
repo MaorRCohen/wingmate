@@ -71,6 +71,10 @@ class SearchIn(BaseModel):
     user_id: str | None = Field(default=None, min_length=1, max_length=64)
     # A card matches when it shares at least one of these types. Omitted = every card.
     types: list[Literal["understanding", "solution"]] | None = Field(default=None, min_length=1)
+    # The user's own preferences (card ids). They only change the order of the cards returned, by
+    # PREFERENCE_BONUS; see KnowledgeService.search. Omitted or empty = no personal ranking.
+    helped_cards: list[int] | None = Field(default=None, max_length=200)
+    not_helped_cards: list[int] | None = Field(default=None, max_length=200)
 
 
 class SourceOut(BaseModel):
@@ -98,6 +102,8 @@ class ResearchChunkOut(BaseModel):
     n_studies: int | None
     types: list[str] | None
     mention_to_user: str | None
+    # The personal ranking's adjustment: +0.04, -0.04 or 0. Not part of the score.
+    pref_bonus: float = 0.0
     topic: str  # the card's first tag (kept for the older response shape)
     chunk_text: str  # the card's finding, the text that is cited
     score: float
