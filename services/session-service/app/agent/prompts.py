@@ -249,6 +249,17 @@ def listening_addition(listen_phase: Phase | None, missing: Sequence[Slot]) -> s
     return None
 
 
+def sources_part(sources: Sequence[Source | MemorySource]) -> list[str]:
+    """The citation rules and the sources the reply may cite, or the no-sources rule when there are
+    none. The memory rule is added only when a memory is one of the sources."""
+    if not sources:
+        return [NO_SOURCES_RULES]
+    rules = [CITATION_RULES]
+    if any(isinstance(source, MemorySource) for source in sources):
+        rules.append(MEMORY_CITATION_RULES)
+    return [*rules, sources_block(sources)]
+
+
 def system_prompt(
     *,
     depth: Depth,
@@ -293,11 +304,5 @@ def system_prompt(
         parts += [MEMORY_RULES, memories_block(memories)]
     if background:
         parts += [BACKGROUND_RULES, background_block(background)]
-    if sources:
-        parts.append(CITATION_RULES)
-        if any(isinstance(source, MemorySource) for source in sources):
-            parts.append(MEMORY_CITATION_RULES)
-        parts.append(sources_block(sources))
-    else:
-        parts.append(NO_SOURCES_RULES)
+    parts += sources_part(sources)
     return "\n\n".join(parts)

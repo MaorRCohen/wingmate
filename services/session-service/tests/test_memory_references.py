@@ -29,6 +29,7 @@ TODAY = "2026-12-03"  # the fake clock's day, in Israel too
     ("text", "expected"),
     [
         ("You mentioned your sister in Haifa [M1].", "You mentioned your sister in Haifa."),
+        ("text [M1].", "text."),
         ("[M1] You mentioned your sister.", "You mentioned your sister."),
         ("Your sister [M1] and your friend [M2], both.", "Your sister and your friend, both."),
         ("כמו שסיפרת לי [M1], אחותך גרה בחיפה.", "כמו שסיפרת לי, אחותך גרה בחיפה."),
