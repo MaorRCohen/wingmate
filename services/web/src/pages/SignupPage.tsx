@@ -17,10 +17,11 @@ import { World } from "@/components/World";
 import { FormProvider } from "@/i18n/FormProvider";
 import { useT } from "@/i18n/form";
 import { FORMS, type Form, type Key } from "@/i18n/he";
+import { isAtLeast18 } from "@/lib/age";
+import { looksLikeEmail } from "@/lib/email";
 import { useSession } from "@/session/context";
 
 const FORM_KEYS: Record<Form, Key> = { f: "formFeminine", m: "formMasculine", p: "formPlural" };
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSWORD_MIN = 8;
 
 type Step2Values = {
@@ -53,7 +54,7 @@ export function SignupPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const check = validate(values);
+    const check = validate(values, new Date());
     if (check !== null) {
       setProblem(check);
       return;
@@ -76,7 +77,7 @@ export function SignupPage() {
       setMe(me);
       navigate("/welcome", { replace: true });
     } catch (error) {
-      setProblem(errorKey(error));
+      setProblem(errorKey(error, "signup"));
       setBusy(false);
     }
   }
@@ -114,13 +115,13 @@ function StepOne({
   onForm,
   onName,
   onContinue,
-}: {
+}: Readonly<{
   form: Form;
   name: string;
   onForm: (form: Form) => void;
   onName: (name: string) => void;
   onContinue: () => void;
-}) {
+}>) {
   const t = useT();
   return (
     <>
@@ -145,7 +146,8 @@ function StepOne({
         value={name}
         onChange={(event) => onName(event.target.value)}
       />
-      <div className="chips" role="group" aria-label={t("signupAskForm")}>
+      <fieldset className="chips">
+        <legend className="sr-only">{t("signupAskForm")}</legend>
         {FORMS.map((option) => (
           <button
             key={option}
@@ -157,7 +159,7 @@ function StepOne({
             {t(FORM_KEYS[option])}
           </button>
         ))}
-      </div>
+      </fieldset>
       <button type="button" className="cta" onClick={onContinue}>
         {t("continue")}
       </button>
@@ -174,13 +176,13 @@ function StepTwo({
   problem,
   onBack,
   onChange,
-}: {
+}: Readonly<{
   values: Step2Values;
   busy: boolean;
   problem: Key | null;
   onBack: () => void;
   onChange: (next: Partial<Step2Values>) => void;
-}) {
+}>) {
   const t = useT();
   const [termsOpen, setTermsOpen] = useState(false);
   return (
@@ -286,11 +288,15 @@ function StepTwo({
   );
 }
 
-/** The first problem with step 2, as a dictionary key, or null when it can be sent. */
-function validate(values: Step2Values): Key | null {
-  if (!EMAIL_PATTERN.test(values.email.trim())) return "errorEmail";
+/**
+ * The first problem with step 2, as a dictionary key, or null when it can be sent. The 18+ check is
+ * made here too, on the same rule as the server, so the sentence is specific; the server still decides.
+ */
+function validate(values: Step2Values, today: Date): Key | null {
+  if (!looksLikeEmail(values.email)) return "errorEmail";
   if (values.password.length < PASSWORD_MIN) return "errorPasswordShort";
   if (values.birth === "") return "errorBirthDate";
+  if (!isAtLeast18(values.birth, today)) return "errorTooYoung";
   if (!values.ageConfirmed) return "errorAge";
   if (!values.termsAccepted) return "errorTerms";
   return null;

@@ -13,7 +13,7 @@ const TABS: readonly { name: Key; sub: Key; cta: Key; tip: Key }[] = [
   { name: "tabSettings", sub: "settingsSub", cta: "settingsCta", tip: "settingsTip" },
 ];
 
-export function TourTabs({ tab, onNext }: { tab: number; onNext: () => void }) {
+export function TourTabs({ tab, onNext }: Readonly<{ tab: number; onNext: () => void }>) {
   const t = useT();
   const current = TABS[tab];
   const bubbleStyle = {

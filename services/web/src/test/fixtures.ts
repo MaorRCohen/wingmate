@@ -64,25 +64,35 @@ export function unauthorized() {
   return { error: { code: "unauthorized", message: "Not signed in", request_id: "r" } };
 }
 
+/** The path a fetch call goes to, whatever form the input came in. */
+function pathOf(input: RequestInfo | URL): string {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return `${input.pathname}${input.search}`;
+  return input.url;
+}
+
+function toResponse(answer: Answer): Response {
+  if (answer.status === 204) return new Response(null, { status: 204 });
+  return new Response(JSON.stringify(answer.json ?? {}), {
+    status: answer.status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 /**
  * Replaces fetch. `handler` answers each call; the calls are recorded and returned, so a test can
  * check what was sent (method, path and JSON body).
  */
 export function stubFetch(handler: Handler): Call[] {
   const calls: Call[] = [];
-  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const call: Call = {
       method: init?.method ?? "GET",
-      path: String(input),
+      path: pathOf(input),
       body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
     };
     calls.push(call);
-    const answer = handler(call);
-    if (answer.status === 204) return new Response(null, { status: 204 });
-    return new Response(JSON.stringify(answer.json ?? {}), {
-      status: answer.status,
-      headers: { "Content-Type": "application/json" },
-    });
+    return Promise.resolve(toResponse(handler(call)));
   });
   vi.stubGlobal("fetch", fetchMock);
   return calls;

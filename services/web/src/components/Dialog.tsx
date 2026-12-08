@@ -1,69 +1,41 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FIRST_CONTROL = "a[href], button:not([disabled]), input:not([disabled])";
 
 /**
- * A modal dialog: Escape and a click on the scrim close it, Tab stays inside it, and the focus goes
- * back to what opened it when it closes.
+ * A modal dialog on the native <dialog> element. The browser keeps the focus inside it and makes the
+ * rest of the page inert. Escape asks for a close through onClose, so the parent's state stays the one
+ * source of whether the dialog is open. When it closes, the focus goes back to what opened it.
  */
 export function Dialog({
   titleId,
   onClose,
   children,
-}: {
-  titleId: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const panel = useRef<HTMLDivElement>(null);
+}: Readonly<{ titleId: string; onClose: () => void; children: ReactNode }>) {
+  const element = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    panel.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
-    return () => opener?.focus();
+    const dialog = element.current;
+    const opener = document.activeElement;
+    dialog?.showModal();
+    dialog?.querySelector<HTMLElement>(FIRST_CONTROL)?.focus();
+    return () => {
+      dialog?.close();
+      if (opener instanceof HTMLElement) opener.focus();
+    };
   }, []);
 
-  useEffect(() => {
-    function onKeyDown(event: globalThis.KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
-
-  function keepFocusInside(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key !== "Tab" || panel.current === null) return;
-    const items = Array.from(panel.current.querySelectorAll<HTMLElement>(FOCUSABLE));
-    if (items.length === 0) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    const active = document.activeElement;
-    if (event.shiftKey && (active === first || !panel.current.contains(active))) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
-
   return (
-    <div
-      className="scrim"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+    <dialog
+      ref={element}
+      className="dialog"
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault(); // the parent closes it, which unmounts this and closes the dialog
+        onClose();
       }}
     >
-      <div
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="dialog"
-        onKeyDown={keepFocusInside}
-      >
-        {children}
-      </div>
-    </div>
+      {children}
+    </dialog>
   );
 }

@@ -65,4 +65,18 @@ describe("the help button", () => {
     expect(call.getAttribute("href")).toBe("tel:1201");
     await waitFor(() => expect(document.activeElement).toBe(call));
   });
+
+  it("closes on Escape and gives the focus back to the button that opened it", async () => {
+    stubFetch((call) => defaultAnswer(call, noa()));
+    renderApp("/app/talk");
+    const opener = await screen.findByRole("button", { name: "צריכה עזרה עכשיו" });
+    opener.focus(); // a keyboard user has the button focused before opening the dialog
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole("dialog");
+
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(opener);
+  });
 });

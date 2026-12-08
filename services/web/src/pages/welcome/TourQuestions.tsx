@@ -12,7 +12,7 @@ type Loaded =
   | { status: "ready"; questions: Question[] }
   | { status: "error" };
 
-export function TourQuestions({ busy, onOpen }: { busy: boolean; onOpen: () => void }) {
+export function TourQuestions({ busy, onOpen }: Readonly<{ busy: boolean; onOpen: () => void }>) {
   const t = useT();
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
 

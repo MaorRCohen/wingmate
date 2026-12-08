@@ -15,7 +15,7 @@ import { SignupPage } from "@/pages/SignupPage";
 import { WelcomePage } from "@/pages/welcome/WelcomePage";
 
 /** The session, and the address form the whole app writes in: the account's own, plural before login. */
-export function AppProviders({ children }: { children: ReactNode }) {
+export function AppProviders({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <SessionProvider>
       <AccountForm>{children}</AccountForm>
@@ -23,7 +23,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
   );
 }
 
-function AccountForm({ children }: { children: ReactNode }) {
+function AccountForm({ children }: Readonly<{ children: ReactNode }>) {
   const { me } = useSession();
   return <FormProvider form={me?.address_form ?? "p"}>{children}</FormProvider>;
 }

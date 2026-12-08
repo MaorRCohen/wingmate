@@ -5,7 +5,7 @@ export function TextField({
   label,
   error,
   ...input
-}: InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string }) {
+}: Readonly<InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string }>) {
   const id = useId();
   const errorId = `${id}-error`;
   return (

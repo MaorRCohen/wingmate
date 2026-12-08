@@ -22,7 +22,10 @@ export function HomeRedirect() {
  * Wraps a page that needs an account. `tutorial` marks the tutorial page itself: it is open while
  * the tutorial is not done, and an account that finished it goes to the app instead.
  */
-export function RequireAccount({ tutorial = false, children }: { tutorial?: boolean; children: ReactNode }) {
+export function RequireAccount({
+  tutorial = false,
+  children,
+}: Readonly<{ tutorial?: boolean; children: ReactNode }>) {
   const { ready, me } = useSession();
   if (!ready) return <World aria-busy="true" />;
   if (me === null) return <Navigate to="/login" replace />;

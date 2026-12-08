@@ -10,7 +10,7 @@ import { SessionContext } from "./context";
  * signed in. The world of the account is set on <html> as data-theme, so the whole app re-themes at
  * once when the account changes its world.
  */
-export function SessionProvider({ children }: { children: ReactNode }) {
+export function SessionProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [ready, setReady] = useState(false);
   const [me, setMe] = useState<Me | null>(null);
 

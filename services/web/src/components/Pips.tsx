@@ -1,5 +1,5 @@
 /** The progress marks at the top of the signup and the tutorial. Decorative: the steps are in the text. */
-export function Pips({ count, current }: { count: number; current: number }) {
+export function Pips({ count, current }: Readonly<{ count: number; current: number }>) {
   return (
     <div className="pips" aria-hidden="true">
       {Array.from({ length: count }, (_, index) => (

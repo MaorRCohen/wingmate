@@ -82,7 +82,7 @@ export const he = {
   errorInvalidLogin: same("האימייל או הסיסמה לא נכונים"),
   errorEmailTaken: same("כבר יש חשבון עם האימייל הזה"),
   errorTooYoung: same("Wingmate מיועד למי שמעל גיל 18"),
-  errorWrongPassword: same("הסיסמה לא נכונה"),
+  errorIncorrectEntry: same("הסיסמה לא נכונה"),
   errorUnavailable: same("השירות לא זמין כרגע, נסו שוב בעוד רגע"),
   errorDeleting: same("החשבון נמחק כרגע"),
   errorPremium: same("האפשרות הזו לא זמינה כאן"),

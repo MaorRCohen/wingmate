@@ -235,6 +235,13 @@
     font: inherit;
     color: inherit;
   }
+
+  fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
 }
 
 /* The page frame: the animated world sits behind everything, and content fills the viewport. */
@@ -759,6 +766,8 @@
   padding: 7px 0;
   border-bottom: 1px solid var(--glass-line);
   font-size: 13.5px;
+  color: inherit;
+  text-decoration: none;
 }
 
 .row:last-child {
@@ -852,20 +861,11 @@
   color: #ffb3b3;
 }
 
-/* The help dialog and the other modal dialogs. */
-.scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: rgba(0, 0, 0, 0.55);
-}
-
+/* The help dialog and the other modal dialogs: the native <dialog>, shown with showModal(). */
 .dialog {
   width: min(420px, 100%);
   max-height: 85dvh;
+  margin: auto;
   overflow: auto;
   box-sizing: border-box;
   padding: 22px;
@@ -873,9 +873,17 @@
   border: 1px solid var(--glass-line);
   background: var(--world-base);
   color: var(--world-fg);
+}
+
+/* Only an open dialog is laid out: a closed one stays hidden, as the browser keeps it. */
+.dialog[open] {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
 }
 
 .dialog__title {
@@ -1188,11 +1196,6 @@
   font-size: 13.5px;
   text-decoration: none;
   cursor: pointer;
-}
-
-.row {
-  color: inherit;
-  text-decoration: none;
 }
 
 /* Reduced motion: the worlds stay still and every state is still complete. */

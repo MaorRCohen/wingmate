@@ -29,7 +29,7 @@ export function LoginPage() {
       setMe(me);
       navigate(destinationFor(me), { replace: true });
     } catch (error) {
-      setProblem(errorKey(error));
+      setProblem(errorKey(error, "login"));
       setBusy(false);
     }
   }

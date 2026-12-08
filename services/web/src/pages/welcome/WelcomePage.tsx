@@ -36,7 +36,7 @@ export function WelcomePage() {
       setMe(me);
       navigate(destination, { replace: true });
     } catch (error) {
-      setProblem(errorKey(error));
+      setProblem(errorKey(error, "other"));
       setBusy(false);
     }
   }

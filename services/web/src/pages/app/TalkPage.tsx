@@ -39,7 +39,8 @@ export function TalkPage() {
   }, []);
 
   const name = me?.display_name;
-  const greetingLine = `${t(greeting)}${name ? `, ${name}` : ""} 🤍`;
+  const addressed = name ? `, ${name}` : "";
+  const greetingLine = `${t(greeting)}${addressed} 🤍`;
 
   return (
     <>

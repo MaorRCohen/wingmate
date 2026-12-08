@@ -4,7 +4,7 @@ import { Orb } from "@/components/Orb";
 import { useT } from "@/i18n/form";
 import type { Key } from "@/i18n/he";
 
-export function PlaceholderPage({ titleKey }: { titleKey: Key }) {
+export function PlaceholderPage({ titleKey }: Readonly<{ titleKey: Key }>) {
   const t = useT();
   return (
     <>

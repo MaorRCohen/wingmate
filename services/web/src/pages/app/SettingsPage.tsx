@@ -32,7 +32,7 @@ export function SettingsPage() {
       setMe(await api.patchPreferences(fields));
       return true;
     } catch (error) {
-      setProblem(errorKey(error));
+      setProblem(errorKey(error, "saveSettings"));
       return false;
     }
   }
@@ -46,7 +46,7 @@ export function SettingsPage() {
       setMe(await api.patchPreferences({ theme: world }));
     } catch (error) {
       setMe(before);
-      setProblem(errorKey(error));
+      setProblem(errorKey(error, "saveSettings"));
     }
   }
 
@@ -57,7 +57,7 @@ export function SettingsPage() {
       const { reminders } = await api.setReminders(!me.reminder_consent);
       setMe({ ...me, reminder_consent: reminders });
     } catch (error) {
-      setProblem(errorKey(error));
+      setProblem(errorKey(error, "saveSettings"));
     }
   }
 
@@ -68,9 +68,11 @@ export function SettingsPage() {
       setMe(null);
       navigate("/login", { replace: true });
     } catch (error) {
-      setProblem(errorKey(error));
+      setProblem(errorKey(error, "other"));
     }
   }
+
+  const currentWorld = WORLDS.find((world) => world.id === me.theme);
 
   return (
     <>
@@ -85,7 +87,7 @@ export function SettingsPage() {
         <div className="world-card" data-theme={me.theme}>
           <span className="world-card__glow" aria-hidden="true" />
           <Orb className="world-card__orb" />
-          <p className="world-card__name">{t(WORLDS.find((w) => w.id === me.theme)?.nameKey ?? "worldAurora")}</p>
+          <p className="world-card__name">{t(currentWorld?.nameKey ?? "worldAurora")}</p>
           <div className="world-dots">
             {WORLDS.map((world) => (
               <button
@@ -136,7 +138,8 @@ export function SettingsPage() {
         <NameRow name={me.display_name} onSave={(name) => update({ display_name: name })} />
         <div className="row">
           <span>{t("addressRow")}</span>
-          <div className="segment" role="group" aria-label={t("addressRow")}>
+          <fieldset className="segment">
+            <legend className="sr-only">{t("addressRow")}</legend>
             {FORMS.map((form) => (
               <button
                 key={form}
@@ -147,7 +150,7 @@ export function SettingsPage() {
                 {t(FORM_KEYS[form])}
               </button>
             ))}
-          </div>
+          </fieldset>
         </div>
         <SwitchRow label={t("remindersRow")} checked={me.reminder_consent} onToggle={toggleReminders} />
         <SwitchRow
@@ -181,7 +184,10 @@ export function SettingsPage() {
   );
 }
 
-function NameRow({ name, onSave }: { name: string | null; onSave: (name: string | null) => Promise<boolean> }) {
+function NameRow({
+  name,
+  onSave,
+}: Readonly<{ name: string | null; onSave: (name: string | null) => Promise<boolean> }>) {
   const t = useT();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -235,7 +241,11 @@ function NameRow({ name, onSave }: { name: string | null; onSave: (name: string 
   );
 }
 
-function SwitchRow({ label, checked, onToggle }: { label: string; checked: boolean; onToggle: () => void }) {
+function SwitchRow({
+  label,
+  checked,
+  onToggle,
+}: Readonly<{ label: string; checked: boolean; onToggle: () => void }>) {
   const id = useId();
   return (
     <div className="row">
@@ -253,7 +263,7 @@ function SwitchRow({ label, checked, onToggle }: { label: string; checked: boole
 }
 
 /** Deleting asks for the password again: a stolen session alone cannot delete the account. */
-function DeleteAccount({ onClose }: { onClose: () => void }) {
+function DeleteAccount({ onClose }: Readonly<{ onClose: () => void }>) {
   const t = useT();
   const navigate = useNavigate();
   const { setMe } = useSession();
@@ -270,7 +280,7 @@ function DeleteAccount({ onClose }: { onClose: () => void }) {
       setMe(null);
       navigate("/login", { replace: true });
     } catch (error) {
-      setProblem(errorKey(error));
+      setProblem(errorKey(error, "deleteAccount"));
       setBusy(false);
     }
   }
