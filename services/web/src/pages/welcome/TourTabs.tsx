@@ -23,7 +23,7 @@ export function TourTabs({ tab, onNext }: Readonly<{ tab: number; onNext: () => 
 
   return (
     <div className="grow-column">
-      <h1 className="title" style={{ fontSize: 26, textAlign: "center" }}>
+      <h1 className="title" style={{ fontSize: 30, textAlign: "center" }}>
         {t("tourTabsTitle")}
       </h1>
       <div className="glass win">

@@ -5,7 +5,10 @@ import { useT } from "@/i18n/form";
 
 type Loaded = { status: "loading" } | { status: "ready"; text: string } | { status: "error" };
 
-/** The terms text from GET /terms (public: it is read on signup too). */
+/**
+ * The terms text from GET /terms (public: it is read on signup too). A blank line in the text starts
+ * a new paragraph; the lines inside a paragraph are line breaks. The text is read right to left.
+ */
 export function TermsBody() {
   const t = useT();
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
@@ -27,5 +30,13 @@ export function TermsBody() {
 
   if (loaded.status === "loading") return <p className="dialog__text">{t("termsLoading")}</p>;
   if (loaded.status === "error") return <p className="notice">{t("termsError")}</p>;
-  return <p className="dialog__text">{loaded.text}</p>;
+  return (
+    <div className="terms" dir="rtl">
+      {loaded.text.split("\n\n").map((paragraph, index) => (
+        <p key={index} className="terms__paragraph">
+          {paragraph}
+        </p>
+      ))}
+    </div>
+  );
 }

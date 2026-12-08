@@ -9,7 +9,9 @@ import { api } from "@/api/endpoints";
 import { errorKey } from "@/api/errors";
 import type { SignupBody } from "@/api/types";
 import { Dialog } from "@/components/Dialog";
+import { BirthDateWheels } from "@/components/BirthDateWheels";
 import { Orb } from "@/components/Orb";
+import { PasswordField } from "@/components/PasswordField";
 import { Pips } from "@/components/Pips";
 import { TermsBody } from "@/components/TermsBody";
 import { TextField } from "@/components/TextField";
@@ -85,7 +87,7 @@ export function SignupPage() {
   return (
     <FormProvider form={form}>
       <World>
-        <form className="screen" onSubmit={submit} noValidate>
+        <form className={step === 1 ? "screen" : "screen screen--fixed"} onSubmit={submit} noValidate>
           {step === 1 ? (
             <StepOne
               form={form}
@@ -129,9 +131,9 @@ function StepOne({
         <p className="wordmark">{t("brand")}</p>
         <Pips count={2} current={0} />
       </div>
-      <Orb size={130} />
+      <Orb size={110} />
       <div>
-        <h1 className="title" style={{ fontSize: 28, textAlign: "center" }}>
+        <h1 className="title" style={{ fontSize: 33, textAlign: "center" }}>
           {t("signupWelcome")}
         </h1>
         <p className="subtitle" style={{ marginTop: 6 }}>
@@ -193,10 +195,21 @@ function StepTwo({
         </button>
         <Pips count={2} current={1} />
       </div>
-      <h1 className="title" style={{ fontSize: 26, textAlign: "center" }}>
+      <h1 className="title" style={{ fontSize: 30, textAlign: "center" }}>
         {t("signupStepTitle")}
       </h1>
-      <div className="glass" style={{ display: "flex", flexDirection: "column", gap: 14, flex: 1 }}>
+      <div
+        className="glass"
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: 14,
+          flex: 1,
+          // On a short screen the fields scroll inside the card, so the button and the page stay put.
+          minHeight: 0,
+          overflowY: "auto",
+        }}
+      >
         <TextField
           label={t("emailLabel")}
           name="email"
@@ -207,24 +220,16 @@ function StepTwo({
           value={values.email}
           onChange={(event) => onChange({ email: event.target.value })}
         />
-        <TextField
+        <PasswordField
           label={t("passwordLabel")}
           name="new-password"
-          type="password"
           dir="ltr"
           autoComplete="new-password"
           minLength={PASSWORD_MIN}
           value={values.password}
           onChange={(event) => onChange({ password: event.target.value })}
         />
-        <TextField
-          label={t("birthLabel")}
-          name="birth_date"
-          type="date"
-          autoComplete="bday"
-          value={values.birth}
-          onChange={(event) => onChange({ birth: event.target.value })}
-        />
+        <BirthDateWheels value={values.birth} onChange={(birth) => onChange({ birth })} />
         <label className="check">
           <input
             type="checkbox"

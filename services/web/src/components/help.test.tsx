@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { defaultAnswer, noa, stubFetch } from "@/test/fixtures";
@@ -53,17 +53,34 @@ describe("the help button", () => {
     expect(await screen.findByRole("button", { name: "צריך עזרה עכשיו" })).toBeTruthy();
   });
 
-  it("opens a dialog that gives ער״ן as a call link", async () => {
+  it("opens a dialog with ער\"ן's help page in a new tab, and the call link", async () => {
     stubFetch((call) => defaultAnswer(call, noa()));
     renderApp("/app/talk");
 
     fireEvent.click(await screen.findByRole("button", { name: "צריכה עזרה עכשיו" }));
 
     const dialog = await screen.findByRole("dialog");
-    expect(dialog.textContent).toContain("ער״ן");
-    const call = screen.getByRole("link", { name: "ער״ן 1201" });
+    expect(within(dialog).getByRole("heading", { name: "צריכה עזרה עכשיו?" })).toBeTruthy();
+    expect(dialog.textContent).toContain('ער"ן, עזרה ראשונה נפשית');
+    const site = within(dialog).getByRole("link", { name: 'לקבל עזרה באתר ער"ן' });
+    expect(site.getAttribute("href")).toBe("https://www.eran.org.il/online-emotional-help/");
+    expect(site.getAttribute("target")).toBe("_blank");
+    expect(site.getAttribute("rel")).toBe("noopener noreferrer");
+    const call = within(dialog).getByRole("link", { name: "להתקשר ל-1201" });
     expect(call.getAttribute("href")).toBe("tel:1201");
-    await waitFor(() => expect(document.activeElement).toBe(call));
+    // Only ער"ן's number is in the dialog.
+    expect(dialog.textContent?.match(/\d+/g)).toEqual(["1201"]);
+    await waitFor(() => expect(document.activeElement).toBe(site));
+  });
+
+  it("follows the address form in its title", async () => {
+    stubFetch((call) => defaultAnswer(call, noa({ address_form: "m" })));
+    renderApp("/app/talk");
+
+    fireEvent.click(await screen.findByRole("button", { name: "צריך עזרה עכשיו" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "צריך עזרה עכשיו?" })).toBeTruthy();
   });
 
   it("closes on Escape and gives the focus back to the button that opened it", async () => {

@@ -32,9 +32,20 @@ export const he = {
     m: "צריך עזרה עכשיו",
     p: "צריכים עזרה עכשיו",
   },
-  helpTitle: same("לדבר עם מישהו עכשיו"),
-  helpText: same("ער״ן זמין בטלפון, בכל שעה ביממה"),
-  helpCall: same("ער״ן 1201"),
+  helpTitle: {
+    f: "צריכה עזרה עכשיו?",
+    m: "צריך עזרה עכשיו?",
+    p: "צריכים עזרה עכשיו?",
+  },
+  helpText: same('ער"ן, עזרה ראשונה נפשית\nאנונימי, חינם, ומתנדבים שהוכשרו להקשיב'),
+  helpSite: same('לקבל עזרה באתר ער"ן'),
+  helpCall: same("להתקשר ל-1201"),
+
+  // Premium (a demo row: the dialog says there is no purchase yet)
+  premiumTitle: same("Wingmate Premium ✨"),
+  premiumPerk: same("יותר זמן לדבר בכל שבוע"),
+  premiumSoon: same("בקרוב 🤍"),
+  premiumDemo: same("כרגע זו גרסת דמו, ופרימיום עוד לא קיים באמת"),
 
   // Signup, step 1
   signupWelcome: {
@@ -56,6 +67,12 @@ export const he = {
   emailLabel: same("אימייל"),
   passwordLabel: same("סיסמה (לפחות 8 תווים)"),
   birthLabel: same("תאריך לידה"),
+  birthDay: same("יום"),
+  birthMonth: same("חודש"),
+  birthYear: same("שנה"),
+  birthNotChosen: same("לא נבחר"),
+  showPassword: same("להציג סיסמה"),
+  hidePassword: same("להסתיר סיסמה"),
   ageConfirm: same("אני מעל גיל 18"),
   agreeFirst: {
     f: "קראתי ואני מסכימה ל",
@@ -152,7 +169,7 @@ export const he = {
   greetingNight: same("לילה טוב"),
   minutesLeft: same("נשארו לך {minutes} דקות השבוע"),
   noMinutesLeft: same("לא נשארו דקות השבוע"),
-  talkCta: same("להמשיך לדבר"),
+  talkCta: same("להתחיל לדבר"),
   soon: same("בקרוב"),
   meTitle: same("אני לפני הכל"),
   journeyTitle: same("המסע שלי"),
@@ -173,7 +190,8 @@ export const he = {
   nameInput: same("השם שלך"),
   addressRow: same("לשון פנייה"),
   remindersRow: same("תזכורות במייל"),
-  premiumRow: same("Premium (דמו)"),
+  premiumRow: same("Premium ✨"),
+  premiumDetails: same("לפרטים"),
   termsRow: same("תנאי שימוש ופרטיות"),
   deleteRow: same("מחיקת החשבון"),
   deleteTitle: same("למחוק את החשבון?"),
@@ -188,6 +206,22 @@ export const he = {
   termsLoading: same("טוענים את התנאים"),
   termsError: same("לא הצלחנו לטעון את התנאים כרגע"),
 } as const;
+
+// The month names, from January, for the birth date wheels (the same in all three forms).
+export const MONTH_NAMES = [
+  "ינואר",
+  "פברואר",
+  "מרץ",
+  "אפריל",
+  "מאי",
+  "יוני",
+  "יולי",
+  "אוגוסט",
+  "ספטמבר",
+  "אוקטובר",
+  "נובמבר",
+  "דצמבר",
+] as const;
 
 export type Key = keyof typeof he;
 

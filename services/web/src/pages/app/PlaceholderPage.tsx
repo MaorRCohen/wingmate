@@ -8,7 +8,7 @@ export function PlaceholderPage({ titleKey }: Readonly<{ titleKey: Key }>) {
   const t = useT();
   return (
     <>
-      <h1 className="title" style={{ fontSize: 26 }}>
+      <h1 className="title" style={{ fontSize: 30 }}>
         {t(titleKey)}
       </h1>
       <div className="grow-column">

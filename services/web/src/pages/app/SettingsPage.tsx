@@ -9,6 +9,8 @@ import { errorKey } from "@/api/errors";
 import type { PreferencesPatch, WorldId } from "@/api/types";
 import { Dialog } from "@/components/Dialog";
 import { Orb } from "@/components/Orb";
+import { PasswordField } from "@/components/PasswordField";
+import { PremiumDialog } from "@/components/PremiumDialog";
 import { TextField } from "@/components/TextField";
 import { useT } from "@/i18n/form";
 import { FORMS, type Form, type Key } from "@/i18n/he";
@@ -23,6 +25,7 @@ export function SettingsPage() {
   const { me, setMe } = useSession();
   const [problem, setProblem] = useState<Key | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [premiumOpen, setPremiumOpen] = useState(false);
 
   if (me === null) return null; // RequireAccount only lets a signed-in account here
 
@@ -76,7 +79,7 @@ export function SettingsPage() {
 
   return (
     <>
-      <h1 className="title" style={{ fontSize: 24 }}>
+      <h1 className="title" style={{ fontSize: 28 }}>
         {t("settingsTitle")}
       </h1>
 
@@ -122,7 +125,7 @@ export function SettingsPage() {
         </p>
         <div className="avatar-row">
           <span className="avatar-chip" aria-hidden="true">
-            <Orb size={34} />
+            <Orb size={40} />
           </span>
           <span className="soon">{t("avatarSoon")}</span>
         </div>
@@ -153,11 +156,12 @@ export function SettingsPage() {
           </fieldset>
         </div>
         <SwitchRow label={t("remindersRow")} checked={me.reminder_consent} onToggle={toggleReminders} />
-        <SwitchRow
-          label={t("premiumRow")}
-          checked={me.is_premium}
-          onToggle={() => update({ is_premium: !me.is_premium })}
-        />
+        <button type="button" className="row row-button" onClick={() => setPremiumOpen(true)}>
+          <span>{t("premiumRow")}</span>
+          <span className="row__value">
+            {t("premiumDetails")} <span aria-hidden="true">‹</span>
+          </span>
+        </button>
       </section>
 
       <section className="glass settings-card">
@@ -179,6 +183,7 @@ export function SettingsPage() {
         </button>
       </section>
 
+      {premiumOpen ? <PremiumDialog onClose={() => setPremiumOpen(false)} /> : null}
       {deleteOpen ? <DeleteAccount onClose={() => setDeleteOpen(false)} /> : null}
     </>
   );
@@ -291,11 +296,10 @@ function DeleteAccount({ onClose }: Readonly<{ onClose: () => void }>) {
         {t("deleteTitle")}
       </h2>
       <p className="dialog__text">{t("deleteText")}</p>
-      <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 14 }} noValidate>
-        <TextField
+      <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 16 }} noValidate>
+        <PasswordField
           label={t("passwordPlain")}
           name="password"
-          type="password"
           autoComplete="current-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
