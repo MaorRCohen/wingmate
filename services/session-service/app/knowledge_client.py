@@ -19,6 +19,7 @@ from app.preferences import DEFAULT_ADDRESS_FORM, AddressForm
 
 SEARCH_PATH = "/research/search"
 QUESTIONNAIRE_PATH = "/users/{user_id}/questionnaire"
+QUESTIONS_PATH = "/questions"
 ANSWERS_PATH = "/answers"
 USER_PATH = "/users/{user_id}"
 REQUEST_TIMEOUT_SECONDS = 5.0
@@ -96,6 +97,11 @@ class KnowledgeClient:
         return self._send(
             "GET", QUESTIONNAIRE_PATH.format(user_id=user_id), params={"form": form}
         )
+
+    def questions(self, form: AddressForm = DEFAULT_ADDRESS_FORM) -> httpx.Response:
+        """The questions in order, in the address form, unchanged (each has is_required). For the
+        proxy: the list the tutorial shows. The questionnaire gives only the next question."""
+        return self._send("GET", QUESTIONS_PATH, params={"form": form})
 
     def save_answer(self, user_id: str, question_id: int, text: str) -> httpx.Response:
         """Saves one answer, unchanged. For the proxy: the caller sets the user id."""

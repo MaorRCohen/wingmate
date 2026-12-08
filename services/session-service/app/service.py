@@ -42,6 +42,7 @@ class AccountService:
         birth_date: date,
         reminder_consent: bool = False,
         address_form: AddressForm = DEFAULT_ADDRESS_FORM,
+        display_name: str | None = None,
     ) -> User:
         now = self._clock()
         # The UTC date is used for everyone, so the age answer does not depend on the server's zone.
@@ -57,6 +58,8 @@ class AccountService:
             terms_version=TERMS_VERSION,
             reminder_consent=reminder_consent,  # never set by accepting the Terms
             address_form=address_form,
+            display_name=display_name,  # app only: the persona never receives it
+            onboarding_done=False,
             is_synthetic=False,
             created_at=now,
         )

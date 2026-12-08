@@ -146,6 +146,7 @@ def signup(payload: SignupIn, request: Request, response: Response, session: Ses
             payload.birth_date,
             payload.reminder_consent,
             payload.address_form,
+            payload.display_name,
         )
     except TooYoung as exc:
         raise HTTPException(
@@ -406,6 +407,12 @@ def _relay(call: Callable[..., httpx.Response], *args: object) -> Response:
 def get_questionnaire(request: Request, user: CurrentUser) -> Response:
     # The question text comes back in the user's own address form.
     return _relay(request.app.state.knowledge.questionnaire, str(user.id), user.address_form)
+
+
+@router.get("/questionnaire/questions", tags=["questionnaire"], responses=error_responses(401, 503))
+def get_questions(request: Request, user: CurrentUser) -> Response:
+    """All the questions in order, in the user's address form. Each says whether it is required."""
+    return _relay(request.app.state.knowledge.questions, user.address_form)
 
 
 @router.post(

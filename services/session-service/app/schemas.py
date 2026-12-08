@@ -30,6 +30,8 @@ def _normalize_email(value: Any) -> Any:
 
 
 Email = Annotated[EmailStr, BeforeValidator(_normalize_email)]
+# The name the user gives (optional). Stripped; 1 to 40 characters after stripping.
+DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 
 
 class _RequestBody(BaseModel):
@@ -59,6 +61,13 @@ class SignupIn(_RequestBody):
             "(plural, the polite form). Optional, p by default; changed later in settings."
         ),
     )
+    display_name: DisplayName | None = Field(
+        default=None,
+        description=(
+            "The name the user wants to be called in the app. Optional; 1 to 40 characters. "
+            "Shown in the app only: never sent to the persona or any model."
+        ),
+    )
 
 
 class LoginIn(_RequestBody):
@@ -71,18 +80,21 @@ class AccountDeleteIn(_RequestBody):
 
 
 class PreferencesIn(_RequestBody):
-    """The choices to change. A field left out stays as it is. A field sent as null is refused."""
+    """The choices to change. A field left out stays as it is. A field sent as null is refused,
+    except display_name: null clears the name."""
 
     address_form: AddressForm | None = None
     theme: Theme | None = None
     avatar: Avatar | None = None
     # A demo flag: accepted only while DEMO_PREMIUM_TOGGLE is on (see the route).
     is_premium: bool | None = None
+    display_name: DisplayName | None = None  # null clears it
+    onboarding_done: Literal[True] | None = None  # the tutorial is done; it is never set back
 
     @model_validator(mode="after")
     def no_explicit_null(self) -> PreferencesIn:
         for name in self.model_fields_set:
-            if getattr(self, name) is None:
+            if name != "display_name" and getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null")
         return self
 
@@ -101,6 +113,8 @@ class MeOut(BaseModel):
     avatar: Avatar
     is_premium: bool  # the demo flag; there is no payment behind it
     reminder_consent: bool  # the reminder emails switch (PATCH /me/email-preferences)
+    display_name: str | None  # shown in the app only, never sent to the persona
+    onboarding_done: bool  # the tutorial is finished or skipped
 
 
 class TermsOut(BaseModel):

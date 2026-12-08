@@ -17,6 +17,8 @@ PROFILE_FIELDS = {
     "avatar",
     "is_premium",
     "reminder_consent",
+    "display_name",
+    "onboarding_done",
 }
 
 

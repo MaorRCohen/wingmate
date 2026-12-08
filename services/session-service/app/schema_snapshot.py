@@ -35,6 +35,8 @@ EXPECTED_BY_002: dict[str, dict[str, dict[str, Any]]] = {
         "address_form": {"type": "character varying(1)", "nullable": False},
         "theme": {"type": "character varying(16)", "nullable": False},
         "avatar": {"type": "character varying(16)", "nullable": False},
+        "display_name": {"type": "character varying(40)", "nullable": True},
+        "onboarding_done": {"type": "boolean", "nullable": False},
     },
     "week": {"time_notice_shown": {"type": "boolean", "nullable": False}},
 }
