@@ -149,7 +149,7 @@ jobs:
         run: pytest
 
   web:
-    # The web UI (services/web): lint, typecheck and build. Node comes from .nvmrc; npm ci installs
+    # The web UI (services/web): lint, typecheck, unit tests and build. Node comes from .nvmrc; npm ci installs
     # exactly what package-lock.json says.
     name: web
     runs-on: ubuntu-latest
@@ -175,6 +175,9 @@ jobs:
 
       - name: Typecheck (tsc, strict)
         run: npm run typecheck
+
+      - name: Unit tests (vitest, jsdom; the network is stubbed)
+        run: npm test
 
       - name: Build (vite)
         run: npm run build
