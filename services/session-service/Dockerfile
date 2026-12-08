@@ -5,7 +5,7 @@
 #            in the built web UI, so session-service serves it on the same origin as the API.
 
 # node:22-slim
-FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS web
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS web
 
 WORKDIR /app/web
 COPY web/package.json web/package-lock.json ./
@@ -16,7 +16,7 @@ COPY web/ ./
 RUN npm run build
 
 # python:3.12-slim
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS builder
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS builder
 
 # uv 0.13.6
 COPY --from=ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 /uv /usr/local/bin/uv
@@ -26,7 +26,7 @@ RUN uv venv --python 3.12 /build \
     && uv build --wheel --no-build-isolation --python /build/bin/python --out-dir /dist /src/shared
 
 # python:3.12-slim
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
