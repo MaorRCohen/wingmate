@@ -121,3 +121,10 @@ Each row: what the AI suggested, what was decided, and why.
 | Tutorial on every login | `onboarding_done` is saved once, when the tutorial is finished or skipped, and can never be set back to false | the tutorial opens once per account, and a retry or a second device cannot bring it back |
 | Dark text on the pink and sky worlds, with the mockup's white on the bright buttons | Dark text on the light worlds' buttons too (for example #3a0f26 on the pink button) | white on the pale pink and sky buttons fails contrast; the light worlds keep dark text, as the brief asks |
 | The mockup's captions under each phone ("הרשמה 1 · איך לפנות") | Not shown: they explain the mockup, not the product | the app shows what the user needs, and nothing that describes the design |
+
+## 12-08: shell polish (decision 14)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | Bug: the welcome frame scrolled after "הבא". Fix: `.world` uses `overflow: clip` (the old `hidden` stays as the fallback) and `overflow-anchor: none`; the glow stays clipped inside the frame; a vitest reads the rule | a hidden overflow still makes the frame scrollable, and the glow made it scroll (~160 px); a card change then moved the screen and the skip button went off-screen. A clipped frame cannot scroll, so no focus or anchoring can move it |
+| — | Desktop (1024px and up): the red help button (full rail width) and the AI label sit at the foot of the right rail, and the floating help button is gone from the content area. Mobile is unchanged: help in the header, label above the tab bar | the help button stays in the same place on every app screen, and the rail's empty lower half is used; one rendered button and label (chosen by the same 1024px query, in `useWideScreen`), not a copy hidden by CSS, so there is one tab stop and one dialog |

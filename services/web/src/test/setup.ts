@@ -12,6 +12,22 @@ if (typeof HTMLDialogElement.prototype.showModal !== "function") {
   };
 }
 
+// jsdom has no matchMedia. The app asks it for the desktop layout; the tests start on mobile, and a
+// test that needs the desktop layout stubs it again.
+if (typeof window.matchMedia !== "function") {
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }) as MediaQueryList;
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();

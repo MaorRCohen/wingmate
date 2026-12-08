@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { defaultAnswer, noa, stubFetch } from "@/test/fixtures";
 import { renderApp } from "@/test/renderApp";
@@ -78,5 +78,42 @@ describe("the help button", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+/** The desktop layout: every media query matches, so the 1024px rail is on. */
+function stubDesktop() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: true,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+}
+
+describe("the help button and the AI label by layout", () => {
+  it("sit at the foot of the rail on desktop, not in the content", async () => {
+    stubDesktop();
+    stubFetch((call) => defaultAnswer(call, noa()));
+
+    renderApp("/app/talk");
+
+    const help = await screen.findByRole("button", { name: "צריכה עזרה עכשיו" });
+    const rail = document.querySelector("aside.rail");
+    expect(rail?.contains(help)).toBe(true);
+    expect(rail?.querySelector(".ai-note")?.textContent).toBe("Wingmate הוא AI, לא מטפל מוסמך");
+    expect(document.querySelector(".app__header")).toBeNull();
+    expect(document.querySelectorAll(".ai-note")).toHaveLength(1);
+  });
+
+  it("stay in the header and above the tab bar on mobile", async () => {
+    stubFetch((call) => defaultAnswer(call, noa()));
+
+    renderApp("/app/talk");
+
+    const help = await screen.findByRole("button", { name: "צריכה עזרה עכשיו" });
+    expect(document.querySelector(".app__header")?.contains(help)).toBe(true);
+    expect(document.querySelector(".rail__foot")).toBeNull();
+    expect(document.querySelectorAll(".ai-note")).toHaveLength(1);
   });
 });

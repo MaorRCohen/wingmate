@@ -244,12 +244,18 @@
   }
 }
 
-/* The page frame: the animated world sits behind everything, and content fills the viewport. */
+/* The page frame: the animated world sits behind everything, and content fills the viewport.
+ * overflow: clip keeps the glow inside the frame without making the frame a scroll container. A
+ * hidden overflow is still scrollable: the glow made the frame scroll, and scroll anchoring then
+ * moved the screen when a card changed. overflow-anchor: none keeps the frame out of anchoring.
+ * The first overflow line is the fallback for browsers without clip. */
 .world {
   position: relative;
   isolation: isolate;
   min-height: 100dvh;
   overflow: hidden;
+  overflow: clip;
+  overflow-anchor: none;
   background: var(--world-base);
   color: var(--world-fg);
 }
@@ -979,6 +985,18 @@
   margin-bottom: 18px;
 }
 
+/* The help button and the AI label at the foot of the desktop rail (AppShell renders them there). */
+.rail__foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rail__foot .help {
+  width: 100%;
+}
+
 .bottom-bar {
   position: fixed;
   inset-inline: 0;
@@ -1005,10 +1023,6 @@
   }
 
   .bottom-bar {
-    display: none;
-  }
-
-  .app__header .wordmark {
     display: none;
   }
 
