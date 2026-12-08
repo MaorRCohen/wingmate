@@ -1,16 +1,21 @@
 from fastapi.testclient import TestClient
 
-# The exact text the product owner approved. Changing it means a new TERMS_VERSION.
+# The exact text the product owner approved, in Hebrew: the translation of the English text under
+# version 2026-12-07 (same meaning, same version). One blank line separates the three blocks; the
+# lines inside a block are the mockup's lines. Changing it means a new TERMS_VERSION.
 APPROVED_TERMS_TEXT = (
-    "Wingmate is only for people aged 18 or older. By creating an account, you confirm that you "
-    "are at least 18 and that the date of birth you entered is true. If you provide false age "
-    "information, you are responsible for that misrepresentation, and Wingmate is not responsible "
-    "for use of the service in breach of this requirement. If we learn that an account belongs to "
-    "someone under 18, we will close it and delete its data. "
-    "Email reminders are optional and separate from accepting these Terms. If you tick the box, we "
-    "may send you reminder emails. You can turn them off at any time in your account settings. "
-    "Progress emails are separate: you must request each one, and we'll show you what it contains "
-    "before sending. A progress email may include personal information from your conversations."
+    "Wingmate מיועד רק לבני ובנות 18 ומעלה\n"
+    "ביצירת חשבון אתם מאשרים שאתם בני 18 לפחות, ושתאריך הלידה שהזנתם נכון\n"
+    "מי שמוסרים מידע לא נכון על הגיל אחראים לכך, "
+    "ו-Wingmate לא אחראי לשימוש בשירות בניגוד לדרישה הזו\n"
+    "אם יתברר לנו שחשבון שייך למי שמתחת לגיל 18, נסגור אותו ונמחק את המידע שלו\n"
+    "\n"
+    "תזכורות במייל הן רשות, ונפרדות מההסכמה לתנאים האלה\n"
+    "אם סימנתם את התיבה, נוכל לשלוח לכם תזכורות במייל\n"
+    "אפשר לכבות אותן בכל רגע בהגדרות\n"
+    "\n"
+    "מיילים על ההתקדמות נפרדים: צריך לבקש כל אחד מהם, ונראה לכם מה יש בו לפני השליחה\n"
+    "מייל התקדמות עשוי לכלול מידע אישי מהשיחות שלכם"
 )
 
 
@@ -19,3 +24,16 @@ def test_terms_are_public_and_return_the_version_and_exact_text(client: TestClie
 
     assert response.status_code == 200
     assert response.json() == {"version": "2026-12-07", "text": APPROVED_TERMS_TEXT}
+
+
+def test_terms_are_hebrew_with_three_blocks_and_no_trailing_period(client: TestClient):
+    text = client.get("/terms").json()["text"]
+
+    blocks = text.split("\n\n")
+    assert len(blocks) == 3
+    for line in text.split("\n"):
+        if line == "":
+            continue
+        assert not line.endswith("."), line
+    # The Hebrew letters come first in most lines: the page is read right to left.
+    assert all(any("֐" <= char <= "׿" for char in line) for line in text.split("\n") if line)
