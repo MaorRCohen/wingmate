@@ -2,7 +2,7 @@ import { fileURLToPath, URL } from "node:url";
 
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 
 // The dev server sends every session-service path to the API, so the page and the API share one
 // origin, as they do in the built app (session-service serves dist/ itself). The key is a regular
@@ -29,5 +29,11 @@ export default defineConfig({
           target: API_TARGET,
         },
     },
+  },
+  test: {
+    // The tests run the real components in jsdom. The network is never used: each test stubs fetch.
+    environment: "jsdom",
+    setupFiles: ["./src/test/setup.ts"],
+    css: false,
   },
 });
