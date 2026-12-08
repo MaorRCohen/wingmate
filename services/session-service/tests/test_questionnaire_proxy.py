@@ -226,3 +226,65 @@ def test_the_questionnaire_follows_a_change_of_address_form_in_settings(
 
     (request,) = stub.requests
     assert request.url.params["form"] == "f"
+
+
+# The five required questions, answered in a shuffled order. session-service never imposes an order:
+# each answer is relayed as it comes, and knowledge-service stores it by question id.
+REQUIRED_IN_SHUFFLED_ORDER = [4, 1, 5, 2, 3]
+
+
+def test_the_five_required_questions_can_be_answered_in_any_order(
+    proxied: TestClient, stub: KnowledgeStub
+):
+    user = signup(proxied).json()
+    stub.status = 201
+
+    for question_id in REQUIRED_IN_SHUFFLED_ORDER:
+        stub.body = {"id": question_id, "user_id": user["id"], "question_id": question_id}
+        response = proxied.post(
+            "/questionnaire/answers", json={"question_id": question_id, "text": "Synthetic answer."}
+        )
+        assert response.status_code == 201
+        assert response.json()["question_id"] == question_id
+
+    sent = [json.loads(request.content) for request in stub.requests]
+    assert [body["question_id"] for body in sent] == REQUIRED_IN_SHUFFLED_ORDER
+    assert {body["user_id"] for body in sent} == {user["id"]}
+
+
+QUESTIONS = [
+    {"id": 1, "order": 1, "text": "Synthetic question one?", "depth": "short", "is_required": True},
+    {"id": 2, "order": 2, "text": "Synthetic question two?", "depth": "short", "is_required": True},
+]
+
+
+@pytest.mark.parametrize("form", ["m", "f", "p"])
+def test_the_question_list_is_passed_through_in_the_users_address_form(
+    proxied: TestClient, stub: KnowledgeStub, form: str
+):
+    signup(proxied, address_form=form)
+    stub.body = QUESTIONS
+
+    response = proxied.get("/questionnaire/questions")
+
+    assert response.status_code == 200
+    assert response.json() == QUESTIONS
+    (request,) = stub.requests
+    assert request.method == "GET"
+    assert request.url.path == "/questions"
+    assert request.url.params["form"] == form
+    assert request.headers["X-Internal-Token"] == TEST_INTERNAL_TOKEN
+
+
+def test_the_question_list_needs_a_session_and_reports_an_outage_as_503(
+    proxied: TestClient, stub: KnowledgeStub
+):
+    assert proxied.get("/questionnaire/questions").status_code == 401
+    assert stub.requests == []
+
+    signup(proxied)
+    stub.error = httpx.ConnectError("synthetic outage")
+    response = proxied.get("/questionnaire/questions")
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "service_unavailable"

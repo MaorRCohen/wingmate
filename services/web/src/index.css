@@ -1,89 +1,1209 @@
 @import "tailwindcss";
 
-/* shadcn/ui theme variables. Dark only: the Aurora background is the only page so far. */
-:root {
-  --background: #070b14;
-  --foreground: #f4f6fb;
-  --ring: #3ad1b0;
-  --radius: 0.625rem;
+/*
+ * Worlds. Each world is one block of CSS variables, picked by data-theme on <html> (the account's
+ * own world) or on a single element (a swatch, the big world card in settings, which previews its
+ * own world). The first block is the default, Aurora; the others repeat the same variable names.
+ * Values come from the approved mockups: wingmate-worlds.html and wingmate-settings-ac.html.
+ */
+:root,
+[data-theme="aurora"] {
+  --world-base: #070b14;
+  --world-fg: #f2f5ff;
+  --world-muted: #b5b8cc;
+  --world-faint: #8a8ca3;
+  --world-glow: radial-gradient(40% 30% at 70% 20%, #3ad1b0 0%, transparent 70%),
+    radial-gradient(45% 35% at 20% 40%, #7b5cff 0%, transparent 70%),
+    radial-gradient(40% 30% at 60% 75%, #ff9a7a 0%, transparent 70%);
+  --world-glow-opacity: 0.5;
+  --orb: radial-gradient(circle at 35% 30%, #fff 0%, #b9a8ff 18%, #6b4dff 45%, #1fb99a 80%);
+  --orb-glow: 0 0 60px #7b5cff99, 0 0 120px #3ad1b055;
+  --orb-radius: 50%;
+  --glass-fill: rgba(255, 255, 255, 0.07);
+  --glass-line: rgba(255, 255, 255, 0.14);
+  --field-fill: rgba(255, 255, 255, 0.06);
+  --field-line: rgba(255, 255, 255, 0.14);
+  --chip-on-fill: rgba(123, 92, 255, 0.35);
+  --chip-on-line: #b9a8ff;
+  --bubble-fill: #f2f5ff;
+  --bubble-fg: #141626;
+  --cta-fill: linear-gradient(90deg, #7b5cff, #3ad1b0);
+  --cta-fg: #ffffff;
+  --tab-on-fill: rgba(58, 209, 176, 0.25);
+  --tab-on-line: #3ad1b0;
+  --mine-fill: rgba(123, 92, 255, 0.28);
+  --accent: #3ad1b0;
+  --link: #8ff0d8;
+  --focus: #8ff0d8;
+  --title-ink: var(--world-fg);
+  --swatch: linear-gradient(135deg, #7b5cff, #3ad1b0, #ff9a7a);
+}
+
+[data-theme="holographic"] {
+  --world-base: #0d0d12;
+  --world-fg: #fbfbff;
+  --world-muted: #b5b8cc;
+  --world-faint: #8a8ca3;
+  --world-glow: conic-gradient(
+    from 90deg at 50% 45%,
+    #ffd1f0,
+    #c7f0ff,
+    #d9ffd6,
+    #fff2c7,
+    #e2d1ff,
+    #ffd1f0
+  );
+  --world-glow-opacity: 0.22;
+  --orb: conic-gradient(from 0deg, #ffd1f0, #c7f0ff, #d9ffd6, #fff2c7, #e2d1ff, #ffd1f0);
+  --orb-glow: inset -14px -18px 40px rgba(0, 0, 0, 0.35), 0 0 70px rgba(199, 240, 255, 0.35);
+  --orb-radius: 46% 54% 50% 50% / 55% 45% 55% 45%;
+  --glass-fill: rgba(255, 255, 255, 0.07);
+  --glass-line: rgba(255, 255, 255, 0.22);
+  --field-fill: rgba(255, 255, 255, 0.05);
+  --field-line: rgba(255, 255, 255, 0.18);
+  --chip-on-fill: rgba(226, 209, 255, 0.25);
+  --chip-on-line: #e2d1ff;
+  --bubble-fill: #f2f5ff;
+  --bubble-fg: #141626;
+  --cta-fill: linear-gradient(90deg, #ffd1f0, #c7f0ff, #e2d1ff);
+  --cta-fg: #1a1630;
+  --tab-on-fill: rgba(199, 240, 255, 0.22);
+  --tab-on-line: #c7f0ff;
+  --mine-fill: rgba(226, 209, 255, 0.18);
+  --accent: #c7f0ff;
+  --link: #c7f0ff;
+  --focus: #c7f0ff;
+  --title-ink: transparent;
+  --title-fill: linear-gradient(90deg, #ffd1f0, #c7f0ff, #e2d1ff, #fff2c7);
+  --swatch: linear-gradient(135deg, #ffd1f0, #c7f0ff, #e2d1ff, #fff2c7);
+}
+
+[data-theme="bioluminescent"] {
+  --world-base: #03100f;
+  --world-fg: #e8fff9;
+  --world-muted: #a9d9cf;
+  --world-faint: #7fa9a0;
+  --world-glow: radial-gradient(30% 25% at 30% 30%, #00e5c3 0%, transparent 70%),
+    radial-gradient(25% 20% at 75% 60%, #2b7bff 0%, transparent 70%),
+    radial-gradient(20% 15% at 40% 85%, #b6ff6a 0%, transparent 70%);
+  --world-glow-opacity: 0.35;
+  --orb: radial-gradient(circle at 50% 40%, #eafffb 0%, #6dffd9 20%, #00b89c 50%, #03463d 90%);
+  --orb-glow: 0 0 80px #00e5c3aa;
+  --orb-radius: 50%;
+  --glass-fill: rgba(0, 229, 195, 0.07);
+  --glass-line: rgba(109, 255, 217, 0.22);
+  --field-fill: rgba(255, 255, 255, 0.04);
+  --field-line: rgba(109, 255, 217, 0.2);
+  --chip-on-fill: rgba(0, 229, 195, 0.25);
+  --chip-on-line: #6dffd9;
+  --bubble-fill: #f2f5ff;
+  --bubble-fg: #141626;
+  --cta-fill: #00e5c3;
+  --cta-fg: #002b24;
+  --tab-on-fill: rgba(0, 229, 195, 0.22);
+  --tab-on-line: #00e5c3;
+  --mine-fill: rgba(43, 123, 255, 0.22);
+  --accent: #00e5c3;
+  --link: #6dffd9;
+  --focus: #6dffd9;
+  --title-ink: var(--world-fg);
+  --swatch: linear-gradient(135deg, #00e5c3, #2b7bff, #b6ff6a);
+}
+
+[data-theme="pearl_pink"] {
+  --world-base: #fff4f8;
+  --world-fg: #4b1530;
+  --world-muted: #7a3558;
+  --world-faint: #8a4a6e;
+  --world-glow: radial-gradient(40% 30% at 75% 20%, #ffc2dc 0%, transparent 70%),
+    radial-gradient(45% 35% at 20% 55%, #ffe0ef 0%, transparent 70%),
+    radial-gradient(35% 25% at 65% 85%, #ffd6c9 0%, transparent 70%);
+  --world-glow-opacity: 0.9;
+  --orb: radial-gradient(circle at 35% 28%, #fff 0%, #ffe3ef 25%, #ffb3d1 55%, #f28bb5 85%);
+  --orb-glow: inset -10px -14px 30px rgba(180, 60, 110, 0.25), 0 0 60px #ff9cc699;
+  --orb-radius: 50%;
+  --glass-fill: rgba(255, 255, 255, 0.65);
+  --glass-line: rgba(242, 139, 181, 0.35);
+  --field-fill: rgba(255, 255, 255, 0.7);
+  --field-line: rgba(242, 139, 181, 0.45);
+  --chip-on-fill: rgba(255, 179, 209, 0.55);
+  --chip-on-line: #f28bb5;
+  --bubble-fill: #ffffff;
+  --bubble-fg: #4b1530;
+  --cta-fill: linear-gradient(90deg, #f28bb5, #ffb38a);
+  --cta-fg: #3a0f26;
+  --tab-on-fill: rgba(242, 139, 181, 0.35);
+  --tab-on-line: #f28bb5;
+  --mine-fill: rgba(255, 179, 209, 0.55);
+  --accent: #a33b68;
+  --link: #8e2657;
+  --focus: #a33b68;
+  --title-ink: #72243e;
+  --swatch: linear-gradient(135deg, #ffc2dc, #f28bb5, #ffd6c9);
+}
+
+[data-theme="lilac_nebula"] {
+  --world-base: #2a2140;
+  --world-fg: #f6f0ff;
+  --world-muted: #dccdf2;
+  --world-faint: #c4b3e0;
+  --world-glow: radial-gradient(40% 30% at 70% 25%, #c8a8ff 0%, transparent 70%),
+    radial-gradient(45% 35% at 25% 50%, #9d7bea 0%, transparent 70%),
+    radial-gradient(35% 25% at 60% 85%, #f0c8ff 0%, transparent 70%);
+  --world-glow-opacity: 0.6;
+  --orb: radial-gradient(circle at 38% 30%, #fff 0%, #efe2ff 18%, #c8a8ff 48%, #8c6ae0 85%);
+  --orb-glow: 0 0 70px #c8a8ffaa, 0 0 130px #f0c8ff55;
+  --orb-radius: 50%;
+  --glass-fill: rgba(255, 255, 255, 0.1);
+  --glass-line: rgba(220, 200, 255, 0.3);
+  --field-fill: rgba(255, 255, 255, 0.07);
+  --field-line: rgba(220, 200, 255, 0.25);
+  --chip-on-fill: rgba(200, 168, 255, 0.4);
+  --chip-on-line: #e3cfff;
+  --bubble-fill: #f6f0ff;
+  --bubble-fg: #2a1a52;
+  --cta-fill: linear-gradient(90deg, #c8a8ff, #f0c8ff);
+  --cta-fg: #2a1a52;
+  --tab-on-fill: rgba(200, 168, 255, 0.35);
+  --tab-on-line: #c8a8ff;
+  --mine-fill: rgba(200, 168, 255, 0.3);
+  --accent: #e3cfff;
+  --link: #e3cfff;
+  --focus: #e3cfff;
+  --title-ink: #f3e8ff;
+  --swatch: linear-gradient(135deg, #9d7bea, #c8a8ff, #f0c8ff);
+}
+
+[data-theme="sky_glass"] {
+  --world-base: #eef8ff;
+  --world-fg: #0c2f4a;
+  --world-muted: #2a5f84;
+  --world-faint: #3d7aa0;
+  --world-glow: radial-gradient(45% 30% at 70% 20%, #bfe6ff 0%, transparent 70%),
+    radial-gradient(40% 35% at 20% 50%, #dff3ff 0%, transparent 70%),
+    radial-gradient(35% 25% at 65% 85%, #c9f2ef 0%, transparent 70%);
+  --world-glow-opacity: 1;
+  --orb: radial-gradient(circle at 35% 28%, #fff 0%, #e9f7ff 22%, #a8dcff 55%, #6fbef0 88%);
+  --orb-glow: inset -10px -14px 30px rgba(20, 90, 150, 0.2), 0 0 60px #8fd0ff88;
+  --orb-radius: 50%;
+  --glass-fill: rgba(255, 255, 255, 0.7);
+  --glass-line: rgba(111, 190, 240, 0.35);
+  --field-fill: rgba(255, 255, 255, 0.75);
+  --field-line: rgba(111, 190, 240, 0.45);
+  --chip-on-fill: rgba(168, 220, 255, 0.6);
+  --chip-on-line: #6fbef0;
+  --bubble-fill: #ffffff;
+  --bubble-fg: #0c2f4a;
+  --cta-fill: linear-gradient(90deg, #6fbef0, #8fe3d8);
+  --cta-fg: #06324d;
+  --tab-on-fill: rgba(111, 190, 240, 0.35);
+  --tab-on-line: #6fbef0;
+  --mine-fill: rgba(168, 220, 255, 0.6);
+  --accent: #0c5a8c;
+  --link: #0c5a8c;
+  --focus: #0c5a8c;
+  --title-ink: #0c447c;
+  --swatch: linear-gradient(135deg, #bfe6ff, #6fbef0, #c9f2ef);
 }
 
 @theme inline {
   --font-display: "Rubik", sans-serif;
   --font-body: "Assistant", sans-serif;
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-ring: var(--ring);
-  --radius-lg: var(--radius);
 }
 
 @layer base {
-  html,
-  body {
-    background: var(--background);
-    color: var(--foreground);
+  html {
+    background: var(--world-base);
+    color-scheme: dark;
+  }
+
+  html[data-theme="pearl_pink"],
+  html[data-theme="sky_glass"] {
+    color-scheme: light;
   }
 
   body {
+    margin: 0;
+    background: var(--world-base);
+    color: var(--world-fg);
     font-family: var(--font-body);
+    transition: background-color 0.5s ease;
+  }
+
+  button,
+  input {
+    font: inherit;
+    color: inherit;
+  }
+
+  fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
   }
 }
 
-/* Aurora: three blurred glows drift slowly behind the page. Reduced motion holds them still. */
-.aurora {
-  position: fixed;
-  inset: 0;
+/* The page frame: the animated world sits behind everything, and content fills the viewport. */
+.world {
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  overflow: hidden;
+  background: var(--world-base);
+  color: var(--world-fg);
+}
+
+.world__glow {
+  position: absolute;
+  inset: -20%;
+  z-index: -1;
+  filter: blur(40px);
+  background: var(--world-glow);
+  opacity: var(--world-glow-opacity);
+  animation: drift 14s ease-in-out infinite;
+  pointer-events: none;
+}
+
+[data-theme="holographic"] .world__glow {
+  animation: spin 30s linear infinite;
+}
+
+.screen {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 100dvh;
+  max-width: 440px;
+  margin-inline: auto;
+  padding: 22px 20px calc(24px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  gap: 12px;
+}
+
+.wordmark {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.5px;
+  color: var(--title-ink);
+  margin: 0;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1.15;
+  margin: 0;
+  color: var(--title-ink);
+  white-space: pre-line;
+}
+
+[data-theme="holographic"] .title {
+  background: var(--title-fill);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.subtitle {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--world-muted);
+  text-align: center;
+  margin: 0;
+}
+
+.body-text {
+  font-size: 16px;
+  line-height: 1.75;
+  text-align: center;
+  white-space: pre-line;
+  margin: 0;
+}
+
+.ai-note {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--world-faint);
+  text-align: center;
+  margin: 0;
+}
+
+.skip,
+.help,
+.back {
+  border: 0;
+  cursor: pointer;
+  font-size: 13px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: none;
+  color: var(--world-muted);
+}
+
+.skip {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--world-fg);
+}
+
+.help {
+  background: #d93636;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 12px;
+  padding: 6px 12px;
+}
+
+.back {
+  padding-inline: 4px;
+}
+
+/* The orb: CSS only (no three.js yet). Its size is set by --orb-size on the element. */
+.orb {
+  --orb-size: 130px;
+  width: var(--orb-size);
+  height: var(--orb-size);
+  flex: none;
+  margin-inline: auto;
+  border-radius: var(--orb-radius);
+  background: var(--orb);
+  box-shadow: var(--orb-glow);
+  animation: breathe 5s ease-in-out infinite;
+}
+
+[data-theme="holographic"] .orb {
+  animation: spin 12s linear infinite;
+}
+
+[data-theme="bioluminescent"] .orb,
+[data-theme="sky_glass"] .orb {
+  animation: float 6s ease-in-out infinite;
+}
+
+.glass {
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-line);
+  border-radius: 22px;
+  padding: 16px;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 14px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cta-fill);
+  color: var(--cta-fg);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  flex: none;
+}
+
+.cta:hover {
+  filter: brightness(1.06);
+}
+
+.cta:disabled {
+  opacity: 0.55;
+  cursor: default;
+  filter: none;
+}
+
+.cta--small {
+  min-height: 40px;
+  padding: 10px 16px;
+  font-size: 14px;
+  width: auto;
+}
+
+.inline-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--link);
+  text-decoration: none;
+  border-bottom: 1px dotted currentColor;
+}
+
+.link-row {
+  font-size: 13px;
+  color: var(--world-muted);
+  text-align: center;
+  margin: 0;
+}
+
+.field-label {
+  display: block;
+  font-size: 13px;
+  color: var(--world-muted);
+  margin-bottom: 6px;
+}
+
+.field {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 13px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--field-line);
+  background: var(--field-fill);
+  font-size: 15px;
+  box-sizing: border-box;
+}
+
+.field::placeholder {
+  color: var(--world-faint);
+  opacity: 1;
+}
+
+.field[aria-invalid="true"] {
+  border-color: #ff9a9a;
+}
+
+.chips {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chip {
+  min-height: 48px;
+  padding: 14px 4px;
+  border-radius: 18px;
+  border: 1px solid var(--field-line);
+  background: var(--field-fill);
+  font-size: 16px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--chip-on-fill);
+  border-color: var(--chip-on-line);
+  font-weight: 600;
+}
+
+.check {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 13.5px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.check input {
+  position: absolute;
+  opacity: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.check__box {
+  flex: none;
+  position: relative;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 6px;
+  border: 1.5px solid var(--world-faint);
+  box-sizing: border-box;
+}
+
+.check input:checked + .check__box {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.check input:checked + .check__box::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 1px;
+  width: 4px;
+  height: 9px;
+  border: solid var(--world-base);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.check input:focus-visible + .check__box {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.pips {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+
+.pips > i {
+  display: block;
+  width: 22px;
+  height: 5px;
+  border-radius: 9px;
+  background: var(--glass-line);
+}
+
+.pips > i[data-on="true"] {
+  background: var(--accent);
+}
+
+.bubble {
+  position: relative;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--bubble-fill);
+  color: var(--bubble-fg);
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-line;
+  animation: pop 0.3s ease;
+}
+
+.bubble::after {
+  content: "";
+  position: absolute;
+  top: -8px;
+  /* --tail-at: the active tab's centre, counted from the inline start (the right edge in Hebrew). */
+  inset-inline-start: calc(var(--tail-at, 12.5%) - 8px);
+  width: 16px;
+  height: 16px;
+  background: var(--bubble-fill);
+  transform: rotate(45deg);
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tab {
+  flex: 1;
+  display: block;
+  padding: 8px 2px;
+  border-radius: 12px;
+  border: 1px solid var(--field-line);
+  background: var(--field-fill);
+  color: var(--world-muted);
+  font-size: 11.5px;
+  text-align: center;
+  text-decoration: none;
+  transition: transform 0.25s ease;
+}
+
+.tab[aria-current="page"],
+.tab[aria-current="step"] {
+  background: var(--tab-on-fill);
+  border-color: var(--tab-on-line);
+  color: var(--world-fg);
+  font-weight: 600;
+  transform: translateY(-3px);
+}
+
+.tab--static {
+  pointer-events: none;
+}
+
+/* The tutorial's card 3: each required question is a button that opens the questionnaire. */
+.question {
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--glass-line);
+  background: var(--glass-fill);
+  font-size: 13.5px;
+  line-height: 1.45;
+  text-align: start;
+  cursor: pointer;
+}
+
+.question:hover {
+  background: var(--chip-on-fill);
+  border-color: var(--chip-on-line);
+}
+
+.world-dots {
+  display: flex;
+  gap: 5px;
+  justify-content: center;
+  margin-top: 6px;
+}
+
+.world-dots > button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
   display: grid;
   place-items: center;
-  overflow: hidden;
-  background: #070b14;
 }
 
-.aurora__glow {
-  position: absolute;
-  width: 62vmax;
-  height: 62vmax;
+.world-dots > button::before {
+  content: "";
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  filter: blur(90px);
-  opacity: 0.5;
-  animation: aurora-drift 14s ease-in-out infinite alternate;
+  background: var(--glass-line);
 }
 
-.aurora__glow--teal {
-  top: -18vmax;
-  left: -16vmax;
-  background: #3ad1b0;
+.world-dots > button[aria-pressed="true"]::before {
+  background: var(--world-fg);
 }
 
-.aurora__glow--violet {
-  right: -14vmax;
-  bottom: -22vmax;
-  background: #7b5cff;
-  animation-delay: -5s;
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  margin-top: 8px;
 }
 
-.aurora__glow--coral {
-  top: 14vmax;
-  right: 12vmax;
-  width: 46vmax;
-  height: 46vmax;
-  background: #ff9a7a;
-  opacity: 0.38;
-  animation-delay: -9s;
+.swatch {
+  min-height: 44px;
+  padding: 0 0 3px;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  background: var(--swatch);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  text-shadow: 0 1px 4px #000, 0 0 2px #000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  cursor: pointer;
 }
 
-@keyframes aurora-drift {
+.swatch[aria-pressed="true"] {
+  border-color: var(--world-fg);
+}
+
+.world-card {
+  position: relative;
+  height: 190px;
+  border-radius: 20px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 10px 12px;
+  background: var(--world-base);
+  color: var(--world-fg);
+  isolation: isolate;
+}
+
+.world-card__glow {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--world-glow);
+  opacity: var(--world-glow-opacity);
+}
+
+.world-card__orb {
+  --orb-size: 96px;
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  translate: -50% 0;
+}
+
+.world-card__name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 18px;
+  text-align: center;
+  text-shadow: 0 1px 6px #0008;
+}
+
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-card__label {
+  font-size: 11.5px;
+  color: var(--world-muted);
+  margin: 0 0 4px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--glass-line);
+  font-size: 13.5px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.row--danger {
+  color: #ff9a9a;
+}
+
+.row__value {
+  font-size: 12.5px;
+  color: var(--world-muted);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.row__button {
+  border: 0;
+  padding: 6px 0;
+  background: none;
+  cursor: pointer;
+  text-align: start;
+  font-size: 13.5px;
+}
+
+.segment {
+  display: flex;
+  gap: 4px;
+}
+
+.segment > button {
+  border: 0;
+  padding: 5px 8px;
+  border-radius: 9px;
+  background: var(--glass-fill);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.segment > button[aria-pressed="true"] {
+  background: var(--chip-on-fill);
+  font-weight: 600;
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--glass-line);
+  cursor: pointer;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  inset-inline-start: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: inset-inline-start 0.2s ease;
+}
+
+.switch[aria-checked="true"] {
+  background: var(--accent);
+}
+
+.switch[aria-checked="true"]::after {
+  inset-inline-start: 18px;
+}
+
+.switch:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.soon {
+  font-size: 11px;
+  color: var(--world-faint);
+}
+
+.notice {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #ffb3b3;
+}
+
+/* The help dialog and the other modal dialogs: the native <dialog>, shown with showModal(). */
+.dialog {
+  width: min(420px, 100%);
+  max-height: 85dvh;
+  margin: auto;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 22px;
+  border-radius: 24px;
+  border: 1px solid var(--glass-line);
+  background: var(--world-base);
+  color: var(--world-fg);
+}
+
+/* Only an open dialog is laid out: a closed one stays hidden, as the browser keeps it. */
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.dialog__title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 20px;
+  margin: 0;
+}
+
+.dialog__text {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+.dialog__actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.danger-button {
+  border: 0;
+  border-radius: 999px;
+  padding: 12px 18px;
+  min-height: 44px;
+  background: #d93636;
+  color: #ffffff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ghost-button {
+  border: 1px solid var(--glass-line);
+  border-radius: 999px;
+  padding: 12px 18px;
+  min-height: 44px;
+  background: var(--glass-fill);
+  cursor: pointer;
+}
+
+.call-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 12px 20px;
+  border-radius: 999px;
+  background: #d93636;
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* The app shell: a side rail on desktop, a bottom tab bar on mobile. */
+.app {
+  position: relative;
+  z-index: 1;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app__main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px calc(104px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.app__content {
+  flex: 1;
+  width: 100%;
+  max-width: 560px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.app__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 560px;
+  width: 100%;
+  margin-inline: auto;
+  margin-bottom: 18px;
+}
+
+.bottom-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 10;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--world-base) 82%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid var(--glass-line);
+}
+
+.rail {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .app {
+    grid-template-columns: 248px minmax(0, 1fr);
+  }
+
+  .app__main {
+    padding: 28px 40px;
+  }
+
+  .bottom-bar {
+    display: none;
+  }
+
+  .app__header .wordmark {
+    display: none;
+  }
+
+  .rail {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding: 28px 18px;
+    border-inline-start: 1px solid var(--glass-line);
+    background: var(--glass-fill);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+
+  .rail .tabs {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .rail .tab {
+    font-size: 15px;
+    padding: 14px 16px;
+    text-align: start;
+  }
+
+  .rail .tab[aria-current="page"] {
+    transform: none;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+@keyframes drift {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+
+  50% {
+    transform: translate(-6%, 4%) scale(1.1);
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pop {
   from {
-    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
   }
 
   to {
-    transform: translate3d(5vmax, -4vmax, 0) scale(1.1);
+    opacity: 1;
+    transform: none;
   }
 }
 
+/* The middle of a screen takes the space the rest does not use (no dead space at any height). */
+.grow-column {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 20px;
+}
+
+.win {
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.win__title {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 15px;
+  margin: 0;
+}
+
+.tiny {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--world-faint);
+  text-align: center;
+  margin: 0;
+}
+
+.tabs > li {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.tabs > li > .tab {
+  flex: 1;
+}
+
+.questions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.avatar-row .orb {
+  margin: 0;
+}
+
+.avatar-chip {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--glass-fill);
+  outline: 1.5px solid var(--world-fg);
+  outline-offset: 2px;
+}
+
+.row-button {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  font-size: 13.5px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* Reduced motion: the worlds stay still and every state is still complete. */
 @media (prefers-reduced-motion: reduce) {
-  .aurora__glow {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

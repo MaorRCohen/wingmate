@@ -92,3 +92,32 @@ Each row: what the AI suggested, what was decided, and why.
 |---|---|---|
 | Multi-stage Dockerfile | Multi-stage, improved: `services/web` (Vite, React, TypeScript strict, Tailwind, shadcn/ui); the Node image pinned by digest; only `dist/` copied into the runtime stage; session-service serves it with an HTML-only fallback (every other miss keeps the JSON 404); `/assets` cached a year as immutable, `index.html` never cached; a CI job for the web; the Vite dev server proxies the API; three.js to load lazily later | one origin and one server: no CORS, and the same deploy as today; the same pinned-digest and CI rules as the Python images; a reload on a deep link works without turning the API's JSON errors into HTML |
 | One PR 2 for the pipeline and the UI together | Split into 2a (pipeline: build, serve, CI, one placeholder page) and 2b (the UI itself) | build and deploy risk shows up early, on a page with no logic, before the UI depends on it |
+
+## 12-08: the app shell (decisions 11 to 13)
+
+### Decision 11: the words the app uses about itself
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| Tutorial text that calls the persona "מטפל" and says it helps with "כל בעיה רגשית" | Both removed from the tutorial. "AI, not a licensed therapist" stays on signup and in every app screen | Wingmate is not a therapist and does not solve every emotional problem; the first screen must not promise more than the product does |
+| "חסוי" (confidential) for what the user writes | "לא נמכר + אפשר למחוק" (not sold, and you can delete it any time) | messages go to Amazon Bedrock and Langfuse, so "confidential" promises what the system cannot give; "not sold, and deletable" is true and checkable |
+| Card 3 of the tutorial with a fixed list of questions | The five required questions come from knowledge-service in the user's form, through a new relay `GET /questionnaire/questions` | the questionnaire endpoint gives only the next question, so the list must come from the server, which holds the wording the user will answer |
+
+### Decision 12: the help button is on the app screens only
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| A help button on every screen, signup and tutorial included | The red help button only on `/app/*`. On signup, login and the tutorial there is none | a red button in onboarding looks like an alarm before anyone is in distress, and competes with the first steps; the people who need the line are inside the app |
+| "צריכה עזרה עכשיו" for everyone | The label follows the account's address form: צריכה, צריך or צריכים | the same rule as all the other text: one form per account |
+| A call to the number inside the page | The dialog gives ער״ן 1201 as a `tel:1201` link, one tap to call | the fastest way to reach help from a phone |
+
+### Decision 13: what the first run stores and shows
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| The mockup's "18+" tick alone | An explicit birth date field next to the 18+ tick. The server still checks the full date and stores only the year. Added beyond the mockup | the server needs a birth date for its 18+ check; a tick on its own is not one. Flagged for review |
+| The display name in the persona's prompt, so the persona can greet by name | The name is shown in the app only. A test proves it never reaches the model, the safety classifier, the guardrail or knowledge-service | the persona does not need the name, and less personal data goes to Bedrock and Langfuse |
+| The mockup's avatar caption "החיות מגיעות ב-PR 5" | "החיות מגיעות בקרוב" (the animals are coming soon) | a development reference must not reach users; the avatar is the orb only for now |
+| Tutorial on every login | `onboarding_done` is saved once, when the tutorial is finished or skipped, and can never be set back to false | the tutorial opens once per account, and a retry or a second device cannot bring it back |
+| Dark text on the pink and sky worlds, with the mockup's white on the bright buttons | Dark text on the light worlds' buttons too (for example #3a0f26 on the pink button) | white on the pale pink and sky buttons fails contrast; the light worlds keep dark text, as the brief asks |
+| The mockup's captions under each phone ("הרשמה 1 · איך לפנות") | Not shown: they explain the mockup, not the product | the app shows what the user needs, and nothing that describes the design |

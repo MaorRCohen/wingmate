@@ -64,6 +64,22 @@ def test_optional_questions_alone_do_not_unlock_skip(client: TestClient):
     assert body["can_skip"] is False
 
 
+def test_the_five_required_questions_can_be_answered_in_any_order(client: TestClient):
+    # Answering is not a sequence: each answer is stored by its question id. The status then counts
+    # the five required answers wherever they came from, and the next question is still the first
+    # one not yet answered, in order.
+    ids = question_ids(client)
+    shuffled = [ids[3], ids[0], ids[4], ids[1], ids[2]]
+    for question_id in shuffled:
+        assert post_answer(client, "noa", question_id).status_code == 201
+
+    body = get_questionnaire(client)
+    assert body["answered_count"] == 5
+    assert body["can_skip"] is True
+    assert body["next_question"]["order"] == 6
+    assert [answer["question_id"] for answer in body["answers"]] == ids[:5]
+
+
 def test_no_next_question_after_all_99_are_answered(client: TestClient):
     for question_id in question_ids(client):
         post_answer(client, "noa", question_id)

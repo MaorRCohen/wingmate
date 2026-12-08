@@ -64,6 +64,11 @@ class User(Base):
     address_form: Mapped[str] = mapped_column(String(1), default="p", server_default="p")
     theme: Mapped[str] = mapped_column(String(16), default="aurora", server_default="aurora")
     avatar: Mapped[str] = mapped_column(String(16), default="orb", server_default="orb")
+    # The name the user chose (optional, 1 to 40 characters, stripped). The app shows it and nothing
+    # else: it is never sent to the persona, the classifier, insight-service or Langfuse.
+    display_name: Mapped[str | None] = mapped_column(String(40), default=None)
+    # The tutorial is finished or skipped. False until PATCH /me/preferences sets it to true.
+    onboarding_done: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class Week(Base):
