@@ -10,6 +10,7 @@ import time
 from collections.abc import AsyncIterator, Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from langchain_core.embeddings import Embeddings
@@ -32,6 +33,7 @@ from app.routes import router
 from app.safety.classifier import Classifier
 from app.settings import Settings
 from app.tracing import Tracing
+from app.web import mount_web
 from wingmate_common import create_app
 
 SERVICE_NAME = "session-service"
@@ -111,4 +113,6 @@ def create_session_app(
     app.state.sleep = sleep  # the account delete's second sweep waits with this
     app.include_router(router)
     app.include_router(internal_router)
+    # The web UI, when its build is there. After every API router, so an API route always wins.
+    mount_web(app, Path(settings.web_dist_dir))
     return app

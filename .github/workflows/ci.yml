@@ -148,6 +148,35 @@ jobs:
         working-directory: services/knowledge-service
         run: pytest
 
+  web:
+    # The web UI (services/web): lint, typecheck and build. Node comes from .nvmrc; npm ci installs
+    # exactly what package-lock.json says.
+    name: web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/web
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version-file: services/web/.nvmrc
+          cache: npm
+          cache-dependency-path: services/web/package-lock.json
+
+      - name: Install (npm ci, from package-lock.json)
+        run: npm ci
+
+      - name: Lint (eslint)
+        run: npm run lint
+
+      - name: Typecheck (tsc, strict)
+        run: npm run typecheck
+
+      - name: Build (vite)
+        run: npm run build
+
   locks:
     # A lock that does not match its dependency file fails here. Fix: scripts/lock_deps.sh, commit.
     name: dependency locks are current

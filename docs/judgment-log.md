@@ -85,3 +85,10 @@ Each row: what the AI suggested, what was decided, and why.
 | — | The persona refers to a memory in words ("כמו שסיפרת לי...") and still cites it by id | a friend who remembers does not footnote; the citation still holds for the team's records |
 | — | Six worlds and eleven avatars in settings; defaults aurora and orb | the user chooses how the app looks; look only, nothing paid for |
 | — | `is_premium` is a demo switch, settable only while `DEMO_PREMIUM_TOGGLE` is on (off by default) | there is no payment yet: the demo can show Premium, and production users cannot switch it on for free |
+
+## 12-08: web pipeline (decisions 9 and 10)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| Multi-stage Dockerfile | Multi-stage, improved: `services/web` (Vite, React, TypeScript strict, Tailwind, shadcn/ui); the Node image pinned by digest; only `dist/` copied into the runtime stage; session-service serves it with an HTML-only fallback (every other miss keeps the JSON 404); `/assets` cached a year as immutable, `index.html` never cached; a CI job for the web; the Vite dev server proxies the API; three.js to load lazily later | one origin and one server: no CORS, and the same deploy as today; the same pinned-digest and CI rules as the Python images; a reload on a deep link works without turning the API's JSON errors into HTML |
+| One PR 2 for the pipeline and the UI together | Split into 2a (pipeline: build, serve, CI, one placeholder page) and 2b (the UI itself) | build and deploy risk shows up early, on a page with no logic, before the UI depends on it |

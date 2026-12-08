@@ -1,0 +1,89 @@
+@import "tailwindcss";
+
+/* shadcn/ui theme variables. Dark only: the Aurora background is the only page so far. */
+:root {
+  --background: #070b14;
+  --foreground: #f4f6fb;
+  --ring: #3ad1b0;
+  --radius: 0.625rem;
+}
+
+@theme inline {
+  --font-display: "Rubik", sans-serif;
+  --font-body: "Assistant", sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-ring: var(--ring);
+  --radius-lg: var(--radius);
+}
+
+@layer base {
+  html,
+  body {
+    background: var(--background);
+    color: var(--foreground);
+  }
+
+  body {
+    font-family: var(--font-body);
+  }
+}
+
+/* Aurora: three blurred glows drift slowly behind the page. Reduced motion holds them still. */
+.aurora {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #070b14;
+}
+
+.aurora__glow {
+  position: absolute;
+  width: 62vmax;
+  height: 62vmax;
+  border-radius: 50%;
+  filter: blur(90px);
+  opacity: 0.5;
+  animation: aurora-drift 14s ease-in-out infinite alternate;
+}
+
+.aurora__glow--teal {
+  top: -18vmax;
+  left: -16vmax;
+  background: #3ad1b0;
+}
+
+.aurora__glow--violet {
+  right: -14vmax;
+  bottom: -22vmax;
+  background: #7b5cff;
+  animation-delay: -5s;
+}
+
+.aurora__glow--coral {
+  top: 14vmax;
+  right: 12vmax;
+  width: 46vmax;
+  height: 46vmax;
+  background: #ff9a7a;
+  opacity: 0.38;
+  animation-delay: -9s;
+}
+
+@keyframes aurora-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  to {
+    transform: translate3d(5vmax, -4vmax, 0) scale(1.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora__glow {
+    animation: none;
+  }
+}

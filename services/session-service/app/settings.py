@@ -72,6 +72,9 @@ class Settings(BaseSettings):
     # The demo Premium switch: when true, PATCH /me/preferences may set is_premium. Off by default:
     # there is no payment behind Premium, so a demo turns this on on purpose.
     demo_premium_toggle: bool = False
+    # The web UI's static build (services/web/dist, copied into the image). It is served only when
+    # this folder exists, so a local run without a build serves the API alone.
+    web_dist_dir: str = "/app/session-service/web"
 
     jwt_secret: str = ""
     internal_token: str = ""

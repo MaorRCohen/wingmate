@@ -54,6 +54,8 @@ flowchart LR
 | **insight-service** | Summarizes each paused part (internal: for the agent and the team, never shown to the user); when the week closes, writes the week's summary and task; keeps the user's card preferences and the next talk's context; scheduled jobs: 24-hour reminders, weekly reset, a heartbeat that retries missed summaries and week closes, progress email on request | Summaries, tasks, user preferences, scheduled jobs, outgoing emails |
 | **knowledge-service** | The questionnaire and the research library: stores answers, maps each answer to research findings, and serves research search (RAG) | Questions, answers, answer-to-research mapping, research library with vector search |
 
+The web UI is a static build (services/web) served by session-service on the same origin, so the browser calls the API without CORS.
+
 All HTTP errors use one structured format: `{ "error": { "code", "message", "request_id" } }`.
 
 Design note: inspired by OpenClaw (open-source personal agent) — its "heartbeat" maps to our scheduled jobs (reminders, weekly reset) and its persistent memory maps to LangGraph's built-in memory; we build both inside a multi-user service, with no third-party channels.
