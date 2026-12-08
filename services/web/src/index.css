@@ -1227,10 +1227,32 @@
 }
 
 /* The birth date wheels: three listboxes with scroll-snap, and a band over the chosen row. */
+/* The label's own margin is the space above the wheels (a gap here would double it). */
 .birth {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+}
+
+/* The signup's second step: the card holds five fields and fits the screen, so its fields sit close.
+ * Its own scroll is only a fallback for a screen shorter than the design (no scrollbar when it fits). */
+.glass--form {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.glass--form .field-label {
+  margin-bottom: 5px;
+  line-height: 1.3;
+}
+
+.glass--form .check {
+  line-height: 1.4;
 }
 
 .wheelwrap {

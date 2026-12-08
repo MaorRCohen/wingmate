@@ -198,18 +198,7 @@ function StepTwo({
       <h1 className="title" style={{ fontSize: 30, textAlign: "center" }}>
         {t("signupStepTitle")}
       </h1>
-      <div
-        className="glass"
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: 14,
-          flex: 1,
-          // On a short screen the fields scroll inside the card, so the button and the page stay put.
-          minHeight: 0,
-          overflowY: "auto",
-        }}
-      >
+      <div className="glass glass--form">
         <TextField
           label={t("emailLabel")}
           name="email"
