@@ -165,8 +165,10 @@ jobs:
           cache: npm
           cache-dependency-path: services/web/package-lock.json
 
-      - name: Install (npm ci, from package-lock.json)
-        run: npm ci
+      # Lifecycle scripts are off (supply-chain safety). Vite and Tailwind ship their native binaries
+      # as optional packages, so no install script is needed.
+      - name: Install (npm ci, from package-lock.json, no lifecycle scripts)
+        run: npm ci --ignore-scripts
 
       - name: Lint (eslint)
         run: npm run lint
