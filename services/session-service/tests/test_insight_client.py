@@ -188,5 +188,8 @@ def test_progress_email_raises_when_insight_is_down(monkeypatch):
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(503)
 
+    client = _client(handler, monkeypatch)
+    user_id = uuid.uuid4()
+
     with pytest.raises(InsightUnavailable):
-        _client(handler, monkeypatch).progress_email(uuid.uuid4())
+        client.progress_email(user_id)

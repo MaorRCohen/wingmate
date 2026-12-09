@@ -84,7 +84,8 @@ def plan_for(report: Report) -> Plan:
         "talk_feelings": report.last_talk.feelings or NO_FEELINGS_WORD,
     }
     keys: dict[str, tuple[str, ...]] = {"summary": ("talks", "first_feelings", "last_feelings")}
-    keys["last_talk"] = _last_talk_slots(report, values)
+    text_slot, result_slot = _last_talk_task(report, values)
+    keys["last_talk"] = tuple(slot for slot in ("talk_feelings", text_slot, result_slot) if slot)
     if report.groups:
         top = max(
             report.groups, key=lambda line: (line.band.last - line.band.first, line.band.last)
@@ -100,13 +101,15 @@ def plan_for(report: Report) -> Plan:
     return Plan(keys=keys, values=values)
 
 
-def _last_talk_slots(report: Report, values: dict[str, str]) -> tuple[str, ...]:
+def _last_talk_task(report: Report, values: dict[str, str]) -> tuple[str | None, str | None]:
+    """The slot names of the last talk's task: always a pair, (None, None) when it had no task.
+    The values of the names returned are set in `values`."""
     last = report.last_talk
     if last.task_text is None or last.task_result is None:
-        return ("talk_feelings",)
+        return None, None
     values["task_text"] = last.task_text
     values["task_result"] = last.task_result
-    return ("talk_feelings", "task_text", "task_result")
+    return "task_text", "task_result"
 
 
 def _helped_slots(report: Report, values: dict[str, str]) -> tuple[str, ...]:

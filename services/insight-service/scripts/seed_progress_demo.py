@@ -33,7 +33,8 @@ from app.db import make_engine  # noqa: E402
 
 SEED_USER_ID = uuid.UUID("00000000-0000-4000-8000-00000000d001")
 SEED_EMAIL = "noa.progress.demo@example.test"  # synthetic, on the reserved .test domain
-UNUSABLE_PASSWORD_HASH = "!synthetic-demo-account-cannot-log-in"
+# The account cannot log in: this marker is not a hash that any login can match.
+LOGIN_DISABLED_MARKER = "!synthetic-demo-account-cannot-log-in"
 FIRST_WEEK_STARTS = date(2026, 11, 1)  # a Sunday; each week is seven days later
 TALK_START = datetime(2026, 11, 1, 10, 0, tzinfo=UTC)
 WEEKS = 4
@@ -163,7 +164,7 @@ def _write_session(connection, weeks: list[dict], talks: list[DemoTalk]) -> None
         {
             "id": SEED_USER_ID,
             "email": SEED_EMAIL,
-            "hash": UNUSABLE_PASSWORD_HASH,
+            "hash": LOGIN_DISABLED_MARKER,
             "now": TALK_START,
         },
     )

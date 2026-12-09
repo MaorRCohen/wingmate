@@ -23,13 +23,15 @@ def test_there_are_the_24_via_strengths_in_six_groups():
 def test_ids_are_unique_and_every_strength_has_a_hebrew_name_and_definition():
     assert len({item.id for item in STRENGTHS}) == 24
     for item in STRENGTHS:
-        assert item.name and item.definition
+        assert item.name
+        assert item.definition
         assert any("א" <= char <= "ת" for char in item.name)
 
 
 def test_every_group_has_a_friendly_label_and_one_line_description():
     for item in VIRTUES:
-        assert item.label and item.description
+        assert item.label
+        assert item.description
         assert "\n" not in item.description
 
 
