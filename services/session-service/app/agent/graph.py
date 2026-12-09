@@ -43,9 +43,9 @@ from app.listening import (
 )
 from app.listening import phase as phase_of
 from app.memories import MemoryService
-from app.safety.classifier import Classifier, Level, Turn
+from app.safety.classifier import Classifier, Turn
 from app.safety.decision import Action, assess
-from app.safety.texts import IMMINENT_LINE, STOP_TEXT
+from app.safety.texts import STOP_TEXT
 from app.settings import Settings
 
 
@@ -320,9 +320,7 @@ def build_chat_graph(
         }
 
     def stop(state: ChatState) -> dict:
-        text = STOP_TEXT
-        if state["level"] == Level.IMMINENT.value:
-            text = f"{STOP_TEXT}\n{IMMINENT_LINE}"
+        text = STOP_TEXT  # the same for a current risk and an imminent one
         message = AIMessage(content=text, additional_kwargs=stamp(state))
         return {"messages": [*blocked_input_update(state), message], "reply": text}
 

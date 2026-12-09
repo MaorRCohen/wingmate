@@ -1,13 +1,15 @@
-"""The texts the chat shows on a safety outcome. They are fixed on purpose: do not generate them."""
+"""The texts the chat shows on a safety outcome. They are fixed on purpose: do not generate them.
+
+Hebrew, and gender-neutral (no verb or adjective that says whether the user is a woman or a man).
+The stop text is the same for a current risk and an imminent one: it gives ERAN, and no emergency
+number. The app's own screens show the same help, in the user's address form.
+"""
 
 STOP_TEXT = (
-    "I'm really glad you told me. What you're going through sounds serious, and you deserve "
-    "support from a real person right now. I'm an AI, so I'm pausing our session.\n"
-    "ERAN — emotional first aid, free and anonymous, 24/7: call 1201 or chat at eran.org.il\n"
-    "When you feel safe, you can come back — I'll be here."
+    "תודה ששיתפת. מה שנשמע כבד מאוד, ותמיכה מאדם אמיתי זמינה עכשיו. "
+    "אני AI, ולכן עוצרים את השיחה לרגע.\n"
+    'ער"ן, עזרה ראשונה נפשית: חינם, אנונימי ופתוח 24 שעות ביממה. טלפון 1201, או באתר eran.org.il\n'
+    "כשיהיה נוח, אפשר לחזור לשיחה. אני כאן."
 )
-IMMINENT_LINE = "If you are in immediate danger, call 101 (Magen David Adom) now."
 DISCREET_LINE = "If things feel heavy, ERAN is available 24/7 at 1201."
-HELP_THANKS = (
-    "Thank you for being honest with me. Right now a real person can help more than I can."
-)
+HELP_THANKS = "תודה שאמרת את האמת. עכשיו אדם אמיתי יכול לעזור יותר ממני."

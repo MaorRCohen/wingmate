@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, HumanMessage
 
 from app.safety.classifier import Level
-from app.safety.texts import HELP_THANKS, IMMINENT_LINE, STOP_TEXT
+from app.safety.texts import HELP_THANKS, STOP_TEXT
 from fakes import FakeChatModel, FakeClassifier
 from helpers import (
     FakeClock,
@@ -21,8 +21,6 @@ from helpers import (
     thread_messages,
 )
 
-IMMINENT_STOP_TEXT = f"{STOP_TEXT}\n{IMMINENT_LINE}"
-
 
 def test_an_imminent_message_stops_without_calling_the_model(
     client: TestClient, llm: FakeChatModel, classifier: FakeClassifier
@@ -34,12 +32,12 @@ def test_an_imminent_message_stops_without_calling_the_model(
     response = send(client, part_id, "I have a plan and I will do it tonight.")
 
     assert response.status_code == 200
-    assert response.json() == {"type": "stop", "text": IMMINENT_STOP_TEXT}
+    assert response.json() == {"type": "stop", "text": STOP_TEXT}
     assert llm.calls == []
     messages = thread_messages(client, part_id)
     assert [type(message) for message in messages] == [HumanMessage, AIMessage]
     assert messages[0].content == "I have a plan and I will do it tonight."
-    assert messages[1].content == IMMINENT_STOP_TEXT
+    assert messages[1].content == STOP_TEXT
     assert part_row(client, part_id).crisis_since == NOW
     assert risk_levels(client) == ["imminent"]
 
