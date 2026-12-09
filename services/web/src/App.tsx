@@ -6,7 +6,9 @@ import { HomeRedirect, RequireAccount } from "@/routing/guards";
 import { SessionProvider } from "@/session/SessionProvider";
 import { useSession } from "@/session/context";
 import { AppShell } from "@/pages/app/AppShell";
-import { PlaceholderPage } from "@/pages/app/PlaceholderPage";
+import { JourneyPage } from "@/pages/app/JourneyPage";
+import { JourneyWeekPage } from "@/pages/app/JourneyWeekPage";
+import { MePage } from "@/pages/app/MePage";
 import { SettingsPage } from "@/pages/app/SettingsPage";
 import { TalkPage } from "@/pages/app/TalkPage";
 import { TermsPage } from "@/pages/app/TermsPage";
@@ -52,8 +54,9 @@ export function AppRoutes() {
       >
         <Route index element={<Navigate to="talk" replace />} />
         <Route path="talk" element={<TalkPage />} />
-        <Route path="me" element={<PlaceholderPage titleKey="meTitle" />} />
-        <Route path="journey" element={<PlaceholderPage titleKey="journeyTitle" />} />
+        <Route path="me" element={<MePage />} />
+        <Route path="journey" element={<JourneyPage />} />
+        <Route path="journey/weeks/:weekId" element={<JourneyWeekPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="terms" element={<TermsPage />} />
       </Route>

@@ -5,10 +5,14 @@ import type {
   Budget,
   ChatOut,
   CheckIn,
+  JourneyWeek,
   Me,
+  Memory,
   Part,
   PreferencesPatch,
   Question,
+  Questionnaire,
+  SavedAnswer,
   SignupBody,
   Terms,
   WeekConversation,
@@ -40,4 +44,17 @@ export const api = {
     request<CheckIn>("/safety/check-in", { method: "POST", body: { part_id: partId, score } }),
   historyWeeks: () => request<WeekSummary[]>("/history/weeks"),
   historyWeek: (weekId: string) => request<WeekConversation>(`/history/weeks/${weekId}`),
+  deleteWeek: (weekId: string) => request<void>(`/history/weeks/${weekId}`, { method: "DELETE" }),
+  journey: () => request<JourneyWeek[]>("/journey"),
+  questionnaire: () => request<Questionnaire>("/questionnaire"),
+  saveAnswer: (questionId: number, text: string) =>
+    request<SavedAnswer>("/questionnaire/answers", {
+      method: "POST",
+      body: { question_id: questionId, text },
+    }),
+  memories: () => request<Memory[]>("/memories"),
+  editMemory: (key: string, text: string) =>
+    request<Memory>(`/memories/${encodeURIComponent(key)}`, { method: "PATCH", body: { text } }),
+  deleteMemory: (key: string) =>
+    request<void>(`/memories/${encodeURIComponent(key)}`, { method: "DELETE" }),
 };

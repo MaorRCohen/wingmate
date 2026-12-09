@@ -137,3 +137,62 @@ export type HistoryMessage = {
 export type WeekConversation = {
   messages: HistoryMessage[];
 };
+
+/** One of the user's answers to the questionnaire, as GET /questionnaire lists it. */
+export type Answer = {
+  id: number;
+  question_id: number;
+  question_text: string;
+  text: string;
+  answered_at: string;
+};
+
+/** The questionnaire: how many are answered, the next one in order, and the answers in question order. */
+export type Questionnaire = {
+  answered_count: number;
+  next_question: Question | null;
+  can_skip: boolean;
+  answers: Answer[];
+};
+
+/** The answer as POST /questionnaire/answers saved it. */
+export type SavedAnswer = {
+  id: number;
+  question_id: number;
+  text: string;
+  answered_at: string;
+};
+
+/** One thing the assistant knows about the user, as the "מה Wingmate יודע עליי" view lists it. */
+export type Memory = {
+  key: string;
+  kind: string;
+  text: string;
+  source: string;
+  created_at: string;
+  updated_at: string;
+};
+
+/** A feeling of the closed list: its id, its Hebrew label, and its group (hard, good or unclear). */
+export type JourneyFeeling = {
+  id: string;
+  label: string;
+  group: "hard" | "good" | "unclear";
+};
+
+/** The week's small real-world task, and how it went. */
+export type JourneyTask = {
+  text: string;
+  status: "open" | "done" | "skipped";
+};
+
+/**
+ * One week of the journey. feelings, topics and task are null when insight-service could not be
+ * reached; otherwise a week with no summary yet has empty lists and no task.
+ */
+export type JourneyWeek = WeekSummary & {
+  feelings: JourneyFeeling[] | null;
+  topics: string[] | null;
+  task: JourneyTask | null;
+};
+
