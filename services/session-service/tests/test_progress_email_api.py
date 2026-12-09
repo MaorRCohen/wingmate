@@ -5,6 +5,7 @@ data (persona Noa)."""
 from datetime import timedelta
 from unittest.mock import Mock
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -22,6 +23,14 @@ from helpers import (
 )
 
 PROGRESS = "/me/progress-email"
+WEEKS_WITH_TALKS = "weeks_with_talks"
+WEEKS_NEEDED = "weeks_needed"
+ELIGIBLE = "eligible"
+
+
+@pytest.fixture(autouse=True)
+def server_token(internal: dict[str, str]) -> None:
+    """Sets INTERNAL_TOKEN on the server, the side the internal calls below are checked against."""
 
 
 def noa_id(db: Session) -> object:
@@ -91,7 +100,7 @@ def test_a_new_account_has_no_talk_weeks_and_is_not_eligible(client: TestClient)
 
     body = client.get(PROGRESS).json()
 
-    assert body == {"eligible": False, "weeks_with_talks": 0, "weeks_needed": 4}
+    assert body == {ELIGIBLE: False, WEEKS_WITH_TALKS: 0, WEEKS_NEEDED: 4}
 
 
 def test_four_talk_weeks_make_it_eligible(client: TestClient, db: Session):
@@ -100,9 +109,9 @@ def test_four_talk_weeks_make_it_eligible(client: TestClient, db: Session):
 
     body = client.get(PROGRESS).json()
 
-    assert body["eligible"] is True
-    assert body["weeks_with_talks"] == 4
-    assert body["weeks_needed"] == 0
+    assert body[ELIGIBLE] is True
+    assert body[WEEKS_WITH_TALKS] == 4
+    assert body[WEEKS_NEEDED] == 0
 
 
 def test_a_week_with_no_message_is_not_a_talk_week(client: TestClient, db: Session):
@@ -111,7 +120,7 @@ def test_a_week_with_no_message_is_not_a_talk_week(client: TestClient, db: Sessi
     add_talk_weeks(db, user_id, 3)
     talk_week(db, user_id, (NOW - timedelta(days=2)).date(), None)
 
-    assert client.get(PROGRESS).json()["weeks_with_talks"] == 3
+    assert client.get(PROGRESS).json()[WEEKS_WITH_TALKS] == 3
 
 
 def test_a_message_after_now_does_not_count_yet(client: TestClient, db: Session):
@@ -120,7 +129,7 @@ def test_a_message_after_now_does_not_count_yet(client: TestClient, db: Session)
     add_talk_weeks(db, user_id, 3)
     talk_week(db, user_id, (NOW + timedelta(days=1)).date(), NOW + timedelta(hours=1))
 
-    assert client.get(PROGRESS).json()["weeks_with_talks"] == 3
+    assert client.get(PROGRESS).json()[WEEKS_WITH_TALKS] == 3
 
 
 def test_asking_before_four_talk_weeks_is_a_409_and_nothing_is_sent(
@@ -162,7 +171,7 @@ def test_the_next_request_waits_for_four_more_talk_weeks(
     assert client.post(PROGRESS).status_code == 202
 
     assert client.post(PROGRESS).status_code == 409
-    assert client.get(PROGRESS).json()["weeks_needed"] == 4
+    assert client.get(PROGRESS).json()[WEEKS_NEEDED] == 4
 
 
 def test_four_more_talk_weeks_after_the_request_make_it_eligible_again(
@@ -172,12 +181,12 @@ def test_four_more_talk_weeks_after_the_request_make_it_eligible_again(
     user_id = noa_id(db)
     add_talk_weeks(db, user_id, 4)
     client.post(PROGRESS)  # the mark: four talk weeks at NOW
-    clock.advance(timedelta(days=30))
+    clock.advance(timedelta(days=1))  # within the cookie's seven days
     for index in range(4):  # four more talk weeks, all after the request
-        when = NOW + timedelta(days=1 + 7 * index)
-        talk_week(db, user_id, when.date(), when)
+        activity = NOW + timedelta(hours=index + 1)
+        talk_week(db, user_id, (NOW + timedelta(days=index)).date(), activity)
 
-    assert client.get(PROGRESS).json()["eligible"] is True
+    assert client.get(PROGRESS).json()[ELIGIBLE] is True
 
 
 def test_insight_unavailable_gives_a_503_and_puts_the_consent_back(
@@ -265,4 +274,4 @@ def test_two_talks_in_one_week_count_as_one_talk_week(client: TestClient, db: Se
         )
     db.commit()
 
-    assert client.get(PROGRESS).json()["weeks_with_talks"] == 1
+    assert client.get(PROGRESS).json()[WEEKS_WITH_TALKS] == 1
