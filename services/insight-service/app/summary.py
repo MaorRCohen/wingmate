@@ -14,8 +14,9 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from wingmate_common.feelings import feeling
+from wingmate_common.strengths import strength
 
-from app.model import SummaryDraft, TipDraft
+from app.model import StrengthDraft, SummaryDraft, TipDraft
 from app.session_client import FactIn, TranscriptMessage
 
 
@@ -31,6 +32,8 @@ MIN_USER_MESSAGES = 2
 MAX_TIPS = 5
 TOPICS_MAX_CHARS = 400
 TIP_MAX_CHARS = 300
+MAX_STRENGTHS = 2
+HOW_MAX_CHARS = 300
 MEMORY_TEXT_MAX_CHARS = 400  # session-service accepts at most 500; the prefix stays well under
 HELPED_PREFIX = "עזר לה: "
 NOT_HELPED_PREFIX = "לא עזר לה: "
@@ -44,6 +47,8 @@ class Summary:
     not_helped_cards: list[int] = field(default_factory=list)
     user_tips: list[str] = field(default_factory=list)
     skipped_llm: bool = False
+    # Up to MAX_STRENGTHS, each {"id": ..., "how": ...}. "how" is internal only.
+    strengths: list[dict[str, str]] = field(default_factory=list)
 
 
 def user_message_count(messages: list[TranscriptMessage]) -> int:
@@ -98,6 +103,7 @@ def checked_summary(draft: SummaryDraft, messages: list[TranscriptMessage]) -> S
         helped_cards=_unique(card for card in draft.helped_cards if card in cited),
         not_helped_cards=not_helped_card_ids(messages),
         user_tips=_tips(draft.user_tips, messages),
+        strengths=_strengths(draft.strengths),
     )
 
 
@@ -206,6 +212,27 @@ def _tips(tips: Iterable[TipDraft], messages: list[TranscriptMessage]) -> list[s
         if text:
             kept.append(text[:TIP_MAX_CHARS])
     return kept[:MAX_TIPS]
+
+
+def _strengths(drafts: Iterable[StrengthDraft]) -> list[dict[str, str]]:
+    """The strengths whose id is in the closed list, each id once, at most MAX_STRENGTHS. A
+    strength with no note on how it was shown keeps an empty note."""
+    kept: list[dict[str, str]] = []
+    for item in drafts:
+        if len(kept) == MAX_STRENGTHS:
+            break
+        if not _is_strength(item.id) or any(entry["id"] == item.id for entry in kept):
+            continue
+        kept.append({"id": item.id, "how": item.how.strip()[:HOW_MAX_CHARS]})
+    return kept
+
+
+def _is_strength(item: str) -> bool:
+    try:
+        strength(item)
+    except ValueError:
+        return False
+    return True
 
 
 def _is_user_message(index: int | None, messages: list[TranscriptMessage]) -> bool:

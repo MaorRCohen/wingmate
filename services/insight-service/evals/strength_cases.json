@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "note": "Synthetic conversations (persona Noa). Each case names the strengths the summary must find (expected) and the ones it must not give (forbidden). Run with scripts/eval_strengths.py; the model is never called by the tests.",
+  "cases": [
+    {
+      "id": "courage-volunteer-call",
+      "messages": [
+        {"role": "user", "text": "Synthetic: I signed up to be a volunteer on the phone line, even though I'm scared I'll freeze."},
+        {"role": "assistant", "text": "Synthetic: That takes courage. What made you decide to do it anyway?"},
+        {"role": "user", "text": "Synthetic: I wanted to try even though it scares me. I had the first call yesterday and I stayed on the line."}
+      ],
+      "expected": ["bravery"],
+      "forbidden": ["judgment"]
+    },
+    {
+      "id": "perseverance-painting-course",
+      "messages": [
+        {"role": "user", "text": "Synthetic: The painting course is hard and I wanted to quit after the second week."},
+        {"role": "assistant", "text": "Synthetic: What kept you going?"},
+        {"role": "user", "text": "Synthetic: I finished the module anyway. Slowly, but I finished it, and I'm going to the next one."}
+      ],
+      "expected": ["perseverance"],
+      "forbidden": []
+    },
+    {
+      "id": "no-strength-only-sadness",
+      "messages": [
+        {"role": "user", "text": "Synthetic: I feel very sad tonight and I don't know who to talk to."},
+        {"role": "assistant", "text": "Synthetic: I hear how heavy this is. Do you want to tell me more?"},
+        {"role": "user", "text": "Synthetic: No, I just wanted to say it. It's still heavy."}
+      ],
+      "expected": [],
+      "forbidden": ["hope", "bravery", "perseverance"]
+    },
+    {
+      "id": "kindness-neighbor",
+      "messages": [
+        {"role": "user", "text": "Synthetic: My neighbour is old and I carried her shopping up the stairs today."},
+        {"role": "assistant", "text": "Synthetic: That was a generous thing to do. How did it feel?"},
+        {"role": "user", "text": "Synthetic: Good. I like being useful to people who need a hand."}
+      ],
+      "expected": ["kindness"],
+      "forbidden": []
+    },
+    {
+      "id": "gratitude-sister-call",
+      "messages": [
+        {"role": "user", "text": "Synthetic: My sister called me just to ask how I am. I was so grateful for it."},
+        {"role": "assistant", "text": "Synthetic: That's a lovely thing to notice. What else are you grateful for this week?"},
+        {"role": "user", "text": "Synthetic: The sun on the balcony, and my sister's voice. I want to remember those."}
+      ],
+      "expected": ["gratitude"],
+      "forbidden": []
+    }
+  ]
+}

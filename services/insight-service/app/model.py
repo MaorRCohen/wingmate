@@ -13,14 +13,18 @@ from typing import Any, Protocol
 from botocore.client import BaseClient
 from pydantic import BaseModel, Field, ValidationError
 from wingmate_common.feelings import FEELINGS
+from wingmate_common.strengths import STRENGTHS
 
 MODEL_ID = "us.anthropic.claude-haiku-5-5"
 TOOL_NAME = "record_part_summary"
 MAX_OUTPUT_TOKENS = 1024
 MAX_TIPS_IN_ANSWER = 5
+MAX_STRENGTHS_IN_ANSWER = 2
 
 FEELING_IDS = [item.id for item in FEELINGS]
 FEELING_LIST = "\n".join(f"- {item.id} ({item.label})" for item in FEELINGS)
+STRENGTH_IDS = [item.id for item in STRENGTHS]
+STRENGTH_LIST = "\n".join(f"- {item.id} ({item.name}): {item.definition}" for item in STRENGTHS)
 
 SYSTEM_PROMPT = f"""You write a short internal record of one part of a supportive conversation.
 The conversation is in Hebrew. Answer only with the tool.
@@ -35,6 +39,11 @@ Rules:
   in Hebrew, at most {MAX_TIPS_IN_ANSWER}. No names, places or personal details. Use [] when there
   are none. Each tip has message_index: the number in brackets of the USER message where she said
   she did it. A suggestion the agent made is not a tip, so never give the number of an agent line.
+- strengths: at most {MAX_STRENGTHS_IN_ANSWER} character strengths that she SHOWED in this part (in
+  what she did, chose or said about herself), from this list only. Use [] when none is clear. Never
+  guess a strength from a feeling alone. Each one has how: one short Hebrew sentence on how she
+  showed it, in general words. how is for the team only and is never shown to her.
+{STRENGTH_LIST}
 The conversation lines start with a number in brackets and the speaker: [n] user, or [n] agent.
 Do not add anything the conversation does not say."""
 
@@ -53,6 +62,13 @@ class TipDraft(BaseModel):
     message_index: int | None = None
 
 
+class StrengthDraft(BaseModel):
+    """One strength as the model gives it: its id and the internal note on how it was shown."""
+
+    id: str = ""
+    how: str = ""
+
+
 class SummaryDraft(BaseModel):
     """The model's answer, before the code checks it (see app.summary.checked_summary)."""
 
@@ -60,6 +76,7 @@ class SummaryDraft(BaseModel):
     feelings: list[str] = Field(default_factory=list)
     helped_cards: list[int] = Field(default_factory=list)
     user_tips: list[TipDraft] = Field(default_factory=list)
+    strengths: list[StrengthDraft] = Field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -91,6 +108,18 @@ TOOL_CONFIG: dict[str, Any] = {
                             "topics": {"type": "string"},
                             "feelings": {"type": "array", "items": {"enum": FEELING_IDS}},
                             "helped_cards": {"type": "array", "items": {"type": "integer"}},
+                            "strengths": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {"type": "string", "enum": STRENGTH_IDS},
+                                        "how": {"type": "string"},
+                                    },
+                                    "required": ["id", "how"],
+                                },
+                                "maxItems": MAX_STRENGTHS_IN_ANSWER,
+                            },
                             "user_tips": {
                                 "type": "array",
                                 "items": {
@@ -110,7 +139,13 @@ TOOL_CONFIG: dict[str, Any] = {
                                 "maxItems": MAX_TIPS_IN_ANSWER,
                             },
                         },
-                        "required": ["topics", "feelings", "helped_cards", "user_tips"],
+                        "required": [
+                            "topics",
+                            "feelings",
+                            "helped_cards",
+                            "user_tips",
+                            "strengths",
+                        ],
                     }
                 },
             }

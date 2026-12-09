@@ -26,8 +26,9 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
     create_engine,
+    text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -63,6 +64,11 @@ class PartSummary(Base):
     user_tips: Mapped[list[str]] = mapped_column(ARRAY(Text))
     # True when the summary was made without the model (the fallback when it failed).
     skipped_llm: Mapped[bool] = mapped_column(Boolean)
+    # Up to two strengths the model saw in the part: [{"id": ..., "how": ...}]. The id is from
+    # wingmate_common.strengths. "how" is internal only: never in an email, the app or Langfuse.
+    strengths: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -119,6 +125,8 @@ class EmailOutbox(Base):
     status: Mapped[str] = mapped_column(String(16))
     attempts: Mapped[int] = mapped_column(Integer)
     body_text: Mapped[str] = mapped_column(Text)
+    # The HTML version of a progress email (tables and inline styles). NULL for a reminder.
+    body_html: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 

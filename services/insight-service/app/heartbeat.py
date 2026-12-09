@@ -18,6 +18,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
 
+from app.progress_email import ProgressEmails
 from app.reminders import Reminders
 from app.session_client import SessionClient, SessionUnavailable
 from app.summaries import SummaryService
@@ -36,6 +37,7 @@ class Heartbeat:
         clock: Callable[[], datetime],
         window: timedelta,
         reminders: Reminders | None = None,
+        progress: ProgressEmails | None = None,
     ) -> None:
         self._summaries = summaries
         self._weeks = weeks
@@ -43,6 +45,7 @@ class Heartbeat:
         self._clock = clock
         self._window = window
         self._reminders = reminders
+        self._progress = progress
 
     def tick(self) -> dict[str, Any]:
         """One pass. Raises when session-service cannot list the parts or the weeks."""
@@ -70,6 +73,8 @@ class Heartbeat:
         counts: dict[str, Any] = {"parts": parts, "weeks": weeks}
         if self._reminders is not None:
             counts["reminders"] = _remind(self._reminders)
+        if self._progress is not None:
+            counts["progress"] = _retry_progress(self._progress)
         return counts
 
     def beat(self) -> None:
@@ -90,6 +95,15 @@ def _remind(reminders: Reminders) -> dict[str, int]:
         logger.warning("reminders were not run: session-service unavailable (%s)", exc)
     except Exception as exc:
         logger.warning("reminders were not run (%s)", type(exc).__name__)
+    return {"error": 1}
+
+
+def _retry_progress(progress: ProgressEmails) -> dict[str, int]:
+    """Sends the progress emails still pending. A failure is logged; the tick goes on."""
+    try:
+        return progress.retry_pending()
+    except Exception as exc:
+        logger.warning("progress emails were not retried (%s)", type(exc).__name__)
     return {"error": 1}
 
 

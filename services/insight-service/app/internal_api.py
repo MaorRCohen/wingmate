@@ -8,6 +8,8 @@ Every route needs the shared token. wingmate_common checks it once for the whole
   user it has never seen, so account delete can call every service the same way.
 - The journey for the journey page, and the delete of one week (app.journey), which the history
   delete calls before it removes the week's conversation.
+- The progress email: session-service asks for it after its eligibility check (app.progress_email).
+  Answered 202 at once; the email is built and sent after the answer.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from wingmate_common import create_internal_router
 
 from app.db import PartSummary, WeekTask
 from app.journey import forget_week, journey_for_user
+from app.progress_email import ProgressEmails
 from app.schemas import (
     CardPrefsOut,
     JourneyOut,
@@ -80,6 +83,25 @@ def close_week_in_background(weeks: WeekService, user_id: uuid.UUID, week_id: uu
         weeks.close(user_id=user_id, week_id=week_id)
     except Exception as exc:
         logger.warning("week close failed, the heartbeat will retry (%s)", type(exc).__name__)
+
+
+@router.post("/users/{user_id}/progress-email", status_code=202)
+def progress_email(user_id: uuid.UUID, request: Request, background: BackgroundTasks) -> Response:
+    """Answers 202 at once. The progress email is built and sent after the answer."""
+    background.add_task(progress_in_background, request.app.state.progress, user_id)
+    return Response(status_code=202)
+
+
+def progress_in_background(progress: ProgressEmails, user_id: uuid.UUID) -> None:
+    """A failure is logged only (its type). Nothing is retried here: a period whose row was not
+    stored can be asked for again, and a stored row that did not send is retried by the heartbeat.
+    """
+    try:
+        outcome = progress.request(user_id)
+    except Exception as exc:
+        logger.warning("progress email failed (%s)", type(exc).__name__)
+        return
+    logger.info("progress email: %s", outcome.value)
 
 
 @router.get("/users/{user_id}/latest", response_model=LatestOut)

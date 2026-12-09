@@ -20,6 +20,7 @@ from wingmate_common import create_app
 
 from app.heartbeat import Heartbeat, run_heartbeat
 from app.internal_api import router as internal_router
+from app.progress_email import ProgressEmails
 from app.summaries import SummaryService
 from app.weeks import WeekService
 
@@ -32,6 +33,7 @@ def create_insight_app(
     *,
     summaries: SummaryService,
     weeks: WeekService,
+    progress: ProgressEmails,
     heartbeat: Heartbeat | None = None,
     heartbeat_interval_s: float = 0.0,
 ) -> FastAPI:
@@ -60,6 +62,7 @@ def create_insight_app(
     app.state.engine = engine
     app.state.summaries = summaries
     app.state.weeks = weeks
+    app.state.progress = progress
     app.state.heartbeat_thread = None
     app.include_router(internal_router)
     return app
