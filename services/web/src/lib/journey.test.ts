@@ -82,6 +82,19 @@ describe("the trail", () => {
     expect(labels(trail.entries)).toEqual(["w3", "w2", "w1", "start"]);
   });
 
+  it("marks the orb's week as deleted when its conversation was deleted", () => {
+    const trail = buildTrail({
+      weeks: [week("now", "2026-12-07")],
+      consentAt: "2026-11-16T09:00:00Z",
+      answers: [],
+      today: TODAY,
+      deleted: new Set(["now"]),
+    });
+
+    expect(trail.now.week?.week_id).toBe("now");
+    expect(trail.now.deleted).toBe(true);
+  });
+
   it("numbers the weeks from the first, and marks a deleted week", () => {
     const trail = buildTrail({
       weeks: [week("w1", "2026-11-16"), week("w2", "2026-11-23")],
@@ -121,7 +134,7 @@ describe("the trail", () => {
       deleted: NONE,
     });
 
-    expect(trail.now).toEqual({ week: null, range: null });
+    expect(trail.now).toEqual({ week: null, range: null, deleted: false });
     expect(labels(trail.entries)).toEqual(["start"]);
   });
 

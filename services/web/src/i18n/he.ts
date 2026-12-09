@@ -332,7 +332,11 @@ export const he = {
   memoryDeleted: same("נמחק"),
 
   // Journey (המסע שלי): the trail, and one week
-  journeyLead: same("כל נקודה בשביל היא שבוע שעברת, וכל דגל הוא צעד שעשית"),
+  journeyLead: {
+    f: "כל נקודה בשביל היא שבוע שעברת, וכל דגל הוא צעד שעשית",
+    m: "כל נקודה בשביל היא שבוע שעברת, וכל דגל הוא צעד שעשית",
+    p: "כל נקודה בשביל היא שבוע שעברתם, וכל דגל הוא צעד שעשיתם",
+  },
   youAreHere: { f: "את כאן", m: "אתה כאן", p: "אתם כאן" },
   thisWeekDates: same("השבוע · {dates}"),
   weekNumber: same("שבוע {number}"),
@@ -352,10 +356,21 @@ export const he = {
   milestoneTask: same("משימה קטנה הושלמה"),
   backToJourney: same("→ חזרה למסלול"),
   weekSummaryTitle: same("סיכום השבוע"),
-  summaryTopics: same("על מה דיברנו"),
-  summaryFeelings: same("איך הרגשת"),
-  summaryTask: same("הצעד הקטן שבחרת"),
-  taskDone: same("✓ עשית את זה"),
+  summaryFeelings: {
+    f: "איך הרגשת",
+    m: "איך הרגשת",
+    p: "איך הרגשתם",
+  },
+  summaryTask: {
+    f: "הצעד הקטן שבחרת",
+    m: "הצעד הקטן שבחרת",
+    p: "הצעד הקטן שבחרתם",
+  },
+  taskDone: {
+    f: "✓ עשית את זה",
+    m: "✓ עשית את זה",
+    p: "✓ עשיתם את זה",
+  },
   summaryPending: same("הסיכום ייכתב כשהשבוע ייסגר"),
   conversationsTitle: same("השיחות"),
   noConversation: same("אין שיחות בשבוע הזה"),

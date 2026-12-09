@@ -31,6 +31,12 @@ describe("the dictionary", () => {
     expect(translate("signupWelcome", "p")).toBe("ברוכים הבאים");
   });
 
+  it("writes the journey's lead in all three forms", () => {
+    expect(translate("journeyLead", "f")).toBe("כל נקודה בשביל היא שבוע שעברת, וכל דגל הוא צעד שעשית");
+    expect(translate("journeyLead", "m")).toBe("כל נקודה בשביל היא שבוע שעברת, וכל דגל הוא צעד שעשית");
+    expect(translate("journeyLead", "p")).toBe("כל נקודה בשביל היא שבוע שעברתם, וכל דגל הוא צעד שעשיתם");
+  });
+
   it("fills the {name} placeholders", () => {
     expect(translate("minutesPill", "p", { minutes: 34 })).toBe("⏳ 34 דק' השבוע");
   });

@@ -1,5 +1,6 @@
-// "סיכום השבוע": what the week was about, the feelings in it, and the small step the user chose.
-// A week with no summary yet says so; when insight-service could not be reached, it says that.
+// "סיכום השבוע": how the user felt in the week, and the small step the user chose. The topics are
+// the assistant's own internal notes, so they are not shown. A week with no summary yet says so;
+// when insight-service could not be reached, it says that.
 
 import { useId } from "react";
 
@@ -11,7 +12,7 @@ import { FeelingChipList } from "./FeelingChipList";
 export function WeekSummaryCard({ week }: Readonly<{ week: JourneyWeek }>) {
   const t = useT();
   const headingId = useId();
-  if (week.feelings === null || week.topics === null) {
+  if (week.feelings === null) {
     return (
       <section className="glass week-summary" aria-labelledby={headingId}>
         <h2 id={headingId} className="week-summary__title">{t("weekSummaryTitle")}</h2>
@@ -20,9 +21,8 @@ export function WeekSummaryCard({ week }: Readonly<{ week: JourneyWeek }>) {
     );
   }
   const feelings = week.feelings;
-  const topics = week.topics;
   const task = week.task;
-  if (feelings.length === 0 && topics.length === 0 && task === null) {
+  if (feelings.length === 0 && task === null) {
     return (
       <section className="glass week-summary" aria-labelledby={headingId}>
         <h2 id={headingId} className="week-summary__title">{t("weekSummaryTitle")}</h2>
@@ -33,12 +33,6 @@ export function WeekSummaryCard({ week }: Readonly<{ week: JourneyWeek }>) {
   return (
     <section className="glass week-summary" aria-labelledby={headingId}>
       <h2 id={headingId} className="week-summary__title">{t("weekSummaryTitle")}</h2>
-      {topics.length === 0 ? null : (
-        <div className="week-summary__row">
-          <span className="week-summary__key">{t("summaryTopics")}</span>
-          <span>{topics.join(" · ")}</span>
-        </div>
-      )}
       {feelings.length === 0 ? null : (
         <div className="week-summary__row">
           <span className="week-summary__key">{t("summaryFeelings")}</span>

@@ -35,8 +35,11 @@ export type TrailWeek = {
 export type TrailEntry = { kind: "week"; week: TrailWeek } | { kind: "milestone"; milestone: Milestone };
 
 export type Trail = {
-  /** The orb: the week that holds today, when it has a week row; its dates when there is a window. */
-  now: { week: JourneyWeek | null; range: string | null };
+  /**
+   * The orb: the week that holds today, when it has a week row; its dates when there is a window.
+   * `deleted` is true when that week's conversation was deleted during this visit.
+   */
+  now: { week: JourneyWeek | null; range: string | null; deleted: boolean };
   /** Every entry below the orb, newest first. The start is the last one. */
   entries: TrailEntry[];
 };
@@ -126,8 +129,13 @@ export function buildTrail(input: TrailInput): Trail {
   dated.sort((a, b) => b.date.localeCompare(a.date) || a.rank - b.rank);
 
   const start: TrailEntry = { kind: "milestone", milestone: { kind: "start", date: dayOf(input.consentAt) } };
+  const nowDeleted = current !== undefined && input.deleted.has(current.week_id);
   return {
-    now: { week: current ?? null, range: windowStart === null ? null : weekRange(windowStart) },
+    now: {
+      week: current ?? null,
+      range: windowStart === null ? null : weekRange(windowStart),
+      deleted: nowDeleted,
+    },
     entries: [...dated.map((item) => item.entry), start],
   };
 }
