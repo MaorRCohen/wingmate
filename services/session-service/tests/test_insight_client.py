@@ -139,8 +139,10 @@ def _unreachable(request: httpx.Request) -> httpx.Response:
     ],
 )
 def test_journey_is_unavailable_when_insight_fails_or_answers_something_else(monkeypatch, handler):
+    client = _client(handler, monkeypatch)
+
     with pytest.raises(InsightUnavailable):
-        _client(handler, monkeypatch).journey(uuid.uuid4(), timeout_s=3.0)
+        client.journey(uuid.uuid4(), timeout_s=3.0)
 
 
 def test_delete_week_sends_the_delete_with_the_token_and_the_timeout(monkeypatch):
