@@ -33,7 +33,7 @@ VIRTUES: tuple[Virtue, ...] = (
     Virtue("courage", "אומץ", "לעשות משהו גם כשמפחיד"),
     Virtue("humanity", "קרבה לאנשים", "לתת ולקבל חום"),
     Virtue("justice", "שותפות", "לפעול יחד עם אחרים, ולהיות הוגנת"),
-    Virtue("temperance", "איפוק", "לתת לעצמך מקום ולבחור בזהירות"),
+    Virtue("temperance", "איזון", "לסלוח, לעצור רגע ולבחור בזהירות"),
     Virtue("transcendence", "תקווה", "להאמין שיהיה טוב יותר"),
 )
 
@@ -59,7 +59,7 @@ STRENGTHS: tuple[Strength, ...] = (
     Strength("fairness", "הוגנות", "יחס צודק לכולם ונתינת הזדמנות שווה", "justice"),
     Strength("leadership", "מנהיגות", "לקיחת יוזמה וארגון אנשים לפעולה משותפת", "justice"),
     Strength("forgiveness", "סליחה", "מתן הזדמנות שנייה לאחרים ולעצמי", "temperance"),
-    Strength("humility", "ענווה", "תתן לעשייה לדבר, בלי צורך להתפאר", "temperance"),
+    Strength("humility", "ענווה", "לתת לעשייה לדבר, בלי צורך להתפאר", "temperance"),
     Strength("prudence", "זהירות", "חשיבה לפני פעולה ובחירה בתבונה", "temperance"),
     Strength(
         "self_regulation",
