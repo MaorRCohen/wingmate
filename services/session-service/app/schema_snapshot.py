@@ -37,6 +37,7 @@ EXPECTED_BY_002: dict[str, dict[str, dict[str, Any]]] = {
         "avatar": {"type": "character varying(16)", "nullable": False},
         "display_name": {"type": "character varying(40)", "nullable": True},
         "onboarding_done": {"type": "boolean", "nullable": False},
+        "progress_email_consent_at": {"type": "timestamp with time zone", "nullable": True},
     },
     "week": {"time_notice_shown": {"type": "boolean", "nullable": False}},
 }

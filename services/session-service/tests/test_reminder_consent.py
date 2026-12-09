@@ -336,7 +336,7 @@ def test_a_reminder_address_stops_once_reminders_are_switched_off(client: TestCl
     assert address(client, user_id, "reminder").status_code == 404
 
 
-def test_a_progress_address_is_not_available_yet(client: TestClient):
+def test_a_progress_address_needs_a_progress_request_first(client: TestClient):
     signup(client, reminder_consent=True)
     user_id = user_id_of(client, NOA_EMAIL)
 

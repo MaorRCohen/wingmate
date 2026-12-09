@@ -346,6 +346,14 @@ class EmailPreferencesOut(BaseModel):
     reminders: bool
 
 
+class ProgressEmailOut(BaseModel):
+    """Whether the progress email may be asked for now, and the talk weeks it is measured on."""
+
+    eligible: bool
+    weeks_with_talks: int  # the weeks of talks so far
+    weeks_needed: int  # the talk weeks still to go before the next email (0 when eligible)
+
+
 class PartTranscriptOut(BaseModel):
     user_id: uuid.UUID
     week_id: uuid.UUID
