@@ -2,14 +2,19 @@
 
 TERMS_VERSION = "2026-12-07"
 
+# The Hebrew text of version 2026-12-07 (a translation of the English text, same meaning). One
+# blank line separates the three blocks; the lines inside a block are line breaks. Shown as RTL.
 TERMS_TEXT = (
-    "Wingmate is only for people aged 18 or older. By creating an account, you confirm that you "
-    "are at least 18 and that the date of birth you entered is true. If you provide false age "
-    "information, you are responsible for that misrepresentation, and Wingmate is not responsible "
-    "for use of the service in breach of this requirement. If we learn that an account belongs to "
-    "someone under 18, we will close it and delete its data. "
-    "Email reminders are optional and separate from accepting these Terms. If you tick the box, we "
-    "may send you reminder emails. You can turn them off at any time in your account settings. "
-    "Progress emails are separate: you must request each one, and we'll show you what it contains "
-    "before sending. A progress email may include personal information from your conversations."
+    "Wingmate מיועד רק לבני ובנות 18 ומעלה\n"
+    "ביצירת חשבון אתם מאשרים שאתם בני 18 לפחות, ושתאריך הלידה שהזנתם נכון\n"
+    "מי שמוסרים מידע לא נכון על הגיל אחראים לכך, "
+    "ו-Wingmate לא אחראי לשימוש בשירות בניגוד לדרישה הזו\n"
+    "אם יתברר לנו שחשבון שייך למי שמתחת לגיל 18, נסגור אותו ונמחק את המידע שלו\n"
+    "\n"
+    "תזכורות במייל הן רשות, ונפרדות מההסכמה לתנאים האלה\n"
+    "אם סימנתם את התיבה, נוכל לשלוח לכם תזכורות במייל\n"
+    "אפשר לכבות אותן בכל רגע בהגדרות\n"
+    "\n"
+    "מיילים על ההתקדמות נפרדים: צריך לבקש כל אחד מהם, ונראה לכם מה יש בו לפני השליחה\n"
+    "מייל התקדמות עשוי לכלול מידע אישי מהשיחות שלכם"
 )

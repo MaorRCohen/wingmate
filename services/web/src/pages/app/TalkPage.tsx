@@ -45,7 +45,7 @@ export function TalkPage() {
   return (
     <>
       <div>
-        <h1 className="title" style={{ fontSize: 30 }}>
+        <h1 className="title" style={{ fontSize: 35 }}>
           {greetingLine}
         </h1>
         {minutes !== null ? (

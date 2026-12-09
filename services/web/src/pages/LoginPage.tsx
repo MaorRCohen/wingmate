@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router";
 import { api } from "@/api/endpoints";
 import { errorKey } from "@/api/errors";
 import { Orb } from "@/components/Orb";
+import { PasswordField } from "@/components/PasswordField";
 import { TextField } from "@/components/TextField";
 import { World } from "@/components/World";
 import { useT } from "@/i18n/form";
@@ -40,11 +41,11 @@ export function LoginPage() {
         <div className="topbar">
           <p className="wordmark">{t("brand")}</p>
         </div>
-        <Orb size={130} />
-        <h1 className="title" style={{ fontSize: 28, textAlign: "center" }}>
+        <Orb size={110} />
+        <h1 className="title" style={{ fontSize: 33, textAlign: "center" }}>
           {t("loginTitle")}
         </h1>
-        <div className="glass" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div className="glass" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <TextField
             label={t("emailLabel")}
             name="email"
@@ -55,10 +56,9 @@ export function LoginPage() {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />
-          <TextField
+          <PasswordField
             label={t("passwordPlain")}
             name="password"
-            type="password"
             dir="ltr"
             autoComplete="current-password"
             value={password}

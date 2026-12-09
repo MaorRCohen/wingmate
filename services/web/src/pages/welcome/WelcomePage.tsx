@@ -66,10 +66,10 @@ export function WelcomePage() {
         {card === 0 ? (
           <div className="grow-column">
             <Orb size={190} />
-            <h1 className="title" style={{ fontSize: 32, textAlign: "center" }}>
+            <h1 className="title" style={{ fontSize: 38, textAlign: "center" }}>
               {t("tourIntroTitle")}
             </h1>
-            <p className="body-text" style={{ fontSize: 19, lineHeight: 1.7 }}>
+            <p className="body-text" style={{ fontSize: 22, lineHeight: 1.7 }}>
               {t("tourIntroBody")}
             </p>
             <button type="button" className="cta" onClick={next}>

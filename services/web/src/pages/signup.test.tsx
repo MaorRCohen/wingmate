@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import { defaultAnswer, noa, stubFetch } from "@/test/fixtures";
 import { currentPath, renderApp } from "@/test/renderApp";
+import { chooseOnWheel } from "@/test/wheels";
+
 
 describe("signup, step 1", () => {
   it("changes the greeting live with the form chosen, before there is an account", async () => {
@@ -46,7 +48,7 @@ describe("signup, step 2", () => {
     fireEvent.change(screen.getByLabelText("סיסמה (לפחות 8 תווים)"), {
       target: { value: "noa-synthetic-password" },
     });
-    fireEvent.change(screen.getByLabelText("תאריך לידה"), { target: { value: "1995-06-14" } });
+    chooseBirthDate();
     fireEvent.click(screen.getByLabelText("אני מעל גיל 18"));
     fireEvent.click(screen.getByLabelText(/קראתי ואני מסכימה/));
     fireEvent.click(screen.getByRole("button", { name: "להתחיל" }));
@@ -88,7 +90,7 @@ describe("signup, step 2", () => {
     fireEvent.change(screen.getByLabelText("סיסמה (לפחות 8 תווים)"), {
       target: { value: "noa-synthetic-password" },
     });
-    fireEvent.change(screen.getByLabelText("תאריך לידה"), { target: { value: "1995-06-14" } });
+    chooseBirthDate();
     fireEvent.click(screen.getByLabelText("אני מעל גיל 18"));
     fireEvent.click(screen.getByLabelText(/קראתי ואני מסכימ/));
     fireEvent.click(screen.getByRole("button", { name: "להתחיל" }));
@@ -99,3 +101,10 @@ describe("signup, step 2", () => {
     );
   });
 });
+
+/** 14 June 1995, chosen on the three wheels. */
+function chooseBirthDate() {
+  chooseOnWheel("יום", "14");
+  chooseOnWheel("חודש", "יוני");
+  chooseOnWheel("שנה", "1995");
+}

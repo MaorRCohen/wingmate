@@ -128,3 +128,27 @@ Each row: what the AI suggested, what was decided, and why.
 |---|---|---|
 | — | Bug: the welcome frame scrolled after "הבא". Fix: `.world` uses `overflow: clip` (the old `hidden` stays as the fallback) and `overflow-anchor: none`; the glow stays clipped inside the frame; a vitest reads the rule | a hidden overflow still makes the frame scrollable, and the glow made it scroll (~160 px); a card change then moved the screen and the skip button went off-screen. A clipped frame cannot scroll, so no focus or anchoring can move it |
 | — | Desktop (1024px and up): the red help button (full rail width) and the AI label sit at the foot of the right rail, and the floating help button is gone from the content area. Mobile is unchanged: help in the header, label above the tab bar | the help button stays in the same place on every app screen, and the rail's empty lower half is used; one rendered button and label (chosen by the same 1024px query, in `useWideScreen`), not a copy hidden by CSS, so there is one tab stop and one dialog |
+
+## 12-08: live review fixes (decision 15)
+
+Changes from the owner's live review of PR 26 and 27. "AI suggested" is "—" when the owner asked for it.
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | Type, buttons, inputs, chips, tabs and spacing up 15 to 20%. The orb (not in the list) went from 130 to 110 px on signup and login, so the screens fit 812 px | the owner found everything too small; the orb was the one thing that had to shrink to keep signup and login on one screen |
+| — | Signup step 2 is a fixed-height screen; its card holds the five fields with tighter spacing (8 px between groups, 16 px padding, 5 px label margin, the birth wheels' label spacing fixed), and the groups spread evenly (`space-between`). It fits 375 by 812 and 1280 by 800 with no inner scroll | owner's approval: fit with no scroll, no clipping and no dead space; the card's own scroll stays only as a fallback for a shorter screen |
+| — | Settings and terms scroll as long pages (settings about 580 px at 375 by 812); the onboarding screens and the talk tab fit | the fit requirement is for the single screens; settings and terms are long by design |
+| — | Pearl pink and sky glass one step darker, with the mockup's base, glow and glass values; holographic glow blurred 14 px (was 40), clearer colours, glass at rgba(10,10,20,.45) | the owner's values, from wingmate-live-fixes.html |
+| The current faint text colours (pink #8a4a6e, sky #3d7aa0) | Pink faint #74335a, muted #6e2a4c; sky faint #255a80, muted #22537a | sky's #3d7aa0 is 3.8 to 1 on its own base, and the pink and sky faint text sits on the glow at under 4.5 to 1 in the worst spot; these pass 4.5 to 1 against the glow |
+| The shared float of 10 px (up and down) for the avatar orb | The avatar orb floats 3 px and its 50 px chip clips it | the orb left its circle |
+| A Premium switch in settings that saved `is_premium` | The row "Premium ✨" opens a dialog that says it is a demo. No switch, no PATCH | there is no purchase yet; a switch lets a user turn on a feature that does not exist |
+| The row "Premium (דמו)" | "Premium ✨" and "לפרטים" as in the mockup | the owner's copy |
+| "ער״ן זמין בטלפון..." and the old help title | The mockup's help copy, the title by address form ("צריכה / צריך / צריכים עזרה עכשיו?"), the ער"ן page in a new tab (noopener, noreferrer), and tel:1201. The dialog shows no number but 1201 | the owner's list; the ער"ן spelling follows the mockup's quote mark |
+| The terms text in English under version 2026-12-07 | The Hebrew translation under the same version, one blank line between the three blocks and a line break for each line of the mockup | the owner asked for the same version. Accounts that accepted the English text accepted the same meaning |
+| "להמשיך לדבר" on the talk button | "להתחיל לדבר" | PR 3 adds "להמשיך לדבר" for an open part |
+| 'לוחצים "להמשיך לדבר"' in the tutorial tip | 'לוחצים "להתחיל לדבר"' in all three forms | owner's approval; the tip names the talk button, which now reads 'להתחיל לדבר'. The tour's preview button (`chatCta`) still reads 'להמשיך לדבר' and is not changed |
+| A native date input | Three wheels: day, month name, year. Each wheel is a listbox with arrows, PageUp and PageDown (10 rows), Home and End. Output stays YYYY-MM-DD | the owner's option B |
+| The mockup's pre-selected date (14 March 1998) | Nothing is pre-selected. Each wheel starts on an empty row, "לא נבחר", and a date is sent only when all three parts are chosen | a pre-selected year would pass the 18+ check without the user choosing it |
+| Years from the mockup (2008 down to 1940) | Years from the current year minus 18 down to 1920, newest first | the owner's range; the newest year is the one that makes the user 18 |
+| A day list of 31 always | The day list follows the month and the leap year. With no year chosen, February has 29 days. A day past the end of a month becomes the month's last day | the date sent must be a real date |
+| — | An eye button on the left end of signup, login and delete-account. Its label says what a press does ("להציג סיסמה"/"להסתיר סיסמה"); aria-pressed reflects the state. It is hidden again whenever the form is submitted | the owner's spec; a shown password should not stay shown after the form is sent |

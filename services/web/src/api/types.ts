@@ -61,6 +61,5 @@ export type PreferencesPatch = {
   display_name?: string | null;
   address_form?: Form;
   theme?: WorldId;
-  is_premium?: boolean;
   onboarding_done?: true;
 };

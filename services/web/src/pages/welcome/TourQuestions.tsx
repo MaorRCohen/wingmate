@@ -39,7 +39,7 @@ export function TourQuestions({ busy, onOpen }: Readonly<{ busy: boolean; onOpen
   return (
     <div className="grow-column">
       <div>
-        <h1 className="title" style={{ fontSize: 26, textAlign: "center" }}>
+        <h1 className="title" style={{ fontSize: 30, textAlign: "center" }}>
           {t("tourQuestionsTitle")}
         </h1>
         <p className="subtitle" style={{ marginTop: 6 }}>
