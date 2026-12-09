@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Any
 
 from app.model import ModelReply, ModelUsage, SummaryDraft, SummaryModelError
+from app.progress_text import ProgressTextError
 from app.session_client import (
     ClosedWeek,
     FactIn,
@@ -104,6 +105,34 @@ class FakeSummaryModel:
         if self.error is not None:
             raise self.error
         return ModelReply(draft=self.draft, usage=self.usage)
+
+
+class FakeTextModel:
+    """Answers the progress texts a test sets (a dict of key to text), or raises the error it set.
+    Every call is recorded with the keys it was asked for."""
+
+    def __init__(self) -> None:
+        self.answer: dict[str, Any] | None = None
+        self.error: Exception | None = None
+        self.calls: list[tuple[str, tuple[str, ...]]] = []
+
+    def write(self, prompt: str, keys: tuple[str, ...]) -> dict[str, Any]:
+        self.calls.append((prompt, keys))
+        if self.error is not None:
+            raise self.error
+        if self.answer is None:
+            raise ProgressTextError("no answer set")
+        return dict(self.answer)
+
+
+class FakeProgressTracer:
+    """Records the progress email's trace calls (the pass flag only)."""
+
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+
+    def record(self, **counts: Any) -> None:
+        self.calls.append(counts)
 
 
 class FakeTracer:

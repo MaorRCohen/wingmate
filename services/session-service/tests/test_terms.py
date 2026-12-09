@@ -1,8 +1,8 @@
 from fastapi.testclient import TestClient
 
 # The exact text the product owner approved, in Hebrew: the translation of the English text under
-# version 2026-12-07 (same meaning, same version). One blank line separates the three blocks; the
-# lines inside a block are the mockup's lines. Changing it means a new TERMS_VERSION.
+# version 2026-12-09. One blank line separates the three blocks; the lines inside a block are the
+# mockup's lines. Changing it means a new TERMS_VERSION.
 APPROVED_TERMS_TEXT = (
     "Wingmate מיועד רק לבני ובנות 18 ומעלה\n"
     "ביצירת חשבון אתם מאשרים שאתם בני 18 לפחות, ושתאריך הלידה שהזנתם נכון\n"
@@ -14,8 +14,9 @@ APPROVED_TERMS_TEXT = (
     "אם סימנתם את התיבה, נוכל לשלוח לכם תזכורות במייל\n"
     "אפשר לכבות אותן בכל רגע בהגדרות\n"
     "\n"
-    "מיילים על ההתקדמות נפרדים: צריך לבקש כל אחד מהם, ונראה לכם מה יש בו לפני השליחה\n"
-    "מייל התקדמות עשוי לכלול מידע אישי מהשיחות שלכם"
+    "מיילים על ההתקדמות נפרדים: נשלחים רק אם ביקשתם אותם, אחרי ארבעה שבועות של שיחות, "
+    "ואחר כך שוב אחרי ארבעה שבועות נוספים\n"
+    "מייל התקדמות נשלח מיד לכתובת שלכם, ועשוי לכלול מידע אישי מהשיחות שלכם"
 )
 
 
@@ -23,7 +24,7 @@ def test_terms_are_public_and_return_the_version_and_exact_text(client: TestClie
     response = client.get("/terms")
 
     assert response.status_code == 200
-    assert response.json() == {"version": "2026-12-07", "text": APPROVED_TERMS_TEXT}
+    assert response.json() == {"version": "2026-12-09", "text": APPROVED_TERMS_TEXT}
 
 
 def test_terms_are_hebrew_with_three_blocks_and_no_trailing_period(client: TestClient):

@@ -142,6 +142,7 @@ class SummaryService:
             "helped_cards": summary.helped_cards,
             "not_helped_cards": summary.not_helped_cards,
             "user_tips": summary.user_tips,
+            "strengths": summary.strengths,
             "skipped_llm": summary.skipped_llm,
             "created_at": self._clock(),
         }

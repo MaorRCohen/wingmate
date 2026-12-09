@@ -180,6 +180,9 @@ def reminder_candidates(request: Request, session: SessionDep) -> list[ReminderC
     return candidates
 
 
+NO_EMAIL = "No email for this user"
+
+
 @router.get("/users/{user_id}/email", response_model=EmailOut)
 def user_email(
     user_id: uuid.UUID,
@@ -190,14 +193,17 @@ def user_email(
 
     - reminder: only for a user with reminder_consent. 404 for anyone else: reminders off, an
       unknown user, or a user being deleted.
-    - progress: not yet (progress emails come in a later PR), so always 404.
+    - progress: only for a user who asked for a progress email (POST /me/progress-email). 404 for
+      anyone else, and for a user being deleted.
     Any other purpose is a 422.
     """
-    if purpose == "progress":
-        raise HTTPException(status_code=404, detail="No progress email is available yet")
     user = session.get(User, user_id)
-    if user is None or user.deleting_at is not None or not user.reminder_consent:
-        raise HTTPException(status_code=404, detail="No email for this user")
+    if user is None or user.deleting_at is not None:
+        raise HTTPException(status_code=404, detail=NO_EMAIL)
+    if purpose == "progress" and user.progress_email_consent_at is None:
+        raise HTTPException(status_code=404, detail=NO_EMAIL)
+    if purpose == "reminder" and not user.reminder_consent:
+        raise HTTPException(status_code=404, detail=NO_EMAIL)
     return EmailOut(email=user.email)
 
 

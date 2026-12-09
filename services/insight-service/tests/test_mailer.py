@@ -109,3 +109,36 @@ def test_ses_mode_refuses_to_start_without_a_sender():
 def test_an_unknown_mail_mode_is_refused():
     with pytest.raises(ValidationError):
         Settings(_env_file=None, mail_mode="smtp")
+
+
+HTML = "<table><tr><td>Synthetic html body.</td></tr></table>"
+
+
+def test_ses_sends_the_html_and_the_text_parts_together():
+    client = Mock()
+
+    SesMailer(client, from_address="wingmate@example.com").send(
+        to=ADDRESS, subject=SUBJECT, body_text=BODY, body_html=HTML
+    )
+
+    body = client.send_email.call_args.kwargs["Content"]["Simple"]["Body"]
+    assert body == {
+        "Text": {"Data": BODY, "Charset": "UTF-8"},
+        "Html": {"Data": HTML, "Charset": "UTF-8"},
+    }
+
+
+def test_the_memory_mailer_keeps_the_html_part():
+    mailer = MemoryMailer()
+
+    mailer.send(to=ADDRESS, subject=SUBJECT, body_text=BODY, body_html=HTML)
+
+    assert mailer.sent[0].body_html == HTML
+
+
+def test_log_mode_takes_an_html_part_and_logs_only_lengths(caplog: pytest.LogCaptureFixture):
+    with caplog.at_level(logging.INFO):
+        LogMailer().send(to=ADDRESS, subject=SUBJECT, body_text=BODY, body_html=HTML)
+
+    assert ADDRESS not in caplog.text
+    assert HTML not in caplog.text

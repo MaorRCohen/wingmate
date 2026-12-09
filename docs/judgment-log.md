@@ -152,3 +152,35 @@ Changes from the owner's live review of PR 26 and 27. "AI suggested" is "—" wh
 | Years from the mockup (2008 down to 1940) | Years from the current year minus 18 down to 1920, newest first | the owner's range; the newest year is the one that makes the user 18 |
 | A day list of 31 always | The day list follows the month and the leap year. With no year chosen, February has 29 days. A day past the end of a month becomes the month's last day | the date sent must be a real date |
 | — | An eye button on the left end of signup, login and delete-account. Its label says what a press does ("להציג סיסמה"/"להסתיר סיסמה"); aria-pressed reflects the state. It is hidden again whenever the form is submitted | the owner's spec; a shown password should not stay shown after the form is sent |
+
+## 12-09: progress email, server side (decision 16, insight PR 2b part 1)
+
+In the first column, "AI suggested" is the option I weighed first; "—" where Maor's plan already set the choice.
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| "Eligible after 4 weeks, again after 4 more" on a fixed grid (weeks 4, 8, 12) | Next email after four more talk weeks counted from the week count at the last request | a grid breaks when she asks late: asking in week 6 must not make the next one come after two weeks |
+| A talk week = any week with a part | A talk week = a week with a message sent at or before the moment counted | a part opened with no message is not a talk; the count can only go up |
+| `weeks_needed` = the weeks still to go, or the total needed | The weeks still to go (0 when eligible) | the screen can say "2 more weeks" without a second number to explain |
+| Report window = all her weeks | The last four talk weeks in insight's summaries; the email period key is the count of talk weeks at send (`w8`) | the summaries are the content; one row per period makes two emails for one period impossible |
+| Summaries lag the pause: the email waits for them | If fewer than four weeks are summarized, nothing is sent (no row); she can ask again. Session counts a week at its last message, insight at its summary | a rare race of seconds; the alternative needs a waiting job |
+| "Evening" from the first message | Evening = the time the summary was saved, 18:00 to midnight Israel | the transcript's times are not kept in insight; the save time is within a talk's length of its end |
+| "Unfinished task" = open or skipped | Open only; the latest open task of the window | a skipped task is a choice, not something left hanging |
+| Strength groups from the 24 VIA strengths, English labels | 24 strengths with Hebrew names and definitions, six virtues; four labels from the mockup (סקרנות, אומץ, קרבה לאנשים, תקווה), two new (שותפות for justice, איזון for temperance) | the mockup's labels are the owner's copy; Maor approved the two new labels, and changed temperance from איפוק to איזון with its own line |
+| Card titles stored in insight (migration) | Titles read from session-service's transcripts at send time, only for the window's talks that have helped cards | keeps the migration to what the plan says; a transcript that fails drops its card, the email still goes |
+| A user tip quoted as she said it | The stored tip, which the summary model rewrote in general words, in quotes | insight keeps no verbatim text; the wording may sound less like her than the mockup's quote |
+| The model writes the numbers | The model writes sentences with slots; code fills every number and name; a text passes only if every slot is used once, nothing else is, there is no digit, and it is under 500 characters. Otherwise fixed fallback texts | the model cannot invent a figure; Langfuse records the pass flag only |
+| "היי נועה" in the header | "היי, הנה 4 השבועות שלך" | insight never receives the display name (a rule from the app), so the header cannot greet by name |
+| Feminine address decided per account | Feminine, as the mockup and the reminder texts | the per-account address form for emails is not in this part; flagged for a later decision |
+| Progress email waits for the 18:00 to 20:00 window | Sent at once; a failed send is retried by the hourly heartbeat, three attempts, then failed | the owner asked for it now; a failed send is never silently lost |
+| A failed progress row blocks the period | Accepted: a failed row (three failed attempts) stays failed for that period, and the next email waits for the next four weeks | the unique key is what makes two emails for one period impossible; a retry-on-request path is a later change |
+| The consent time stored even when insight is down | The consent is put back on a 503, so the same request is eligible again | otherwise one failed call would move the next email four weeks away |
+| "We will show you what is in the email before it is sent" (terms, approved text 12-07) | The progress clause now says the email is sent at once to her address, and may contain things from her talks. Terms version 2026-12-09 | there is no preview in the flow; the approved promise would be false. Needs Maor's sign-off on the wording |
+| `how` (why a strength showed) shown in the email | Stored in part_summary only; never in an email, the app or Langfuse (tests check the email and the row) | the note is the model's guess about her; it is for the team, not the person |
+| Strengths as two columns | `part_summary.strengths` JSONB, a list of `{id, how}`, default `[]` | one column keeps id and note together; the closed list is checked in code |
+| Five eval cases checked in CI | Five synthetic cases in `evals/strength_cases.json`; the tests check their shape and the pass rule; `scripts/eval_strengths.py` calls the model by hand | CI must not call Bedrock; a person runs the cases when the prompt changes |
+| Seed: a user with a real password | A synthetic account (`.test` address, `is_synthetic`, unusable password hash). It writes session and insight rows, refuses any account that is not synthetic, and shows no card titles | the demo runs through the internal endpoint, not a login; no real person's data and no way to log into the demo |
+| Session-service suite run locally | Not run here: this machine has no pgvector. The rule and client tests ran; the database tests run in CI | the same tests run in CI with the extension; nothing is skipped there |
+| The terms clause as reworded, and TERMS_VERSION 2026-12-09 | Approved by Maor as is | — |
+| The humility definition "תתן לעשייה לדבר" (a grammar slip) | "לתת לעשייה לדבר, בלי צורך להתפאר" | Maor's copy fix; the definition goes to the model, not to the email |
+| docs/spec.md lists the part summary fields | Not edited here: strengths and the progress rules are not in the spec yet | the spec is updated with the rest of PR 2b; flagged so it is not lost |

@@ -21,6 +21,7 @@ CARD_PREFS_PATH = "/internal/users/{user_id}/card-prefs"
 JOURNEY_PATH = "/internal/users/{user_id}/journey"
 WEEK_PATH = "/internal/users/{user_id}/weeks/{week_id}"
 TASK_PATH = "/internal/weeks/{week_id}/task"
+PROGRESS_EMAIL_PATH = "/internal/users/{user_id}/progress-email"
 REQUEST_TIMEOUT_SECONDS = 5.0
 
 
@@ -125,6 +126,13 @@ class InsightClient:
             timeout_s=timeout_s,
             json={"status": status, "user_report": user_report},
         )
+
+    def progress_email(
+        self, user_id: uuid.UUID, *, timeout_s: float = REQUEST_TIMEOUT_SECONDS
+    ) -> None:
+        """Asks insight-service to build and send the progress email now. It answers 202 at once;
+        the email is sent after that. A failure raises InsightUnavailable."""
+        self._call("POST", PROGRESS_EMAIL_PATH.format(user_id=user_id), timeout_s=timeout_s)
 
     def _call(self, method: str, path: str, *, timeout_s: float, **kwargs: Any) -> httpx.Response:
         try:

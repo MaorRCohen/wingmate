@@ -33,7 +33,7 @@ from wingmate_common.migrations import (
     schema_differences,
 )
 
-HEAD = "005_display_name_and_onboarding"
+HEAD = "006_progress_email_consent"
 MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
 
 
@@ -166,14 +166,14 @@ def test_a_failing_migration_is_rolled_back_and_the_ones_before_it_stay(
     # A copy of the migrations with one more revision that adds a column and then fails.
     script_dir = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS, script_dir, ignore=shutil.ignore_patterns("__pycache__"))
-    (script_dir / "versions" / "006_fails.py").write_text(
+    (script_dir / "versions" / "007_fails.py").write_text(
         '''"""A revision that fails after a change: the change must be rolled back."""
 
 from alembic import op
 import sqlalchemy as sa
 
-revision = "006_fails"
-down_revision = "005_display_name_and_onboarding"
+revision = "007_fails"
+down_revision = "006_progress_email_consent"
 branch_labels = None
 depends_on = None
 
@@ -193,8 +193,8 @@ def downgrade() -> None:
     with pytest.raises(RuntimeError, match="synthetic failure"):
         migrate(engine, config_for(engine, script_dir))
 
-    assert revisions(engine) == [HEAD]  # 001 to 005 were applied and kept
-    assert "should_not_exist" not in columns(engine, "user")  # 005 left nothing behind
+    assert revisions(engine) == [HEAD]  # 001 to 006 were applied and kept
+    assert "should_not_exist" not in columns(engine, "user")  # 007 left nothing behind
     # The lock went back with the failed run: taking it now does not wait.
     taken = threading.Event()
 

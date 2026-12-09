@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
 
 import boto3
 from botocore.client import BaseClient
@@ -30,20 +30,27 @@ class SentMail:
     to: str
     subject: str
     body_text: str
+    body_html: str | None = None
 
 
 class Mailer(Protocol):
-    def send(self, *, to: str, subject: str, body_text: str) -> None: ...
+    def send(
+        self, *, to: str, subject: str, body_text: str, body_html: str | None = None
+    ) -> None: ...
 
 
 class SesMailer:
-    """Sends one plain-text email through SES (the sesv2 SendEmail call)."""
+    """Sends one email through SES (the sesv2 SendEmail call): the text part, and the HTML part
+    when there is one (email clients show the HTML and fall back to the text)."""
 
     def __init__(self, client: BaseClient, *, from_address: str) -> None:
         self._client = client
         self._from = from_address
 
-    def send(self, *, to: str, subject: str, body_text: str) -> None:
+    def send(self, *, to: str, subject: str, body_text: str, body_html: str | None = None) -> None:
+        body: dict[str, Any] = {"Text": {"Data": body_text, "Charset": "UTF-8"}}
+        if body_html is not None:
+            body["Html"] = {"Data": body_html, "Charset": "UTF-8"}
         try:
             self._client.send_email(
                 FromEmailAddress=self._from,
@@ -51,7 +58,7 @@ class SesMailer:
                 Content={
                     "Simple": {
                         "Subject": {"Data": subject, "Charset": "UTF-8"},
-                        "Body": {"Text": {"Data": body_text, "Charset": "UTF-8"}},
+                        "Body": body,
                     }
                 },
             )
@@ -64,13 +71,13 @@ class LogMailer:
     The recipient is only checked for presence, the way SES refuses an empty one: the address and
     the text are never written."""
 
-    def send(self, *, to: str, subject: str, body_text: str) -> None:
+    def send(self, *, to: str, subject: str, body_text: str, body_html: str | None = None) -> None:
         if not to:
             raise MailError("EmptyRecipient")
         logger.info(
             "email not sent (MAIL_MODE=log): subject %d characters, body %d characters",
             len(subject),
-            len(body_text),
+            len(body_text) + len(body_html or ""),
         )
 
 
@@ -81,10 +88,10 @@ class MemoryMailer:
     sent: list[SentMail] = field(default_factory=list)
     error: Exception | None = None
 
-    def send(self, *, to: str, subject: str, body_text: str) -> None:
+    def send(self, *, to: str, subject: str, body_text: str, body_html: str | None = None) -> None:
         if self.error is not None:
             raise self.error
-        self.sent.append(SentMail(to=to, subject=subject, body_text=body_text))
+        self.sent.append(SentMail(to=to, subject=subject, body_text=body_text, body_html=body_html))
 
 
 def ses_client(region_name: str, timeout_s: float) -> BaseClient:

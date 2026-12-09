@@ -166,3 +166,30 @@ def test_delete_week_raises_when_insight_refuses(monkeypatch):
 
     with pytest.raises(InsightUnavailable):
         client.delete_week(uuid.uuid4(), uuid.uuid4(), timeout_s=4.0)
+
+
+def test_progress_email_posts_to_the_user_with_the_internal_token(monkeypatch):
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(202)
+
+    user_id = uuid.uuid4()
+    _client(handler, monkeypatch).progress_email(user_id)
+
+    (request,) = seen
+    assert request.method == "POST"
+    assert request.url.path == f"/internal/users/{user_id}/progress-email"
+    assert request.headers["X-Internal-Token"] == INTERNAL_TOKEN
+
+
+def test_progress_email_raises_when_insight_is_down(monkeypatch):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503)
+
+    client = _client(handler, monkeypatch)
+    user_id = uuid.uuid4()
+
+    with pytest.raises(InsightUnavailable):
+        client.progress_email(user_id)

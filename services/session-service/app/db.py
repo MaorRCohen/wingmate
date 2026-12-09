@@ -69,6 +69,12 @@ class User(Base):
     display_name: Mapped[str | None] = mapped_column(String(40), default=None)
     # The tutorial is finished or skipped. False until PATCH /me/preferences sets it to true.
     onboarding_done: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # When the user last asked for a progress email (migration 006). The address is given to
+    # insight-service only once this is set, and the talk weeks counted now are the mark the next
+    # email is measured from (app.progress). NULL until the first request.
+    progress_email_consent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
 
 
 class Week(Base):

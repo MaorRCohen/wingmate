@@ -174,11 +174,13 @@ def test_the_heartbeat_thread_is_off_when_its_interval_is_zero(
     summaries: SummaryService,
     weeks: WeekService,
     sessions: FakeSessionClient,
+    progress,
 ):
     app = create_insight_app(
         engine,
         summaries=summaries,
         weeks=weeks,
+        progress=progress,
         heartbeat=heartbeat_for(summaries, weeks, sessions),
         heartbeat_interval_s=0,
     )

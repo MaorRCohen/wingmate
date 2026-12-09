@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     aws_region: str = "us-east-1"
     summary_timeout_s: float = 20.0
 
+    # The progress email's texts: the same model, a model id and time limit of their own.
+    progress_model_id: str = "us.anthropic.claude-haiku-5-5"
+    progress_timeout_s: float = 20.0
+
     # The heartbeat asks session for parts paused or closed in this many days, every interval.
     # An interval of 0 turns the heartbeat off (tests run with it off).
     heartbeat_interval_s: float = 3600.0

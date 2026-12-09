@@ -29,8 +29,10 @@ from app.deletion import (
 )
 from app.deps import SessionDep
 from app.history import HistoryService, HistoryUnavailable, WeekNotFound
+from app.insight_client import InsightUnavailable
 from app.journey import journey_for
 from app.knowledge_client import KnowledgeUnavailable
+from app.progress import status_for
 from app.memories import Memory, MemoryService, MemoryUnavailable
 from app.safety.crisis import CrisisService
 from app.schemas import (
@@ -38,6 +40,7 @@ from app.schemas import (
     BudgetOut,
     EmailPreferencesIn,
     EmailPreferencesOut,
+    ProgressEmailOut,
     ChatIn,
     ChatOut,
     ChatReplyOut,
@@ -201,6 +204,50 @@ def set_email_preferences(
     user.reminder_consent = payload.reminders
     session.commit()
     return EmailPreferencesOut(reminders=user.reminder_consent)
+
+
+@router.get(
+    "/me/progress-email",
+    tags=["account"],
+    responses=error_responses(401),
+)
+def progress_email_status(
+    request: Request, user: CurrentUser, session: SessionDep
+) -> ProgressEmailOut:
+    """Whether a progress email may be asked for now: after four talk weeks, and again after four
+    more each time one was asked for. The weeks are the ones with a message sent."""
+    status = status_for(session, user, request.app.state.clock())
+    return ProgressEmailOut(
+        eligible=status.eligible,
+        weeks_with_talks=status.weeks_with_talks,
+        weeks_needed=status.weeks_needed,
+    )
+
+
+@router.post(
+    "/me/progress-email",
+    status_code=202,
+    tags=["account"],
+    responses=error_responses(401, 409, 503),
+)
+def request_progress_email(request: Request, user: WritableUser, session: SessionDep) -> Response:
+    """Asks for the progress email. The consent time is stored first (the address is read from it),
+    then insight-service is asked to build and send the email: 202 at once, the email after that.
+    409 when not yet eligible. 503 when insight-service cannot be reached; the consent is then put
+    back, so the same request can be made again."""
+    now = request.app.state.clock()
+    if not status_for(session, user, now).eligible:
+        raise HTTPException(status_code=409, detail="Not yet eligible for a progress email")
+    previous = user.progress_email_consent_at
+    user.progress_email_consent_at = now
+    session.commit()
+    try:
+        request.app.state.insight.progress_email(user.id)
+    except InsightUnavailable as exc:
+        user.progress_email_consent_at = previous
+        session.commit()
+        raise HTTPException(status_code=503, detail="Please try again in a moment") from exc
+    return Response(status_code=202)
 
 
 @router.patch(

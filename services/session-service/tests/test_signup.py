@@ -102,7 +102,7 @@ def test_signup_records_consent_time_and_terms_version(client: TestClient, db: S
 
     user = db.scalars(select(User)).one()
     assert user.consent_at == NOW
-    assert user.terms_version == "2026-12-07"
+    assert user.terms_version == "2026-12-09"
 
 
 def test_only_the_birth_year_is_stored_never_the_full_date(client: TestClient, db: Session):

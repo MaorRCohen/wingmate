@@ -18,7 +18,15 @@ from app.factory import create_insight_app
 from app.migrate import migrate
 from app.summaries import SummaryService
 from app.weeks import WeekService
-from fakes import FakeSessionClient, FakeSummaryModel, FakeTracer
+from app.mailer import MemoryMailer
+from app.progress_email import ProgressEmails
+from fakes import (
+    FakeProgressTracer,
+    FakeSessionClient,
+    FakeSummaryModel,
+    FakeTextModel,
+    FakeTracer,
+)
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from helpers import NOW, TEST_INTERNAL_TOKEN
@@ -86,8 +94,40 @@ def weeks(engine: Engine, sessions: FakeSessionClient, summaries: SummaryService
 
 
 @pytest.fixture
-def app(engine: Engine, summaries: SummaryService, weeks: WeekService) -> FastAPI:
-    return create_insight_app(engine, summaries=summaries, weeks=weeks)
+def text_model() -> FakeTextModel:
+    return FakeTextModel()
+
+
+@pytest.fixture
+def mailer() -> MemoryMailer:
+    return MemoryMailer()
+
+
+@pytest.fixture
+def progress(
+    engine: Engine,
+    sessions: FakeSessionClient,
+    mailer: MemoryMailer,
+    text_model: FakeTextModel,
+) -> ProgressEmails:
+    return ProgressEmails(
+        engine=engine,
+        sessions=sessions,
+        mailer=mailer,
+        model=text_model,
+        tracer=FakeProgressTracer(),
+        clock=lambda: NOW,
+    )
+
+
+@pytest.fixture
+def app(
+    engine: Engine,
+    summaries: SummaryService,
+    weeks: WeekService,
+    progress: ProgressEmails,
+) -> FastAPI:
+    return create_insight_app(engine, summaries=summaries, weeks=weeks, progress=progress)
 
 
 @pytest.fixture
