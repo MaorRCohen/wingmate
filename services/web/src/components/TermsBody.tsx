@@ -32,8 +32,8 @@ export function TermsBody() {
   if (loaded.status === "error") return <p className="notice">{t("termsError")}</p>;
   return (
     <div className="terms" dir="rtl">
-      {loaded.text.split("\n\n").map((paragraph, index) => (
-        <p key={index} className="terms__paragraph">
+      {loaded.text.split("\n\n").map((paragraph) => (
+        <p key={paragraph} className="terms__paragraph">
           {paragraph}
         </p>
       ))}

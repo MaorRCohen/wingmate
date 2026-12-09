@@ -77,6 +77,38 @@ describe("the birth date wheels", () => {
     );
   });
 
+  it("moves the focus to the chosen row when the arrow keys move the choice", () => {
+    render(<Harness onChange={vi.fn()} />);
+    const day = wheelOf("יום");
+
+    day.focus();
+    fireEvent.keyDown(day, { key: "ArrowDown" });
+    fireEvent.keyDown(day, { key: "ArrowDown" });
+
+    expect(document.activeElement).toBe(within(day).getByRole("option", { selected: true }));
+    expect(chosenRow("יום")).toBe("2");
+  });
+
+  it("chooses the focused row with Enter and Space, as a click does", () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    const day = wheelOf("יום");
+    const row = (text: string) => within(day).getByRole("option", { name: text });
+
+    row("14").focus();
+    fireEvent.keyDown(row("14"), { key: "Enter" });
+    expect(chosenRow("יום")).toBe("14");
+
+    row("15").focus();
+    // Space would scroll the page: the wheel takes it, so the default is prevented (false).
+    expect(fireEvent.keyDown(row("15"), { key: " " })).toBe(false);
+    expect(chosenRow("יום")).toBe("15");
+
+    chooseOnWheel("חודש", "יוני");
+    chooseOnWheel("שנה", "1995");
+    expect(onChange).toHaveBeenLastCalledWith("1995-06-15");
+  });
+
   it("does not move past either end of a wheel", () => {
     render(<Harness onChange={vi.fn()} />);
     const year = wheelOf("שנה");

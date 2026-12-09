@@ -1228,9 +1228,14 @@
 
 /* The birth date wheels: three listboxes with scroll-snap, and a band over the chosen row. */
 /* The label's own margin is the space above the wheels (a gap here would double it). */
+/* The fieldset's own box (border, padding, minimum width) is reset, so it looks like a plain div. */
 .birth {
   display: flex;
   flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
 }
 
 /* The signup's second step: the card holds five fields and fits the screen, so its fields sit close.
@@ -1314,6 +1319,13 @@
 
 .wheel__item[aria-selected="true"] {
   font-weight: 700;
+}
+
+/* A row takes the focus from the keyboard (Enter and Space choose it); the ring stays inside the row. */
+.wheel__item:focus-visible {
+  outline: 2px solid var(--tab-on-line);
+  outline-offset: -2px;
+  border-radius: 14px;
 }
 
 /* The password's show/hide button: on the left end of the field, in every field that has one. */
