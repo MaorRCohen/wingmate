@@ -11,6 +11,23 @@ export type WorldId =
   | "lilac_nebula"
   | "sky_glass";
 
+/** The avatar the persona wears: the orb, or one of eleven animals in 3D (see components/avatar). */
+export type AvatarId =
+  | "orb"
+  | "lion"
+  | "lioness"
+  | "dolphin"
+  | "parrot"
+  | "dog"
+  | "cat"
+  | "rabbit"
+  | "owl"
+  | "turtle"
+  | "horse"
+  | "penguin";
+
+export type AnimalId = Exclude<AvatarId, "orb">;
+
 export type Me = {
   id: string;
   email: string;
@@ -19,7 +36,7 @@ export type Me = {
   terms_version: string;
   address_form: Form;
   theme: WorldId;
-  avatar: string;
+  avatar: AvatarId;
   is_premium: boolean;
   reminder_consent: boolean;
   display_name: string | null;
@@ -61,6 +78,7 @@ export type PreferencesPatch = {
   display_name?: string | null;
   address_form?: Form;
   theme?: WorldId;
+  avatar?: AvatarId;
   onboarding_done?: true;
 };
 

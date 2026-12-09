@@ -33,3 +33,67 @@ describe("the Premium row", () => {
     expect(calls.filter((call) => call.method === "PATCH")).toEqual([]);
   });
 });
+
+describe("the avatar picker", () => {
+  const TILES = [
+    "הבועה",
+    "אריה",
+    "לביאה",
+    "דולפין",
+    "תוכי",
+    "כלב",
+    "חתול",
+    "ארנב",
+    "ינשוף",
+    "צב",
+    "סוס",
+    "פינגווין",
+  ];
+
+  it("offers the orb and the eleven animals as twelve tiles, the chosen one pressed", async () => {
+    stubFetch((call) => defaultAnswer(call, noa()));
+    renderApp("/app/settings");
+
+    const group = await screen.findByRole("group", { name: "הדמות שלי" });
+    const tiles = within(group).getAllByRole("button");
+
+    expect(tiles.map((tile) => tile.textContent)).toEqual(TILES);
+    expect(within(group).getByRole("button", { name: "הבועה" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByText("החיות מגיעות בקרוב")).toBeNull();
+  });
+
+  it("saves a choice at once, with one PATCH, and presses it", async () => {
+    const calls = stubFetch((call) =>
+      call.method === "PATCH"
+        ? { status: 200, json: noa({ avatar: "dolphin" }) }
+        : defaultAnswer(call, noa()),
+    );
+    renderApp("/app/settings");
+    const group = await screen.findByRole("group", { name: "הדמות שלי" });
+
+    fireEvent.click(within(group).getByRole("button", { name: "דולפין" }));
+
+    await waitFor(() =>
+      expect(within(group).getByRole("button", { name: "דולפין" }).getAttribute("aria-pressed")).toBe("true"),
+    );
+    expect(calls.filter((call) => call.method === "PATCH")).toEqual([
+      { method: "PATCH", path: "/me/preferences", body: { avatar: "dolphin" } },
+    ]);
+  });
+
+  it("puts the old choice back and says so when the save fails", async () => {
+    stubFetch((call) =>
+      call.method === "PATCH"
+        ? { status: 500, json: { error: { code: "internal", message: "boom", request_id: "r" } } }
+        : defaultAnswer(call, noa()),
+    );
+    renderApp("/app/settings");
+    const group = await screen.findByRole("group", { name: "הדמות שלי" });
+
+    fireEvent.click(within(group).getByRole("button", { name: "סוס" }));
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(within(group).getByRole("button", { name: "הבועה" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(group).getByRole("button", { name: "סוס" }).getAttribute("aria-pressed")).toBe("false");
+  });
+});

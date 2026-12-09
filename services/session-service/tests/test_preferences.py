@@ -25,17 +25,19 @@ THEMES = [
 ]
 AVATARS = [
     "orb",
-    "dog",
-    "cat",
-    "turtle",
-    "penguin",
-    "whale",
-    "eagle",
     "lion",
     "lioness",
     "dolphin",
     "parrot",
+    "dog",
+    "cat",
+    "rabbit",
+    "owl",
+    "turtle",
+    "horse",
+    "penguin",
 ]
+REMOVED_AVATARS = ["whale", "eagle"]
 
 
 def stored(client: TestClient) -> tuple[str, str, str, bool]:
@@ -137,10 +139,21 @@ def test_patch_sets_each_avatar(client: TestClient, avatar: str):
     assert stored(client)[2] == avatar
 
 
+@pytest.mark.parametrize("avatar", REMOVED_AVATARS)
+def test_patch_with_a_removed_avatar_is_422_and_changes_nothing(client: TestClient, avatar: str):
+    signup(client)
+
+    response = patch(client, avatar=avatar)
+
+    assert response.status_code == 422
+    assert_error_format(response.json())
+    assert stored(client) == ("p", "aurora", "orb", False)
+
+
 def test_patch_returns_the_profile_as_get_me_does(client: TestClient):
     signup(client)
 
-    patched = patch(client, theme="sky_glass", avatar="whale").json()
+    patched = patch(client, theme="sky_glass", avatar="rabbit").json()
 
     assert patched == client.get("/me").json()
 

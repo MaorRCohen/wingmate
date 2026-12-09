@@ -5,7 +5,8 @@
 import { useState } from "react";
 
 import type { Key } from "@/i18n/he";
-import { Orb } from "@/components/Orb";
+import { Avatar } from "@/components/avatar/Avatar";
+import { useMyAvatar } from "@/components/avatar/useMyAvatar";
 import { MinutesPill } from "@/components/chat/MinutesPill";
 import { WeekEndCard } from "@/components/chat/WeekEndCard";
 import { PremiumDialog } from "@/components/PremiumDialog";
@@ -32,6 +33,7 @@ export function TalkStart({
   onBegin: () => void;
 }>) {
   const t = useT();
+  const avatar = useMyAvatar();
   const [premiumOpen, setPremiumOpen] = useState(false);
   return (
     <section className="talk-start">
@@ -47,7 +49,7 @@ export function TalkStart({
         )}
       </div>
       <div className="grow-column">
-        <Orb className="talk-start__orb" />
+        <Avatar kind={avatar} className="talk-start__orb" />
       </div>
       {weekClosed ? (
         <WeekEndCard resetDay={resetDayName(resetAt)} onPremium={() => setPremiumOpen(true)} />
@@ -72,9 +74,10 @@ export function TalkBye({
   onBegin,
 }: Readonly<{ minutes: number; starting: boolean; onBegin: () => void }>) {
   const t = useT();
+  const avatar = useMyAvatar();
   return (
     <section className="talk-bye">
-      <Orb size={110} />
+      <Avatar kind={avatar} size={110} />
       <h2 className="talk-bye__title">{t("byeTitle")}</h2>
       <p className="talk-bye__body">{t("byeText", { minutes: minutesPhrase(t, minutes) })}</p>
       <button type="button" className="cta" disabled={starting} onClick={onBegin}>
@@ -91,6 +94,7 @@ export function TalkStatus({
   onRetry,
 }: Readonly<{ greetingLine: string; failed: boolean; onRetry: () => void }>) {
   const t = useT();
+  const avatar = useMyAvatar();
   return (
     <section className="talk-start" aria-busy={!failed}>
       <div className="talk-start__top">
@@ -99,7 +103,7 @@ export function TalkStatus({
         </h1>
       </div>
       <div className="grow-column">
-        <Orb className="talk-start__orb" />
+        <Avatar kind={avatar} className="talk-start__orb" />
       </div>
       {failed ? (
         <>

@@ -21,4 +21,15 @@ describe("the terms text", () => {
     const paragraphs = [...container.querySelectorAll(".terms__paragraph")].map((p) => p.textContent);
     expect(paragraphs).toEqual(["שורה ראשונה\nשורה שנייה", "בלוק שני"]);
   });
+
+  it("credits the animal models under the text, as the licence asks", async () => {
+    stubFetch((call) =>
+      call.path === "/terms" ? { status: 200, json: { version: "2026-12-07", text: "תנאים" } } : { status: 404, json: {} },
+    );
+
+    render(<TermsBody />);
+
+    await waitFor(() => expect(screen.getByText("תנאים")).toBeTruthy());
+    expect(screen.getByText("Animal models by Poly by Google, CC-BY 3.0, via poly.pizza")).toBeTruthy();
+  });
 });

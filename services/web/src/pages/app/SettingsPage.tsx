@@ -6,7 +6,8 @@ import { Link, useNavigate } from "react-router";
 
 import { api } from "@/api/endpoints";
 import { errorKey } from "@/api/errors";
-import type { PreferencesPatch, WorldId } from "@/api/types";
+import type { AvatarId, PreferencesPatch, WorldId } from "@/api/types";
+import { AvatarPicker } from "@/components/avatar/AvatarPicker";
 import { Dialog } from "@/components/Dialog";
 import { Orb } from "@/components/Orb";
 import { PasswordField } from "@/components/PasswordField";
@@ -40,17 +41,28 @@ export function SettingsPage() {
     }
   }
 
-  async function chooseWorld(world: WorldId) {
-    if (me === null || world === me.theme) return;
+  /** Saves one choice at once: the app shows it before the save returns, and puts it back if the save fails. */
+  async function choose(change: PreferencesPatch) {
+    if (me === null) return;
     const before = me;
-    setMe({ ...me, theme: world }); // the whole app re-themes now, before the save returns
+    setMe({ ...me, ...change });
     setProblem(null);
     try {
-      setMe(await api.patchPreferences({ theme: world }));
+      setMe(await api.patchPreferences(change));
     } catch (error) {
       setMe(before);
       setProblem(errorKey(error, "saveSettings"));
     }
+  }
+
+  async function chooseWorld(world: WorldId) {
+    if (me === null || world === me.theme) return;
+    await choose({ theme: world });
+  }
+
+  async function chooseAvatar(avatar: AvatarId) {
+    if (me === null || avatar === me.avatar) return;
+    await choose({ avatar });
   }
 
   async function toggleReminders() {
@@ -123,12 +135,7 @@ export function SettingsPage() {
         <p id="settings-avatar" className="settings-card__label">
           {t("avatarTitle")}
         </p>
-        <div className="avatar-row">
-          <span className="avatar-chip" aria-hidden="true">
-            <Orb size={40} />
-          </span>
-          <span className="soon">{t("avatarSoon")}</span>
-        </div>
+        <AvatarPicker chosen={me.avatar} onChoose={chooseAvatar} />
       </section>
 
       {problem !== null ? (

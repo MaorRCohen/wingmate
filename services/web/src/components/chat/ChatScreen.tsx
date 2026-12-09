@@ -8,12 +8,12 @@ import { api } from "@/api/endpoints";
 import { ApiError } from "@/api/client";
 import { errorKey } from "@/api/errors";
 import type { Budget, ChatReply, HistoryMessage } from "@/api/types";
-import { Orb } from "@/components/Orb";
+import { Avatar } from "@/components/avatar/Avatar";
+import { useMyAvatar } from "@/components/avatar/useMyAvatar";
 import { PremiumDialog } from "@/components/PremiumDialog";
 import { useT } from "@/i18n/form";
 import type { Key } from "@/i18n/he";
 import { resetDayName } from "@/lib/chat";
-import { cn } from "@/lib/utils";
 
 import { Composer, type Banner } from "./Composer";
 import { MessageList, type ChatEntry, type OpenCard } from "./MessageList";
@@ -65,6 +65,7 @@ export function ChatScreen({
   onEnded: () => void;
 }>) {
   const t = useT();
+  const avatar = useMyAvatar();
   const [entries, setEntries] = useState<ChatEntry[]>(() => historyEntries(history));
   const nextKey = useRef(history.length + 1);
   const [minutes, setMinutes] = useState(startMinutes);
@@ -189,7 +190,7 @@ export function ChatScreen({
           </div>
 
           <div className="chat-hero">
-            <Orb className={cn("chat-orb", thinking && "orb--thinking")} />
+            <Avatar kind={avatar} mode={thinking ? "thinking" : "listening"} className="chat-orb" />
             <p className="chat-state">{t(orbStateKey(thinking, longWait))}</p>
           </div>
 

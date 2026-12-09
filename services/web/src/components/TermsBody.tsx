@@ -31,12 +31,17 @@ export function TermsBody() {
   if (loaded.status === "loading") return <p className="dialog__text">{t("termsLoading")}</p>;
   if (loaded.status === "error") return <p className="notice">{t("termsError")}</p>;
   return (
-    <div className="terms" dir="rtl">
-      {loaded.text.split("\n\n").map((paragraph) => (
-        <p key={paragraph} className="terms__paragraph">
-          {paragraph}
-        </p>
-      ))}
-    </div>
+    <>
+      <div className="terms" dir="rtl">
+        {loaded.text.split("\n\n").map((paragraph) => (
+          <p key={paragraph} className="terms__paragraph">
+            {paragraph}
+          </p>
+        ))}
+      </div>
+      <p className="terms__credit" dir="ltr">
+        {t("termsCredit")}
+      </p>
+    </>
   );
 }
