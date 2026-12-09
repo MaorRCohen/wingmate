@@ -63,3 +63,77 @@ export type PreferencesPatch = {
   theme?: WorldId;
   onboarding_done?: true;
 };
+
+/** A research source the reply cites. `id` is the label the reply uses, such as R1. */
+export type ResearchCitation = {
+  id: string;
+  kind: "research";
+  title: string;
+  url: string | null;
+  evidence_level: "high" | "medium" | "low";
+  excerpt: string;
+};
+
+/** A memory the reply cites. `id` is the label the reply uses, such as M1. */
+export type MemoryCitation = {
+  id: string;
+  kind: "memory";
+  text: string;
+  date: string;
+};
+
+export type Citation = ResearchCitation | MemoryCitation;
+
+/** A session part: one sitting inside the week. */
+export type Part = {
+  id: string;
+  status: "active" | "paused" | "closed";
+  started_at: string;
+  ended_at: string | null;
+};
+
+/** The reply to a message. `time_notice` is set once a week; `week_end_message` only when the week ends. */
+export type ChatReply = {
+  type: "reply";
+  text: string;
+  show_discreet_line: boolean;
+  minutes_left: number;
+  week_closed: boolean;
+  citations: Citation[];
+  week_end_message: string | null;
+  time_notice: { text: string; premium_link: string | null } | null;
+};
+
+/** The fixed stop text. The UI shows its own stop screen; this text is what the history keeps. */
+export type ChatStop = {
+  type: "stop";
+  text: string;
+};
+
+export type ChatOut = ChatReply | ChatStop;
+
+export type CheckInBand = "help" | "careful" | "normal";
+
+export type CheckIn = {
+  band: CheckInBand;
+  message: string | null;
+};
+
+/** One week in the history. minutes_used is rounded down. */
+export type WeekSummary = {
+  week_id: string;
+  starts_on: string;
+  minutes_used: number;
+  parts: number;
+};
+
+export type HistoryMessage = {
+  role: "user" | "assistant";
+  text: string;
+  created_at: string;
+  citations: Citation[];
+};
+
+export type WeekConversation = {
+  messages: HistoryMessage[];
+};

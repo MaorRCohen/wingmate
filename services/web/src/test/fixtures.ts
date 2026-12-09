@@ -7,7 +7,8 @@ import type { Budget, Me, Question, Terms } from "@/api/types";
 
 export type Call = { method: string; path: string; body: unknown };
 export type Answer = { status: number; json?: unknown };
-export type Handler = (call: Call) => Answer;
+/** A handler answers now, or later (a promise): the answer is the reply the app gets. */
+export type Handler = (call: Call) => Answer | Promise<Answer>;
 
 export function noa(overrides: Partial<Me> = {}): Me {
   return {
@@ -92,7 +93,7 @@ export function stubFetch(handler: Handler): Call[] {
       body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
     };
     calls.push(call);
-    return Promise.resolve(toResponse(handler(call)));
+    return Promise.resolve(handler(call)).then(toResponse);
   });
   vi.stubGlobal("fetch", fetchMock);
   return calls;

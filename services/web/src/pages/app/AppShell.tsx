@@ -2,13 +2,14 @@
 // button and the AI label are on every screen in here, and nowhere else. On desktop they sit at the
 // foot of the rail; on mobile the help button is in the header and the label is above the tab bar.
 
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useLocation } from "react-router";
 
 import { HelpButton } from "@/components/HelpButton";
 import { World } from "@/components/World";
 import { useT } from "@/i18n/form";
 import type { Key } from "@/i18n/he";
 import { useWideScreen } from "@/lib/layout";
+import { cn } from "@/lib/utils";
 
 const TABS: readonly { to: string; label: Key }[] = [
   { to: "/app/talk", label: "tabChat" },
@@ -20,6 +21,8 @@ const TABS: readonly { to: string; label: Key }[] = [
 export function AppShell() {
   const t = useT();
   const wide = useWideScreen();
+  // The talk tab fills the frame's height, so its messages scroll and the composer stays in view.
+  const talk = useLocation().pathname.startsWith("/app/talk");
   const tabs = (
     <ul className="tabs">
       {TABS.map((tab) => (
@@ -34,7 +37,7 @@ export function AppShell() {
 
   return (
     <World>
-      <div className="app">
+      <div className={cn("app", talk && "app--talk")}>
         <aside className="rail">
           <p className="wordmark">{t("brand")}</p>
           <nav aria-label={t("mainNav")}>{tabs}</nav>
@@ -52,7 +55,7 @@ export function AppShell() {
               <HelpButton />
             </header>
           )}
-          <main className="app__content">
+          <main className={cn("app__content", talk && "app__content--talk")}>
             <Outlet />
           </main>
           {wide ? null : <p className="ai-note">{t("aiNotice")}</p>}
