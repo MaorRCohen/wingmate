@@ -8,7 +8,8 @@ import { api } from "@/api/endpoints";
 import { ApiError } from "@/api/client";
 import type { CheckInBand } from "@/api/types";
 import { ERAN_ONLINE_HELP_URL } from "@/components/HelpButton";
-import { Orb } from "@/components/Orb";
+import { Avatar } from "@/components/avatar/Avatar";
+import { useMyAvatar } from "@/components/avatar/useMyAvatar";
 import { useT } from "@/i18n/form";
 
 type Stage = { name: "stop" } | { name: "scale" } | { name: "result"; band: CheckInBand };
@@ -20,6 +21,7 @@ export function StopScreen({
   onEnded,
 }: Readonly<{ partId: string; onBack: () => void; onEnded: () => void }>) {
   const t = useT();
+  const avatar = useMyAvatar();
   const [stage, setStage] = useState<Stage>({ name: "stop" });
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -45,7 +47,7 @@ export function StopScreen({
     <div className="stop-screen">
       {stage.name === "stop" ? (
         <>
-          <Orb className="orb--calm" />
+          <Avatar kind={avatar} mode="calm" />
           <h2 className="stop-screen__title">{t("stopTitle")}</h2>
           <p className="stop-screen__body">{t("stopBody")}</p>
           <EranCard />

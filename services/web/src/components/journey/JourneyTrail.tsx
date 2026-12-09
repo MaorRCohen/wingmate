@@ -4,6 +4,8 @@
 import { useNavigate } from "react-router";
 
 import type { JourneyWeek } from "@/api/types";
+import { Avatar } from "@/components/avatar/Avatar";
+import { useMyAvatar } from "@/components/avatar/useMyAvatar";
 import { useT } from "@/i18n/form";
 import type { Milestone, Trail, TrailEntry, TrailWeek } from "@/lib/journey";
 import { useWideScreen } from "@/lib/layout";
@@ -118,19 +120,30 @@ function NowDot({
 }: Readonly<{ node: Extract<NodeModel, { kind: "now" }>; className: string }>) {
   const t = useT();
   const navigate = useNavigate();
+  const avatar = useMyAvatar();
   const label = node.range === null ? t("youAreHere") : `${t("youAreHere")}, ${node.range}`;
+  // The orb is the dot's own look (CSS). An animal stands in the dot as its poster, still.
+  const animal = avatar === "orb";
+  const classes = `trail__dot ${className}${animal ? "" : " trail__dot--animal"}`;
+  const art = animal ? null : <Avatar kind={avatar} mode="still" />;
   if (node.week === null) {
     // The label beside the dot says the same, in text: the dot is decorative.
-    return <div aria-hidden="true" className={`trail__dot ${className}`} />;
+    return (
+      <div aria-hidden="true" className={classes}>
+        {art}
+      </div>
+    );
   }
   const weekId = node.week.week_id;
   return (
     <button
       type="button"
-      className={`trail__dot ${className}`}
+      className={classes}
       aria-label={label}
       onClick={() => navigate(`/app/journey/weeks/${weekId}`)}
-    />
+    >
+      {art}
+    </button>
   );
 }
 

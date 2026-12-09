@@ -33,6 +33,8 @@
   --tab-on-line: #3ad1b0;
   --mine-fill: rgba(123, 92, 255, 0.28);
   --accent: #3ad1b0;
+  --halo-a: #3cf0c0;
+  --halo-b: #8a6cff;
   --link: #8ff0d8;
   --focus: #8ff0d8;
   --title-ink: var(--world-fg);
@@ -71,6 +73,8 @@
   --tab-on-line: #c7f0ff;
   --mine-fill: rgba(226, 209, 255, 0.18);
   --accent: #c7f0ff;
+  --halo-a: #5ef2ff;
+  --halo-b: #ff6ad5;
   --link: #c7f0ff;
   --focus: #c7f0ff;
   --title-ink: transparent;
@@ -104,6 +108,8 @@
   --tab-on-line: #00e5c3;
   --mine-fill: rgba(43, 123, 255, 0.22);
   --accent: #00e5c3;
+  --halo-a: #2de2ff;
+  --halo-b: #3b6bff;
   --link: #6dffd9;
   --focus: #6dffd9;
   --title-ink: var(--world-fg);
@@ -136,6 +142,8 @@
   --tab-on-line: #f28bb5;
   --mine-fill: rgba(255, 179, 209, 0.55);
   --accent: #a33b68;
+  --halo-a: #f2a0bd;
+  --halo-b: #c9a8f5;
   --link: #8e2657;
   --focus: #a33b68;
   --title-ink: #72243e;
@@ -168,6 +176,8 @@
   --tab-on-line: #c8a8ff;
   --mine-fill: rgba(200, 168, 255, 0.3);
   --accent: #e3cfff;
+  --halo-a: #c69bff;
+  --halo-b: #ff8fc8;
   --link: #e3cfff;
   --focus: #e3cfff;
   --title-ink: #f3e8ff;
@@ -200,6 +210,8 @@
   --tab-on-line: #6fbef0;
   --mine-fill: rgba(168, 220, 255, 0.6);
   --accent: #0c5a8c;
+  --halo-a: #8fc9f5;
+  --halo-b: #9fe3dc;
   --link: #0c5a8c;
   --focus: #0c5a8c;
   --title-ink: #0c447c;
@@ -860,10 +872,6 @@
   cursor: default;
 }
 
-.soon {
-  font-size: 13px;
-  color: var(--world-faint);
-}
 
 .notice {
   margin: 0;
@@ -1192,28 +1200,6 @@
   padding: 6px 0;
 }
 
-.avatar-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.avatar-row .orb {
-  margin: 0;
-}
-
-.avatar-chip {
-  display: grid;
-  place-items: center;
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  /* The orb floats inside the circle: the frame clips it. */
-  overflow: hidden;
-  background: var(--glass-fill);
-  outline: 1.5px solid var(--world-fg);
-  outline-offset: 2px;
-}
 
 .row-button {
   width: 100%;
@@ -1419,6 +1405,12 @@
   text-align: start;
 }
 
+.terms__credit {
+  margin: 0;
+  font-size: 13px;
+  color: var(--world-faint);
+}
+
 .terms__paragraph {
   margin: 0;
   font-size: 17px;
@@ -1426,24 +1418,143 @@
   white-space: pre-line;
 }
 
-/* The avatar: a small orb that floats only inside its circle (see .avatar-chip). */
-@keyframes float-soft {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-
-  50% {
-    transform: translateY(-3px);
-  }
+/* ---------- The avatar: the orb, or an animal in 3D (components/avatar) ----------
+ * An animal fills a box as wide as --orb-size, as the orb does. Its halo is the world's two glow
+ * colours. The stage is a button with no frame: the stage, or the poster, fills the circle. */
+.avatar-animal {
+  position: relative;
+  width: var(--orb-size, 130px);
+  height: var(--orb-size, 130px);
+  flex: none;
+  margin-inline: auto;
 }
 
-.avatar-chip .orb {
-  animation: float-soft 6s ease-in-out infinite;
+.avatar-animal--calm {
+  --orb-size: 84px;
 }
 
-[data-theme="holographic"] .avatar-chip .orb {
-  animation: spin 12s linear infinite;
+.avatar-animal__halo {
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--halo-a) 0%,
+    color-mix(in srgb, var(--halo-b) 60%, transparent) 45%,
+    transparent 72%
+  );
+  opacity: 0.75;
+  filter: blur(6px);
+  pointer-events: none;
+}
+
+.avatar-animal__stage {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.avatar-animal__stage:active {
+  cursor: grabbing;
+}
+
+.avatar-animal__stage:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.avatar-animal__figure {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.avatar-animal__figure canvas,
+.avatar-animal__poster {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+
+.avatar-animal__poster {
+  pointer-events: none;
+}
+
+/* The settings' picker: twelve tiles, six a row (four on a phone), the chosen one pressed. */
+.avatar-picker {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.avatar-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 4px;
+  border: 2px solid transparent;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--world-fg);
+  font: 600 15px var(--font-display);
+  cursor: pointer;
+}
+
+.avatar-tile[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.avatar-tile:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.avatar-tile__art {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+.avatar-tile__art .avatar-animal,
+.avatar-tile__art .orb,
+.trail__dot--animal .avatar-animal {
+  width: 100%;
+  height: 100%;
+}
+
+.avatar-preview {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0 8px;
+}
+
+@media (max-width: 1023px) {
+  .avatar-picker {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .avatar-animal--calm {
+    --orb-size: 64px;
+  }
 }
 
 /* ---------- The talk tab: the start screen, the chat, the stop and the goodbye ----------
@@ -2310,6 +2421,12 @@
 .trail__dot--now.trail__dot--compact {
   width: 62px;
   height: 62px;
+}
+
+/* An animal in the now-dot is its own circle: the orb's glow and fill stay off. */
+.trail__dot--animal {
+  background: none;
+  box-shadow: none;
 }
 
 .trail__dot--milestone {

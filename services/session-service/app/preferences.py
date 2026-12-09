@@ -22,16 +22,17 @@ Theme = Literal[
 ]
 Avatar = Literal[
     "orb",
-    "dog",
-    "cat",
-    "turtle",
-    "penguin",
-    "whale",
-    "eagle",
     "lion",
     "lioness",
     "dolphin",
     "parrot",
+    "dog",
+    "cat",
+    "rabbit",
+    "owl",
+    "turtle",
+    "horse",
+    "penguin",
 ]
 
 DEFAULT_ADDRESS_FORM: AddressForm = "p"

@@ -23,13 +23,21 @@ describe("the password's eye", () => {
   });
 });
 
-describe("the settings avatar", () => {
-  it("clips the orb inside its circle", () => {
-    expect(ruleBody(".avatar-chip")).toMatch(/overflow:\s*hidden/);
+describe("the avatar", () => {
+  it("draws its halo in the world's two glow colours", () => {
+    const body = ruleBody(".avatar-animal__halo");
+    expect(body).toMatch(/var\(--halo-a\)/);
+    expect(body).toMatch(/var\(--halo-b\)/);
   });
 
-  it("floats with a small amplitude, so it stays inside the circle", () => {
-    const frames = /@keyframes float-soft \{([\s\S]*?)\n\}/.exec(css);
-    expect(frames?.[1]).toMatch(/translateY\(-3px\)/);
+  it("is a round stage with no frame, so the animal stays in its circle", () => {
+    const body = ruleBody(".avatar-animal__stage");
+    expect(body).toMatch(/border-radius:\s*50%/);
+    expect(body).toMatch(/border:\s*0/);
+  });
+
+  it("shows the picker six tiles a row, and four on a phone", () => {
+    expect(ruleBody(".avatar-picker")).toMatch(/repeat\(6,/);
+    expect(css).toMatch(/\n {2}\.avatar-picker \{\n {4}grid-template-columns: repeat\(4,/);
   });
 });
