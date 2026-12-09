@@ -6,6 +6,8 @@ Every route needs the shared token. wingmate_common checks it once for the whole
 - The latest context for the next talk, and the report of the week's task.
 - The delete removes the user's rows and writes a tombstone (app.tombstone). It answers 204 for a
   user it has never seen, so account delete can call every service the same way.
+- The journey for the journey page, and the delete of one week (app.journey), which the history
+  delete calls before it removes the week's conversation.
 """
 
 from __future__ import annotations
@@ -20,8 +22,10 @@ from sqlalchemy.orm import Session
 from wingmate_common import create_internal_router
 
 from app.db import PartSummary, WeekTask
+from app.journey import forget_week, journey_for_user
 from app.schemas import (
     CardPrefsOut,
+    JourneyOut,
     LatestOut,
     LatestPartOut,
     OpenTaskOut,
@@ -128,6 +132,18 @@ def report_task(week_id: uuid.UUID, payload: TaskReportIn, request: Request) -> 
         task.user_report = payload.user_report
         session.commit()
     return Response(status_code=204)
+
+
+@router.get("/users/{user_id}/journey", response_model=JourneyOut)
+def journey(user_id: uuid.UUID, request: Request) -> JourneyOut:
+    """Per week: the feelings, the topics and the task. Empty for a user who is being deleted."""
+    return JourneyOut(weeks=journey_for_user(request.app.state.engine, user_id))
+
+
+@router.delete("/users/{user_id}/weeks/{week_id}", status_code=204)
+def delete_week(user_id: uuid.UUID, week_id: uuid.UUID, request: Request) -> None:
+    """Removes one week's part summaries, week summary and task. An unknown week is a 204 too."""
+    forget_week(request.app.state.engine, user_id, week_id)
 
 
 @router.delete("/users/{user_id}", status_code=204)

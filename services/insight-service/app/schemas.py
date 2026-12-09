@@ -54,3 +54,22 @@ class TaskReportIn(BaseModel):
 
     status: Literal["done", "skipped"]
     user_report: str | None = None
+
+
+class JourneyTaskOut(BaseModel):
+    text: str
+    status: Literal["open", "done", "skipped"]
+
+
+class JourneyWeekOut(BaseModel):
+    """One week of the journey. feelings are feeling ids (wingmate_common.feelings), topics are
+    the parts' topics oldest first, and task is None when the week agreed none."""
+
+    week_id: uuid.UUID
+    feelings: list[str]
+    topics: list[str]
+    task: JourneyTaskOut | None
+
+
+class JourneyOut(BaseModel):
+    weeks: list[JourneyWeekOut]

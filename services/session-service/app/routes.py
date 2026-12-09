@@ -28,7 +28,8 @@ from app.deletion import (
     WrongPassword,
 )
 from app.deps import SessionDep
-from app.history import HistoryService, WeekNotFound
+from app.history import HistoryService, HistoryUnavailable, WeekNotFound
+from app.journey import journey_for
 from app.knowledge_client import KnowledgeUnavailable
 from app.memories import Memory, MemoryService, MemoryUnavailable
 from app.safety.crisis import CrisisService
@@ -44,6 +45,7 @@ from app.schemas import (
     CheckInIn,
     CheckInOut,
     HistoryMessageOut,
+    JourneyWeekOut,
     LoginIn,
     MemoryEditIn,
     MemoryOut,
@@ -98,7 +100,13 @@ def _chat(request: Request, session: Session) -> ChatService:
 
 def _history(request: Request, session: Session) -> HistoryService:
     state = request.app.state
-    return HistoryService(session, state.graph, state.checkpointer)
+    return HistoryService(
+        session,
+        state.graph,
+        state.checkpointer,
+        state.insight,
+        delete_timeout_s=state.settings.delete_timeout_s,
+    )
 
 
 def _memories(request: Request) -> MemoryService:
@@ -375,19 +383,34 @@ def read_week(
     )
 
 
+@router.get("/journey", tags=["journey"], responses=error_responses(401))
+def get_journey(request: Request, user: CurrentUser, session: SessionDep) -> list[JourneyWeekOut]:
+    """The user's weeks, each with its feelings, topics and task. Never fails: see app.journey."""
+    weeks = _history(request, session).weeks(user)
+    return journey_for(
+        weeks,
+        request.app.state.insight,
+        user.id,
+        timeout_s=request.app.state.settings.insight_journey_timeout_s,
+    )
+
+
 @router.delete(
     "/history/weeks/{week_id}",
     status_code=204,
     tags=["history"],
-    responses=error_responses(401, 404, 409, 422),
+    responses=error_responses(401, 404, 409, 422, 503),
 )
 def delete_week(
     week_id: uuid.UUID, request: Request, user: WritableUser, session: SessionDep
 ) -> None:
+    """Deletes the week's conversation and its journey details. Nothing is deleted on a 503."""
     try:
         _history(request, session).delete_conversation(user, week_id)
     except WeekNotFound as exc:
         raise HTTPException(status_code=404, detail="Week not found") from exc
+    except HistoryUnavailable as exc:
+        raise HTTPException(status_code=503, detail=RETRY_MESSAGE) from exc
 
 
 def _relay(call: Callable[..., httpx.Response], *args: object) -> Response:

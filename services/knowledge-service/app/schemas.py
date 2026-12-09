@@ -51,6 +51,7 @@ class AnsweredOut(BaseModel):
     question_id: int
     question_text: str
     text: str
+    answered_at: datetime  # when the answer was last saved (an edit moves it)
     findings: list[FindingOut]
 
 

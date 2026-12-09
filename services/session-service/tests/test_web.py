@@ -63,7 +63,7 @@ def test_assets_are_served_with_a_one_year_immutable_cache(client: TestClient):
 
 
 def test_a_page_path_for_a_browser_gets_index_html(client: TestClient):
-    response = client.get("/journey", headers=PAGE_ACCEPT)
+    response = client.get("/app/journey", headers=PAGE_ACCEPT)
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
@@ -72,7 +72,7 @@ def test_a_page_path_for_a_browser_gets_index_html(client: TestClient):
 
 
 def test_an_unknown_path_for_json_keeps_the_structured_404(client: TestClient):
-    response = client.get("/journey", headers=JSON_ACCEPT)
+    response = client.get("/no-such-route", headers=JSON_ACCEPT)
 
     assert response.status_code == 404
     body = response.json()
@@ -89,7 +89,7 @@ def test_a_missing_asset_is_a_json_404_even_for_a_browser(client: TestClient):
 
 
 def test_a_post_to_an_unknown_path_is_a_json_404_not_a_page(client: TestClient):
-    response = client.post("/journey", headers=PAGE_ACCEPT)
+    response = client.post("/no-such-route", headers=PAGE_ACCEPT)
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "not_found"
