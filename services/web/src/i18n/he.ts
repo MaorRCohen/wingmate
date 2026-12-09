@@ -167,12 +167,103 @@ export const he = {
   greetingNoon: same("צהריים טובים"),
   greetingEvening: same("ערב טוב"),
   greetingNight: same("לילה טוב"),
-  minutesLeft: same("נשארו לך {minutes} דקות השבוע"),
-  noMinutesLeft: same("לא נשארו דקות השבוע"),
-  talkCta: same("להתחיל לדבר"),
   soon: same("בקרוב"),
   meTitle: same("אני לפני הכל"),
   journeyTitle: same("המסע שלי"),
+
+  // Talk: the start screen. The first-time and the returning sentence.
+  talkFirstBody: {
+    f: "זו השיחה הראשונה שלנו, אני כאן להקשיב לכל מה שעובר עלייך",
+    m: "זו השיחה הראשונה שלנו, אני כאן להקשיב לכל מה שעובר עליך",
+    p: "זו השיחה הראשונה שלנו, אני כאן להקשיב לכל מה שעובר עליכם",
+  },
+  talkReturnBody: {
+    f: "שמח שחזרת. אפשר להמשיך מאיפה שעצרנו או לדבר על משהו חדש",
+    m: "שמח שחזרת. אפשר להמשיך מאיפה שעצרנו או לדבר על משהו חדש",
+    p: "שמח שחזרתם. אפשר להמשיך מאיפה שעצרנו או לדבר על משהו חדש",
+  },
+  talkCta: same("להתחיל לדבר"),
+  continueCta: same("להמשיך לדבר"),
+  retry: same("לנסות שוב"),
+
+  // Minutes: a corner pill, never a big line. The words for one minute and for more.
+  minutesPill: same("⏳ {minutes} דק' השבוע"),
+  minutesOne: same("דקה אחת"),
+  minutesMany: same("{minutes} דקות"),
+
+  // Chat
+  listening: same("מקשיב לך"),
+  chatEmpty: {
+    f: "אפשר לכתוב כל מה שעובר עלייך, אני מקשיב",
+    m: "אפשר לכתוב כל מה שעובר עליך, אני מקשיב",
+    p: "אפשר לכתוב כל מה שעובר עליכם, אני מקשיב",
+  },
+  chatPlaceholder: same("לכתוב ל-Wingmate"),
+  messageLabel: same("הודעה"),
+  send: same("שליחה"),
+  chatTooSlow: same("לקח לי יותר מדי זמן לענות, אפשר לשלוח שוב"),
+  thinking: same("חושב…"),
+  thinkingLong: same("עוד רגע, אני חושב על זה לעומק"),
+  thinkingLabel: same("Wingmate חושב"),
+  eranDiscreet: same('אם הדברים כבדים עכשיו, ער"ן זמין 24 שעות ביממה בטלפון 1201'),
+  newTab: same("בלשונית חדשה"),
+
+  // Chat: pause
+  pauseCorner: same("⏸ לסיים לבינתיים"),
+  pauseTitle: same("לסיים את השיחה לבינתיים?"),
+  pauseText: same("הדקות שנשארו שמורות לך, ואפשר להמשיך מאיפה שעצרנו מתי שנוח לך"),
+  pauseConfirm: same("לסיים"),
+  pauseStay: same("להישאר"),
+  byeTitle: same("נדבר בפעם הבאה 🤍"),
+  byeText: same("שמרתי את מה שדיברנו. נשארו לך {minutes} השבוע, ואפשר לחזור מתי שנוח לך"),
+
+  // Chat: the 10-minute notice (once a week) and the week's end
+  timeNotice: same("עוד {minutes} השבוע 💙 אם יש צורך בעוד זמן, אפשר לעבור ל"),
+  timeNoticeShort: same("עוד {minutes} השבוע 💙"),
+  premiumLink: same("Premium"),
+  weekEndTitle: same("איזה כיף שטוב לך כאן 💙"),
+  weekEndBody: same("הדקות החינמיות של השבוע הסתיימו. אם רוצים להמשיך כבר עכשיו, אפשר לקבל עוד זמן עם"),
+  weekEndWhen: same("נתראה ביום {day} 🌙"),
+
+  // Chat: research (the 📖 card under a reply)
+  researchSource: same("מקור מחקר"),
+  researchLink: same("למחקר המקורי ↗"),
+  evidenceHigh: same("ראיות גבוהות"),
+  evidenceMedium: same("ראיות בינוניות"),
+  evidenceLow: same("ראיות מוגבלות"),
+
+  // Chat: the stop screen (a risk sign) and the 0-10 check-in
+  stopTitle: same("אני ממש שמח שסיפרת לי 🤍"),
+  stopBody: {
+    f: "מה שעובר עלייך נשמע כבד מאוד, ותמיכה מאדם אמיתי זמינה עכשיו. אני AI, ולכן אני עוצר את השיחה שלנו לרגע",
+    m: "מה שעובר עליך נשמע כבד מאוד, ותמיכה מאדם אמיתי זמינה עכשיו. אני AI, ולכן אני עוצר את השיחה שלנו לרגע",
+    p: "מה שעובר עליכם נשמע כבד מאוד, ותמיכה מאדם אמיתי זמינה עכשיו. אני AI, ולכן אני עוצר את השיחה שלנו לרגע",
+  },
+  eranTitle: same('ער"ן · עזרה ראשונה נפשית'),
+  eranSub: same("חינם, אנונימי, 24 שעות ביממה"),
+  eranChat: same("לצ'אט עם ער\"ן"),
+  stopReadyHint: same("כשיהיה נוח, אפשר לחזור לשיחה. אני כאן"),
+  stopReady: {
+    f: "אני מוכנה לחזור",
+    m: "אני מוכן לחזור",
+    p: "מוכנים לחזור",
+  },
+  scaleQuestion: {
+    f: "עד כמה את מרגישה בטוחה עכשיו?",
+    m: "עד כמה אתה מרגיש בטוח עכשיו?",
+    p: "עד כמה אתם מרגישים בטוחים עכשיו?",
+  },
+  scaleLabel: same("ציון מ-0 עד 10"),
+  scaleLow: same("0 · בכלל לא"),
+  scaleHigh: same("10 · לגמרי"),
+  helpThanksTitle: same("תודה שאמרת את האמת 🤍"),
+  helpThanksBody: same("עכשיו אדם אמיתי יכול לעזור לך יותר ממני"),
+  retryLater: same("לנסות שוב מאוחר יותר"),
+  carefulTitle: same("תודה ששיתפת 🤍"),
+  carefulBody: same('נחזור לדבר, לאט ובעדינות. ער"ן תמיד זמין אם יהיה צורך'),
+  normalTitle: same("שמח לשמוע 🤍"),
+  normalBody: same("אפשר לחזור לשיחה"),
+  backToChat: same("לחזור לשיחה"),
 
   // Settings
   settingsTitle: same("הגדרות"),
@@ -206,6 +297,9 @@ export const he = {
   termsLoading: same("טוענים את התנאים"),
   termsError: same("לא הצלחנו לטעון את התנאים כרגע"),
 } as const;
+
+// The weekday names, from Sunday, for the day a week resets (Hebrew: "נתראה ביום ראשון").
+export const WEEKDAY_NAMES = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"] as const;
 
 // The month names, from January, for the birth date wheels (the same in all three forms).
 export const MONTH_NAMES = [

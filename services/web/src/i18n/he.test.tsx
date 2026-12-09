@@ -32,7 +32,7 @@ describe("the dictionary", () => {
   });
 
   it("fills the {name} placeholders", () => {
-    expect(translate("minutesLeft", "p", { minutes: 34 })).toBe("נשארו לך 34 דקות השבוע");
+    expect(translate("minutesPill", "p", { minutes: 34 })).toBe("⏳ 34 דק' השבוע");
   });
 });
 

@@ -1,7 +1,19 @@
 // The calls the UI makes, one function per endpoint. Paths match services/session-service.
 
 import { request } from "./client";
-import type { Budget, Me, PreferencesPatch, Question, SignupBody, Terms } from "./types";
+import type {
+  Budget,
+  ChatOut,
+  CheckIn,
+  Me,
+  Part,
+  PreferencesPatch,
+  Question,
+  SignupBody,
+  Terms,
+  WeekConversation,
+  WeekSummary,
+} from "./types";
 
 export const api = {
   me: () => request<Me>("/me"),
@@ -20,4 +32,12 @@ export const api = {
   budget: () => request<Budget>("/budget"),
   terms: () => request<Terms>("/terms"),
   questions: () => request<Question[]>("/questionnaire/questions"),
+  startPart: () => request<Part>("/parts", { method: "POST" }),
+  pausePart: (partId: string) => request<Part>(`/parts/${partId}/pause`, { method: "POST" }),
+  chat: (partId: string, message: string) =>
+    request<ChatOut>("/chat", { method: "POST", body: { part_id: partId, message } }),
+  checkIn: (partId: string, score: number) =>
+    request<CheckIn>("/safety/check-in", { method: "POST", body: { part_id: partId, score } }),
+  historyWeeks: () => request<WeekSummary[]>("/history/weeks"),
+  historyWeek: (weekId: string) => request<WeekConversation>(`/history/weeks/${weekId}`),
 };
