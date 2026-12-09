@@ -2,7 +2,8 @@
 
 Weeks come from the database. A week's messages come from its LangGraph thread. Only the user's
 own weeks are reachable: any other week is "not found". Deleting keeps the week row, so the budget
-stays.
+stays. A delete also removes the week's journey details in insight-service (its summaries and task),
+first: when that fails, nothing here is deleted and the caller can try again.
 """
 
 from __future__ import annotations
@@ -20,10 +21,15 @@ from sqlalchemy.orm import Session
 from app.agent.graph import text_of
 from app.agent.verify import strip_memory_markers
 from app.db import Citation, Part, User, Week
+from app.insight_client import InsightClient, InsightUnavailable
 
 
 class WeekNotFound(Exception):
     """No week with that id belongs to this user."""
+
+
+class HistoryUnavailable(Exception):
+    """insight-service could not delete the week's journey details. Nothing here was deleted."""
 
 
 @dataclass(frozen=True)
@@ -43,10 +49,20 @@ class HistoryMessage:
 
 
 class HistoryService:
-    def __init__(self, session: Session, graph: Any, checkpointer: BaseCheckpointSaver) -> None:
+    def __init__(
+        self,
+        session: Session,
+        graph: Any,
+        checkpointer: BaseCheckpointSaver,
+        insight: InsightClient,
+        *,
+        delete_timeout_s: float,
+    ) -> None:
         self._session = session
         self._graph = graph
         self._checkpointer = checkpointer
+        self._insight = insight
+        self._delete_timeout_s = delete_timeout_s
 
     def weeks(self, user: User) -> list[WeekSummary]:
         rows = self._session.execute(
@@ -96,6 +112,11 @@ class HistoryService:
 
     def delete_conversation(self, user: User, week_id: uuid.UUID) -> None:
         week = self._owned_week(user, week_id)
+        try:
+            # First, and alone: when insight-service fails, the conversation is still here.
+            self._insight.delete_week(user.id, week.id, timeout_s=self._delete_timeout_s)
+        except InsightUnavailable as exc:
+            raise HistoryUnavailable() from exc
         thread_id = self._thread_id(week)
         # The citation rows go with the conversation they came from. The week row stays.
         self._session.execute(

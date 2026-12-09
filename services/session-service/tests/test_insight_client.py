@@ -81,3 +81,88 @@ def test_delete_user_raises_unless_insight_service_says_204(monkeypatch, outcome
 
     with pytest.raises(InsightUnavailable):
         client.delete_user(uuid.uuid4(), timeout_s=3.0)
+
+
+JOURNEY_BODY = {
+    "weeks": [
+        {
+            "week_id": "11111111-1111-4111-8111-111111111111",
+            "feelings": ["sadness", "hope"],
+            "topics": ["Synthetic topic from Noa's talk"],
+            "task": {"text": "Synthetic task: a short walk", "status": "open"},
+        },
+        {
+            "week_id": "22222222-2222-4222-8222-222222222222",
+            "feelings": [],
+            "topics": [],
+            "task": None,
+        },
+    ]
+}
+
+
+def test_journey_reads_the_weeks_with_the_token_and_the_timeout(monkeypatch):
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=JOURNEY_BODY)
+
+    user_id = uuid.uuid4()
+    journey = _client(handler, monkeypatch).journey(user_id, timeout_s=3.0)
+
+    (request,) = seen
+    assert request.method == "GET"
+    assert request.url.path == f"/internal/users/{user_id}/journey"
+    assert request.headers["X-Internal-Token"] == INTERNAL_TOKEN
+    assert [week.week_id for week in journey.weeks] == [
+        uuid.UUID("11111111-1111-4111-8111-111111111111"),
+        uuid.UUID("22222222-2222-4222-8222-222222222222"),
+    ]
+    assert journey.weeks[0].task.status == "open"
+    assert journey.weeks[1].task is None
+
+
+def _unreachable(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectError("synthetic outage")
+
+
+@pytest.mark.parametrize(
+    "handler",
+    [
+        lambda request: httpx.Response(500),
+        lambda request: httpx.Response(200, text="not json"),
+        lambda request: httpx.Response(200, json=["not", "an", "object"]),
+        lambda request: httpx.Response(200, json={"weeks": [{"week_id": "not-a-uuid"}]}),
+        lambda request: httpx.Response(200, json={"weeks": [{"feelings": []}]}),
+        _unreachable,
+    ],
+)
+def test_journey_is_unavailable_when_insight_fails_or_answers_something_else(monkeypatch, handler):
+    client = _client(handler, monkeypatch)
+
+    with pytest.raises(InsightUnavailable):
+        client.journey(uuid.uuid4(), timeout_s=3.0)
+
+
+def test_delete_week_sends_the_delete_with_the_token_and_the_timeout(monkeypatch):
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(204)
+
+    user_id, week_id = uuid.uuid4(), uuid.uuid4()
+    _client(handler, monkeypatch).delete_week(user_id, week_id, timeout_s=4.0)
+
+    (request,) = seen
+    assert request.method == "DELETE"
+    assert request.url.path == f"/internal/users/{user_id}/weeks/{week_id}"
+    assert request.headers["X-Internal-Token"] == INTERNAL_TOKEN
+
+
+def test_delete_week_raises_when_insight_refuses(monkeypatch):
+    client = _client(lambda request: httpx.Response(503), monkeypatch)
+
+    with pytest.raises(InsightUnavailable):
+        client.delete_week(uuid.uuid4(), uuid.uuid4(), timeout_s=4.0)

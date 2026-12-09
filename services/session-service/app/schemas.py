@@ -218,6 +218,29 @@ class WeekSummaryOut(BaseModel):
     parts: int
 
 
+class JourneyFeelingOut(BaseModel):
+    """A feeling as the journey shows it: the id, its Hebrew label, and its group."""
+
+    id: str
+    label: str
+    group: Literal["hard", "good", "unclear"]
+
+
+class JourneyTaskOut(BaseModel):
+    text: str
+    status: Literal["open", "done", "skipped"]
+
+
+class JourneyWeekOut(WeekSummaryOut):
+    """A week of the journey. feelings, topics and task are null when insight-service could not be
+    reached; otherwise feelings and topics are lists (possibly empty) and task is null when the
+    week agreed none."""
+
+    feelings: list[JourneyFeelingOut] | None
+    topics: list[str] | None
+    task: JourneyTaskOut | None
+
+
 class HistoryMessageOut(BaseModel):
     role: Literal["user", "assistant"]
     text: str

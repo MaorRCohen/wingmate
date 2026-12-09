@@ -79,7 +79,7 @@ Design note: inspired by OpenClaw (open-source personal agent) — its "heartbea
 | FR9 | On a fixed day each week: reset the 50 minutes. No weekly email; after four weeks of talks, the user can ask for a progress email |
 | FR10 | "What I Know About You" page: view, edit and delete anything learned, with source and date; delete account removes everything |
 | FR11 | Distress protocol: on a risk sign, stop the conversation and show human help (ERAN 1201) |
-| FR12 | Conversation history: list past weeks, read a week's conversation (read-only, with citations), and delete a week's conversation |
+| FR12 | Conversation history: list past weeks, read a week's conversation (read-only, with citations), and delete a week's conversation. Deleting a week also removes its summary and small task (insight-service); memories stay |
 
 **Non-functional (NFR)**
 | Area | Requirement |

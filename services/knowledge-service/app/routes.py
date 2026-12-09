@@ -116,6 +116,7 @@ def get_questionnaire(
             question_id=item.question.id,
             question_text=question_text(item.question, form),
             text=item.answer.text,
+            answered_at=item.answer.answered_at,
             findings=[_finding_out(finding, doc) for finding, doc in item.findings],
         )
         for item in service.answered(user_id)

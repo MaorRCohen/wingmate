@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -110,7 +111,7 @@ def test_questionnaire_lists_the_users_answers_in_question_order_with_their_find
 
     assert [answer["question_id"] for answer in answers] == ids[:2]
     first = answers[0]
-    assert set(first) == {"id", "question_id", "question_text", "text", "findings"}
+    assert set(first) == {"id", "question_id", "question_text", "text", "answered_at", "findings"}
     assert first["question_text"] == questions[ids[0]]
     assert first["text"] == NOA_TEXT
     assert len(first["findings"]) == 3
@@ -122,6 +123,16 @@ def test_questionnaire_lists_the_users_answers_in_question_order_with_their_find
         "evidence_level",
         "finding",
     }
+
+
+def test_each_answer_says_when_it_was_saved(client: TestClient):
+    ids = question_ids(client)
+    saved = post_answer(client, "noa", ids[0]).json()
+
+    [answer] = get_questionnaire(client)["answers"]
+
+    assert answer["answered_at"] == saved["answered_at"]
+    assert datetime.fromisoformat(answer["answered_at"]).tzinfo is not None  # carries its offset
 
 
 def test_a_new_user_has_no_answers(client: TestClient):

@@ -24,7 +24,7 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      "^/(health|terms|auth|me|budget|parts|chat|history|questionnaire|memories|safety)(?=[/?#]|$)":
+      "^/(health|terms|auth|me|budget|parts|chat|history|journey|questionnaire|memories|safety)(?=[/?#]|$)":
         {
           target: API_TARGET,
         },

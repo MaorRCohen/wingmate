@@ -88,6 +88,9 @@ class Settings(BaseSettings):
     # The first message of a part waits this long at most for the next-talk context. A failure or
     # a slow answer means the talk goes on without it.
     insight_latest_timeout_s: float = 2.0
+    # The journey page waits this long for insight-service. A slower answer shows the weeks
+    # without their feelings, topics and task.
+    insight_journey_timeout_s: float = 3.0
 
     # Account delete: each other service must answer within this many seconds, or the delete waits.
     delete_timeout_s: float = 10.0
