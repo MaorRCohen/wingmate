@@ -19,6 +19,8 @@ from helpers import ERROR_FIELDS, TEST_JWT_SECRET
 INDEX_HTML = '<!doctype html><html lang="he" dir="rtl"><title>Wingmate</title></html>'
 ASSET_JS = "console.log('wingmate');"
 ASSET_CACHE = "public, max-age=31536000, immutable"
+AVATAR_CACHE = "public, max-age=86400"
+AVATAR_BYTES = b"synthetic avatar bytes, not a real image"
 # What a browser sends when it loads a page.
 PAGE_ACCEPT = {"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
 JSON_ACCEPT = {"Accept": "application/json"}
@@ -30,6 +32,16 @@ def dist(tmp_path: Path) -> Path:
     (folder / "assets").mkdir(parents=True)
     (folder / "index.html").write_text(INDEX_HTML, encoding="utf-8")
     (folder / "assets" / "app-abc123.js").write_text(ASSET_JS, encoding="utf-8")
+    return folder
+
+
+@pytest.fixture
+def avatars(dist: Path) -> Path:
+    # Requested before client: the folder must exist when the app is built, as it is at deploy.
+    folder = dist / "avatars"
+    (folder / "posters").mkdir(parents=True)
+    (folder / "posters" / "dog.webp").write_bytes(AVATAR_BYTES)
+    (folder / "dog.glb").write_bytes(AVATAR_BYTES)
     return folder
 
 
@@ -60,6 +72,29 @@ def test_assets_are_served_with_a_one_year_immutable_cache(client: TestClient):
     assert response.status_code == 200
     assert response.headers["cache-control"] == ASSET_CACHE
     assert response.text == ASSET_JS
+
+
+def test_avatar_posters_are_served_with_a_one_day_cache(avatars: Path, client: TestClient):
+    response = client.get("/avatars/posters/dog.webp")
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == AVATAR_CACHE
+    assert response.content == AVATAR_BYTES
+
+
+def test_avatar_models_are_served_with_a_one_day_cache(avatars: Path, client: TestClient):
+    response = client.get("/avatars/dog.glb")
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == AVATAR_CACHE
+    assert response.content == AVATAR_BYTES
+
+
+def test_a_missing_avatar_is_a_json_404_even_for_a_browser(avatars: Path, client: TestClient):
+    response = client.get("/avatars/missing.glb", headers=PAGE_ACCEPT)
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"
 
 
 def test_a_page_path_for_a_browser_gets_index_html(client: TestClient):

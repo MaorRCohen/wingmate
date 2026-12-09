@@ -18,16 +18,24 @@ from starlette.types import Scope
 
 # Files under /assets/ carry a content hash in their name, so they never change.
 ASSET_CACHE = "public, max-age=31536000, immutable"
+# Avatar files keep their names when they change, so a browser asks again after a day.
+AVATAR_CACHE = "public, max-age=86400"
 # index.html names the current hashed files, so a browser asks for it again every time.
 INDEX_CACHE = "no-cache"
 # Every method. A request to an unknown path then gets the JSON 404 whatever its method.
 ALL_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 
 
-class ImmutableStaticFiles(StaticFiles):
+class CachedStaticFiles(StaticFiles):
+    """Static files, all sent with one Cache-Control value."""
+
+    def __init__(self, *, directory: Path, cache_control: str) -> None:
+        super().__init__(directory=directory)
+        self.cache_control = cache_control
+
     async def get_response(self, path: str, scope: Scope) -> Response:
         response = await super().get_response(path, scope)
-        response.headers["Cache-Control"] = ASSET_CACHE
+        response.headers["Cache-Control"] = self.cache_control
         return response
 
 
@@ -52,7 +60,18 @@ def mount_web(app: FastAPI, dist: Path) -> None:
         raise HTTPException(404)
 
     app.add_api_route("/", index_page, methods=["GET"], include_in_schema=False)
-    app.mount("/assets", ImmutableStaticFiles(directory=dist / "assets"), name="assets")
+    app.mount(
+        "/assets",
+        CachedStaticFiles(directory=dist / "assets", cache_control=ASSET_CACHE),
+        name="assets",
+    )
+    # Vite copies services/web/public/avatars here unchanged. A build without it gets no route.
+    if (dist / "avatars").is_dir():
+        app.mount(
+            "/avatars",
+            CachedStaticFiles(directory=dist / "avatars", cache_control=AVATAR_CACHE),
+            name="avatars",
+        )
     app.add_api_route(
         "/{full_path:path}", spa_fallback, methods=ALL_METHODS, include_in_schema=False
     )
