@@ -16,7 +16,7 @@ type Translate = ReturnType<typeof useT>;
 
 /** One dot on the trail: the orb (the current week, or the window when it has no week yet), a week, or a milestone. */
 type NodeModel =
-  | { id: string; kind: "now"; week: JourneyWeek | null; range: string | null }
+  | { id: string; kind: "now"; week: JourneyWeek | null; range: string | null; deleted: boolean }
   | { id: string; kind: "week"; item: TrailWeek }
   | { id: string; kind: "milestone"; milestone: Milestone };
 
@@ -59,7 +59,8 @@ export function JourneyTrail({ trail }: Readonly<{ trail: Trail }>) {
 }
 
 function nowNode(trail: Trail): NodeModel {
-  return { id: "now", kind: "now", week: trail.now.week, range: trail.now.range };
+  const { week, range, deleted } = trail.now;
+  return { id: "now", kind: "now", week, range, deleted };
 }
 
 function nodeOf(entry: TrailEntry): NodeModel {
@@ -155,6 +156,7 @@ function NowText({ node }: Readonly<{ node: Extract<NodeModel, { kind: "now" }> 
       {node.range === null ? null : (
         <span className="trail__sub">{t("thisWeekDates", { dates: node.range })}</span>
       )}
+      {node.week === null ? null : <WeekFeelings week={node.week} deleted={node.deleted} />}
     </>
   );
 }
@@ -177,13 +179,16 @@ function WeekText({ item }: Readonly<{ item: TrailWeek }>) {
     <>
       <span className="trail__title">{t("weekNumber", { number })}</span>
       <span className="trail__sub">{range}</span>
-      {deleted ? (
-        <span className="trail__sub trail__sub--gone">{t("weekDeletedLabel")}</span>
-      ) : (
-        <FeelingChipList feelings={week.feelings ?? []} />
-      )}
+      <WeekFeelings week={week} deleted={deleted} />
     </>
   );
+}
+
+/** A week's feelings as chips, on every week node, the orb included. A deleted week says so instead. */
+function WeekFeelings({ week, deleted }: Readonly<{ week: JourneyWeek; deleted: boolean }>) {
+  const t = useT();
+  if (deleted) return <span className="trail__sub trail__sub--gone">{t("weekDeletedLabel")}</span>;
+  return <FeelingChipList feelings={week.feelings ?? []} />;
 }
 
 function milestoneTitle(milestone: Milestone, t: Translate): string {

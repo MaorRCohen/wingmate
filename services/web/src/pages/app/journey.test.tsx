@@ -5,7 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Answer, JourneyWeek } from "@/api/types";
-import { resetDeletedWeeks } from "@/lib/deletedWeeks";
+import { markWeekDeleted, resetDeletedWeeks } from "@/lib/deletedWeeks";
 import { defaultAnswer, noa, stubFetch, type Call } from "@/test/fixtures";
 import { currentPath, renderApp } from "@/test/renderApp";
 
@@ -103,6 +103,22 @@ function trailEntries(): string[] {
   });
 }
 
+/** The weeks, with today's week (the orb) holding three feelings, one of each group. */
+function withFeelingsOnNow(): JourneyWeek[] {
+  const feelings = [
+    { id: "calm", label: "שקט", group: "good" as const },
+    { id: "anxious", label: "חרדה", group: "hard" as const },
+    { id: "unclear", label: "לא ברור", group: "unclear" as const },
+  ];
+  return WEEKS.map((week) => (week.week_id === W_NOW ? { ...week, feelings } : week));
+}
+
+/** The trail's node of today's week: its button is named "את כאן" with the window's dates. */
+function orbNode(): HTMLElement {
+  const button = screen.getByRole("button", { name: "את כאן, 7–13 בדצמבר" });
+  return button.closest(".trail__node") as HTMLElement;
+}
+
 async function openTrail() {
   renderApp("/app/journey");
   return screen.findByRole("list", { name: "המסע שלי" });
@@ -143,6 +159,26 @@ describe("the trail", () => {
     expect(within(week3).getByText("צחוק והומור").className).toContain("feeling-chip--good");
     const week1 = screen.getByRole("button", { name: "שבוע 1, 16–22 בנובמבר" }).closest(".trail__node") as HTMLElement;
     expect(within(week1).getByText("לא ברור").className).toContain("feeling-chip--unclear");
+  });
+
+  it("gives today's week its feelings too, on the orb, colored by their group", async () => {
+    journeyFetch({ journey: withFeelingsOnNow() });
+    await openTrail();
+
+    const orb = orbNode();
+    expect(within(orb).getByText("שקט").className).toContain("feeling-chip--good");
+    expect(within(orb).getByText("חרדה").className).toContain("feeling-chip--hard");
+    expect(within(orb).getByText("לא ברור").className).toContain("feeling-chip--unclear");
+  });
+
+  it("says the orb's week conversations were deleted in place of its feelings", async () => {
+    journeyFetch({ journey: withFeelingsOnNow() });
+    markWeekDeleted(W_NOW);
+    await openTrail();
+
+    const orb = orbNode();
+    expect(within(orb).getByText("השיחות נמחקו")).toBeTruthy();
+    expect(within(orb).queryByText("שקט")).toBeNull();
   });
 
   it("writes the milestones with their own words and the task's words under it", async () => {
@@ -210,7 +246,9 @@ describe("a week's page", () => {
 
     expect(await screen.findByRole("heading", { name: "30 בנובמבר – 6 בדצמבר" })).toBeTruthy();
     const summary = screen.getByRole("heading", { name: "סיכום השבוע" }).closest("section") as HTMLElement;
-    expect(within(summary).getByText("החוג החדש בשכונה · השכנה עם החתול")).toBeTruthy();
+    // The topics are the assistant's own notes: the summary never shows them.
+    expect(within(summary).queryByText("על מה דיברנו")).toBeNull();
+    expect(within(summary).queryByText("החוג החדש בשכונה · השכנה עם החתול")).toBeNull();
     expect(within(summary).getByText("בדידות")).toBeTruthy();
     expect(within(summary).getByText("ללכת לחוג קרמיקה")).toBeTruthy();
     expect(within(summary).getByText("✓ עשית את זה")).toBeTruthy();
@@ -297,7 +335,7 @@ describe("a week's page", () => {
 
     expect(await within(dialog).findByRole("alert")).toBeTruthy();
     expect(within(dialog).getByRole("alert").textContent).toBe("השירות לא זמין כרגע, נסו שוב בעוד רגע");
-    expect(screen.getByText("על מה דיברנו")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "סיכום השבוע" })).toBeTruthy();
     expect(screen.queryByText("השיחות של השבוע הזה נמחקו")).toBeNull();
   });
 
