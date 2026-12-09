@@ -2352,7 +2352,6 @@
 
 .trail__title--milestone {
   font-size: 16px;
-  color: #ffe2a8;
 }
 
 .trail__sub {
@@ -2395,16 +2394,17 @@
   white-space: nowrap;
 }
 
+/* The text colour comes from the world, so it stays readable on the light worlds too. */
 .feeling-chip--good {
   border: 1px solid rgba(58, 209, 176, 0.4);
   background: rgba(58, 209, 176, 0.14);
-  color: #8ff0d2;
+  color: var(--link);
 }
 
 .feeling-chip--hard {
   border: 1px solid rgba(139, 92, 246, 0.45);
   background: rgba(139, 92, 246, 0.16);
-  color: #d0bcff;
+  color: var(--world-fg);
 }
 
 .feeling-chip--unclear {
@@ -2466,7 +2466,7 @@
   border: 1px solid rgba(229, 72, 77, 0.5);
   border-radius: 14px;
   background: none;
-  color: #ff9ea2;
+  color: var(--world-fg);
   font-family: var(--font-display);
   font-size: 16px;
   font-weight: 700;

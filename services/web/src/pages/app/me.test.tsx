@@ -80,24 +80,24 @@ describe("the questionnaire", () => {
     stubFetch(handler());
     renderApp("/app/me");
 
-    expect(await screen.findByText("שאלה 2 מתוך 6 · רשות")).toBeTruthy();
+    expect(await screen.findByText("שאלה 2 מתוך 6")).toBeTruthy();
     expect(screen.getByRole("heading", { name: QUESTIONS[1]?.text ?? "" })).toBeTruthy();
-    expect(screen.getByText("ענית על 1 מתוך 6 · כל השאר רשות, בקצב שלך")).toBeTruthy();
+    expect(screen.getByText("ענית על 1 מתוך 6 · בקצב שלך")).toBeTruthy();
   });
 
   it("moves through the unanswered questions only, back and forth", async () => {
     stubFetch(handler());
     renderApp("/app/me");
-    await screen.findByText("שאלה 2 מתוך 6 · רשות");
+    await screen.findByText("שאלה 2 מתוך 6");
 
     // Question 1 is answered, so there is nothing before question 2.
     expect(screen.getByRole("button", { name: "→ קודמת" }).hasAttribute("disabled")).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: "הבאה ←" }));
-    expect(screen.getByText("שאלה 3 מתוך 6 · רשות")).toBeTruthy();
+    expect(screen.getByText("שאלה 3 מתוך 6")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "→ קודמת" }));
-    expect(screen.getByText("שאלה 2 מתוך 6 · רשות")).toBeTruthy();
+    expect(screen.getByText("שאלה 2 מתוך 6")).toBeTruthy();
   });
 
   it("saves the answer, then shows the next unanswered question with the saved note", async () => {
@@ -119,14 +119,14 @@ describe("the questionnaire", () => {
       ),
     );
     renderApp("/app/me");
-    await screen.findByText("שאלה 2 מתוך 6 · רשות");
+    await screen.findByText("שאלה 2 מתוך 6");
 
     fireEvent.change(screen.getByRole("textbox", { name: "התשובה שלי" }), {
       target: { value: "  תשובה חדשה  " },
     });
     fireEvent.click(screen.getByRole("button", { name: "לשמור" }));
 
-    await waitFor(() => expect(screen.getByText("שאלה 3 מתוך 6 · רשות")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("שאלה 3 מתוך 6")).toBeTruthy());
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({
       question_id: 2,
       text: "תשובה חדשה",
@@ -138,7 +138,7 @@ describe("the questionnaire", () => {
   it("keeps save disabled while the answer is blank", async () => {
     stubFetch(handler());
     renderApp("/app/me");
-    await screen.findByText("שאלה 2 מתוך 6 · רשות");
+    await screen.findByText("שאלה 2 מתוך 6");
 
     fireEvent.change(screen.getByRole("textbox", { name: "התשובה שלי" }), { target: { value: "   " } });
 
@@ -148,7 +148,7 @@ describe("the questionnaire", () => {
   it("keeps the typed text when moving away and back", async () => {
     stubFetch(handler());
     renderApp("/app/me");
-    await screen.findByText("שאלה 2 מתוך 6 · רשות");
+    await screen.findByText("שאלה 2 מתוך 6");
 
     fireEvent.change(screen.getByRole("textbox", { name: "התשובה שלי" }), { target: { value: "טיוטה" } });
     fireEvent.click(screen.getByRole("button", { name: "הבאה ←" }));
@@ -160,7 +160,7 @@ describe("the questionnaire", () => {
   it("folds the answers given so far under the card", async () => {
     stubFetch(handler());
     renderApp("/app/me");
-    await screen.findByText("שאלה 2 מתוך 6 · רשות");
+    await screen.findByText("שאלה 2 מתוך 6");
 
     const folded = screen.getByText("התשובות שלי (1)").closest("details");
     expect(folded).not.toBeNull();
@@ -174,14 +174,14 @@ describe("the questionnaire", () => {
       ),
     );
     renderApp("/app/me");
-    await screen.findByText("שאלה 2 מתוך 6 · רשות");
+    await screen.findByText("שאלה 2 מתוך 6");
 
     fireEvent.change(screen.getByRole("textbox", { name: "התשובה שלי" }), { target: { value: "תשובה" } });
     fireEvent.click(screen.getByRole("button", { name: "לשמור" }));
 
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toBe("השירות לא זמין כרגע, נסו שוב בעוד רגע");
-    expect(screen.getByText("שאלה 2 מתוך 6 · רשות")).toBeTruthy();
+    expect(screen.getByText("שאלה 2 מתוך 6")).toBeTruthy();
   });
 });
 
@@ -189,7 +189,7 @@ describe("the inner switch", () => {
   it("switches between the questionnaire and what the assistant knows", async () => {
     stubFetch(handler((call) => (call.path === "/memories" ? { status: 200, json: MEMORIES } : undefined)));
     renderApp("/app/me");
-    await screen.findByText("שאלה 2 מתוך 6 · רשות");
+    await screen.findByText("שאלה 2 מתוך 6");
 
     fireEvent.click(screen.getByRole("button", { name: "מה Wingmate יודע עליי" }));
 

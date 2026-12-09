@@ -64,9 +64,7 @@ export function QuestionCard({
         </button>
       </div>
       {saved ? (
-        <p role="status" className="qcard__saved">
-          {t("answerSaved")}
-        </p>
+        <output className="qcard__saved">{t("answerSaved")}</output>
       ) : null}
       {problem === null ? null : (
         <p role="alert" className="notice">

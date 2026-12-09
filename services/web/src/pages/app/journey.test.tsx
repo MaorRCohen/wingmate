@@ -91,11 +91,15 @@ function journeyFetch(overrides: Overrides = {}) {
   });
 }
 
-/** The trail's entries, in the order they are on the page: the first text of each. */
+/**
+ * The trail's entries, in the order they are on the page. A week (or the orb with a week) is a button,
+ * named by its label; a milestone is named by its title, the text beside its decorative dot.
+ */
 function trailEntries(): string[] {
   return Array.from(document.querySelectorAll(".trail__node")).map((node) => {
-    const named = node.querySelector("[aria-label]");
-    return named?.getAttribute("aria-label") ?? node.textContent ?? "";
+    const button = node.querySelector("button");
+    if (button !== null) return button.getAttribute("aria-label") ?? "";
+    return node.querySelector(".trail__title")?.textContent ?? "";
   });
 }
 
@@ -145,9 +149,11 @@ describe("the trail", () => {
     journeyFetch();
     await openTrail();
 
-    expect(screen.getByRole("img", { name: "משימה קטנה הושלמה" }).textContent).toBe("🎯");
+    expect(screen.getByText("משימה קטנה הושלמה")).toBeTruthy();
+    expect(screen.getByText("🎯").getAttribute("aria-hidden")).toBe("true");
     expect(screen.getByText("ללכת לחוג קרמיקה ✓")).toBeTruthy();
-    expect(screen.getByRole("img", { name: "ההתחלה" }).textContent).toBe("🌱");
+    expect(screen.getByText("ההתחלה")).toBeTruthy();
+    expect(screen.getByText("🌱").getAttribute("aria-hidden")).toBe("true");
     expect(screen.getByText("הצטרפת ל-Wingmate")).toBeTruthy();
   });
 
@@ -155,21 +161,23 @@ describe("the trail", () => {
     journeyFetch({ questionnaire: { answered_count: 10, next_question: null, can_skip: true, answers: answers(10) } });
     await openTrail();
 
-    expect(screen.getByRole("img", { name: "ענית על 10 שאלות" }).textContent).toBe("📝");
+    expect(screen.getByText("ענית על 10 שאלות")).toBeTruthy();
+    expect(screen.getByText("📝").getAttribute("aria-hidden")).toBe("true");
   });
 
   it("leaves the tenth-answer milestone out with fewer answers", async () => {
     journeyFetch({ questionnaire: { answered_count: 9, next_question: null, can_skip: true, answers: answers(9) } });
     await openTrail();
 
-    expect(screen.queryByRole("img", { name: "ענית על 10 שאלות" })).toBeNull();
+    expect(screen.queryByText("ענית על 10 שאלות")).toBeNull();
   });
 
   it("shows the window's dates on the orb when today's week has no row yet", async () => {
     journeyFetch({ journey: WEEKS.filter((week) => week.week_id !== W_NOW) });
     await openTrail();
 
-    expect(screen.getByRole("img", { name: "את כאן, 7–13 בדצמבר" })).toBeTruthy();
+    expect(screen.getByText("את כאן")).toBeTruthy();
+    expect(screen.getByText("השבוע · 7–13 בדצמבר")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /את כאן/ })).toBeNull();
   });
 

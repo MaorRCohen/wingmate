@@ -119,7 +119,8 @@ function NowDot({
   const navigate = useNavigate();
   const label = node.range === null ? t("youAreHere") : `${t("youAreHere")}, ${node.range}`;
   if (node.week === null) {
-    return <div role="img" className={`trail__dot ${className}`} aria-label={label} />;
+    // The label beside the dot says the same, in text: the dot is decorative.
+    return <div aria-hidden="true" className={`trail__dot ${className}`} />;
   }
   const weekId = node.week.week_id;
   return (
@@ -133,11 +134,10 @@ function NowDot({
 }
 
 function MilestoneDot({ milestone, className }: Readonly<{ milestone: Milestone; className: string }>) {
-  const t = useT();
   return (
-    <div role="img" className={`trail__dot ${className}`} aria-label={milestoneTitle(milestone, t)}>
+    <span aria-hidden="true" className={`trail__dot ${className}`}>
       {milestoneIcon(milestone.kind)}
-    </div>
+    </span>
   );
 }
 
