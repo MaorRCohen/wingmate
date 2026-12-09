@@ -19,13 +19,13 @@ export function ReplyText({
   const t = useT();
   return (
     <>
-      {splitMarkers(text).map((part, index) => {
-        if (part.kind === "text") return <span key={index}>{part.value}</span>;
+      {splitMarkers(text).map((part) => {
+        if (part.kind === "text") return <span key={`text-${part.start}`}>{part.value}</span>;
         const card = researchFor(citations, part.id);
         if (card === undefined) return null;
         return (
           <button
-            key={index}
+            key={`cite-${part.start}`}
             type="button"
             className="cite-button"
             aria-label={t("researchSource")}

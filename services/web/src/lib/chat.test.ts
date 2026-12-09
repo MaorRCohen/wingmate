@@ -5,22 +5,23 @@ import type { Citation, WeekSummary } from "@/api/types";
 import { addDays, currentWeek, researchFor, splitMarkers, todayInWeekZone, weekdayIndex } from "./chat";
 
 describe("splitMarkers", () => {
-  it("keeps the text around a marker and reports the marker's id", () => {
+  it("keeps the text around a marker and reports the marker's id and place", () => {
+    // "יש מחקר" is 7 characters, and the marker "[R1]" is 4.
     expect(splitMarkers("יש מחקר[R1] אפשר לבדוק")).toEqual([
-      { kind: "text", value: "יש מחקר" },
-      { kind: "cite", id: "R1" },
-      { kind: "text", value: " אפשר לבדוק" },
+      { kind: "text", value: "יש מחקר", start: 0 },
+      { kind: "cite", id: "R1", start: 7 },
+      { kind: "text", value: " אפשר לבדוק", start: 11 },
     ]);
   });
 
   it("returns the whole text when there is no marker", () => {
-    expect(splitMarkers("בלי מקורות")).toEqual([{ kind: "text", value: "בלי מקורות" }]);
+    expect(splitMarkers("בלי מקורות")).toEqual([{ kind: "text", value: "בלי מקורות", start: 0 }]);
   });
 
   it("handles markers at the start and the end, and two in a row", () => {
     expect(splitMarkers("[M1][R2]")).toEqual([
-      { kind: "cite", id: "M1" },
-      { kind: "cite", id: "R2" },
+      { kind: "cite", id: "M1", start: 0 },
+      { kind: "cite", id: "R2", start: 4 },
     ]);
   });
 });

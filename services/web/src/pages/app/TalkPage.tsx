@@ -3,7 +3,7 @@
 //          (or the week-end card when the week's minutes are used up);
 //   chat   the conversation, when a part is open (GET /budget says so; the week's messages load);
 //   bye    the goodbye after a pause, with the button that opens a new part.
-// The minutes are a corner pill, never a big line; the reset day comes from the budget.
+// The reset day comes from the budget.
 
 import { useEffect, useState } from "react";
 
@@ -12,14 +12,12 @@ import { ApiError } from "@/api/client";
 import { errorKey } from "@/api/errors";
 import type { Budget, HistoryMessage, WeekSummary } from "@/api/types";
 import { ChatScreen } from "@/components/chat/ChatScreen";
-import { MinutesPill } from "@/components/chat/MinutesPill";
-import { WeekEndCard } from "@/components/chat/WeekEndCard";
-import { Orb } from "@/components/Orb";
-import { PremiumDialog } from "@/components/PremiumDialog";
 import { useT } from "@/i18n/form";
 import type { Key } from "@/i18n/he";
-import { currentWeek, minutesPhrase, resetDayName, todayInWeekZone } from "@/lib/chat";
+import { currentWeek, todayInWeekZone } from "@/lib/chat";
 import { useSession } from "@/session/context";
+
+import { TalkBye, TalkStart, TalkStatus } from "./TalkStart";
 
 type View =
   | { name: "loading" }
@@ -75,6 +73,23 @@ async function loadView(): Promise<View> {
   };
 }
 
+/**
+ * Starts a part and opens its chat. A refused start (409: the week's minutes are used up) becomes
+ * the start screen with the week-end card, so the button is not offered again.
+ */
+async function openNewPart(): Promise<View> {
+  try {
+    const part = await api.startPart();
+    return await chatFor(part.id);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      const start = await loadView();
+      return start.name === "start" ? { ...start, weekClosed: true } : start;
+    }
+    throw error;
+  }
+}
+
 export function TalkPage() {
   const t = useT();
   const { me } = useSession();
@@ -83,7 +98,6 @@ export function TalkPage() {
   const [attempt, setAttempt] = useState(0);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<Key | null>(null);
-  const [premiumOpen, setPremiumOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -113,16 +127,9 @@ export function TalkPage() {
     setStarting(true);
     setStartError(null);
     try {
-      const part = await api.startPart();
-      setView(await chatFor(part.id));
+      setView(await openNewPart());
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
-        // The week's minutes are used up: the week-end card replaces the button.
-        const start = await loadView();
-        setView(start.name === "start" ? { ...start, weekClosed: true } : start);
-      } else {
-        setStartError(errorKey(error, "other"));
-      }
+      setStartError(errorKey(error, "other"));
     } finally {
       setStarting(false);
     }
@@ -141,77 +148,22 @@ export function TalkPage() {
       />
     );
   }
-
   if (view.name === "bye") {
-    return (
-      <section className="talk-bye">
-        <Orb size={110} />
-        <h2 className="talk-bye__title">{t("byeTitle")}</h2>
-        <p className="talk-bye__body">{t("byeText", { minutes: minutesPhrase(t, view.minutes) })}</p>
-        <button type="button" className="cta" disabled={starting} onClick={begin}>
-          {t("continueCta")}
-        </button>
-      </section>
-    );
+    return <TalkBye minutes={view.minutes} starting={starting} onBegin={begin} />;
   }
-
   if (view.name === "start") {
     return (
-      <section className="talk-start">
-        <div className="talk-corners">
-          <MinutesPill minutes={view.minutes} />
-        </div>
-        <div className="talk-start__top">
-          <h1 className="title" style={{ fontSize: 35 }}>
-            {greetingLine}
-          </h1>
-          {view.weekClosed ? null : (
-            <p className="talk-start__body">
-              {t(view.firstTime ? "talkFirstBody" : "talkReturnBody")}
-            </p>
-          )}
-        </div>
-        <div className="grow-column">
-          <Orb className="talk-start__orb" />
-        </div>
-        {view.weekClosed ? (
-          <WeekEndCard resetDay={resetDayName(view.resetAt)} onPremium={() => setPremiumOpen(true)} />
-        ) : (
-          <button type="button" className="cta" disabled={starting} onClick={begin}>
-            {t(view.firstTime ? "talkCta" : "continueCta")}
-          </button>
-        )}
-        {startError !== null ? (
-          <p role="alert" className="talk-notice">
-            {t(startError)}
-          </p>
-        ) : null}
-        {premiumOpen ? <PremiumDialog onClose={() => setPremiumOpen(false)} /> : null}
-      </section>
+      <TalkStart
+        greetingLine={greetingLine}
+        minutes={view.minutes}
+        resetAt={view.resetAt}
+        firstTime={view.firstTime}
+        weekClosed={view.weekClosed}
+        starting={starting}
+        startError={startError}
+        onBegin={begin}
+      />
     );
   }
-
-  // Loading and failed: the greeting stays, and the failure says so with a try again.
-  return (
-    <section className="talk-start" aria-busy={view.name === "loading"}>
-      <div className="talk-start__top">
-        <h1 className="title" style={{ fontSize: 35 }}>
-          {greetingLine}
-        </h1>
-      </div>
-      <div className="grow-column">
-        <Orb className="talk-start__orb" />
-      </div>
-      {view.name === "error" ? (
-        <>
-          <p role="alert" className="talk-notice">
-            {t("errorGeneric")}
-          </p>
-          <button type="button" className="cta" onClick={reload}>
-            {t("retry")}
-          </button>
-        </>
-      ) : null}
-    </section>
-  );
+  return <TalkStatus greetingLine={greetingLine} failed={view.name === "error"} onRetry={reload} />;
 }

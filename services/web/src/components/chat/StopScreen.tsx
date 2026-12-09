@@ -59,7 +59,8 @@ export function StopScreen({
       {stage.name === "scale" ? (
         <>
           <h2 className="stop-screen__title">{t("scaleQuestion")}</h2>
-          <div className="scale" role="group" aria-label={t("scaleLabel")}>
+          <fieldset className="scale">
+            <legend className="sr-only">{t("scaleLabel")}</legend>
             {SCORES.map((score) => (
               <button
                 key={score}
@@ -71,7 +72,7 @@ export function StopScreen({
                 {score}
               </button>
             ))}
-          </div>
+          </fieldset>
           <div className="scale__anchors">
             <span>{t("scaleLow")}</span>
             <span>{t("scaleHigh")}</span>

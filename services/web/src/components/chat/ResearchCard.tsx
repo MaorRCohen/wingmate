@@ -19,24 +19,23 @@ export function ResearchCard({
   const t = useT();
   const region = useRef<HTMLElement>(null);
 
-  // The card opens under the reply: focus moves into it, so a keyboard user can read it.
+  // The card opens under the reply: focus moves into it, so a keyboard user can read it, and Escape
+  // inside it closes it. The listener belongs to the card's own element, not to the page.
   useEffect(() => {
-    region.current?.focus();
-  }, []);
+    const element = region.current;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    element?.focus();
+    element?.addEventListener("keydown", onKey);
+    return () => element?.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   return (
-    <section
-      ref={region}
-      tabIndex={-1}
-      className="research-card"
-      aria-label={t("researchSource")}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation();
-          onClose();
-        }
-      }}
-    >
+    <section ref={region} tabIndex={-1} className="research-card" aria-label={t("researchSource")}>
       <div className="research-card__head">
         <h3 className="research-card__title">{card.title}</h3>
         <button type="button" className="research-card__close" aria-label={t("close")} onClick={onClose}>

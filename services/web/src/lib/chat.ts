@@ -7,8 +7,13 @@ import { WEEKDAY_NAMES, type Key } from "../i18n/he";
 /** The time zone the week runs in (the server's WEEK_TIMEZONE). */
 export const WEEK_TIME_ZONE = "Asia/Jerusalem";
 
-/** A piece of a reply: plain text, or a citation marker such as R1 or M2. */
-export type ReplyPart = { kind: "text"; value: string } | { kind: "cite"; id: string };
+/**
+ * A piece of a reply: plain text, or a citation marker such as R1 or M2. `start` is where the piece
+ * begins in the reply, so it can serve as a stable key.
+ */
+export type ReplyPart =
+  | { kind: "text"; value: string; start: number }
+  | { kind: "cite"; id: string; start: number };
 
 const MARKER = /\[([RM]\d+)\]/g;
 
@@ -18,11 +23,11 @@ export function splitMarkers(reply: string): ReplyPart[] {
   let last = 0;
   for (const match of reply.matchAll(MARKER)) {
     const index = match.index ?? 0;
-    if (index > last) parts.push({ kind: "text", value: reply.slice(last, index) });
-    parts.push({ kind: "cite", id: match[1] });
+    if (index > last) parts.push({ kind: "text", value: reply.slice(last, index), start: last });
+    parts.push({ kind: "cite", id: match[1], start: index });
     last = index + match[0].length;
   }
-  if (last < reply.length) parts.push({ kind: "text", value: reply.slice(last) });
+  if (last < reply.length) parts.push({ kind: "text", value: reply.slice(last), start: last });
   return parts;
 }
 

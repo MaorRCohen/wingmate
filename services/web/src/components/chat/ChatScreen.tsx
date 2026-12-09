@@ -2,38 +2,52 @@
 // the composer (or the week-end card) at the foot. The minutes and the pause sit in the top corners.
 // A stop replaces the whole screen with the stop screen until the check-in clears it.
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { api } from "@/api/endpoints";
 import { ApiError } from "@/api/client";
 import { errorKey } from "@/api/errors";
-import type { Budget, Citation, HistoryMessage } from "@/api/types";
+import type { Budget, ChatReply, HistoryMessage } from "@/api/types";
 import { Orb } from "@/components/Orb";
 import { PremiumDialog } from "@/components/PremiumDialog";
 import { useT } from "@/i18n/form";
 import type { Key } from "@/i18n/he";
-import { minutesPhrase, resetDayName, researchFor } from "@/lib/chat";
+import { resetDayName } from "@/lib/chat";
 import { cn } from "@/lib/utils";
 
+import { Composer, type Banner } from "./Composer";
+import { MessageList, type ChatEntry, type OpenCard } from "./MessageList";
 import { MinutesPill } from "./MinutesPill";
 import { PauseDialog } from "./PauseDialog";
-import { ReplyText } from "./ReplyText";
-import { ResearchCard } from "./ResearchCard";
+import { failureOutcome, type FailureOutcome } from "./sendFailure";
 import { StopScreen } from "./StopScreen";
 import { WeekEndCard } from "./WeekEndCard";
 
 /** After this long the orb says the reply is taking a while (the reply itself is not limited). */
 export const LONG_WAIT_MS = 6000;
 
-type Entry = {
-  key: number;
-  role: "user" | "assistant";
-  text: string;
-  citations: Citation[];
-  discreet: boolean; // the ERAN line under this reply
-};
-
 type Phase = "idle" | "thinking" | "stop" | "weekEnd";
+
+function historyEntries(history: HistoryMessage[]): ChatEntry[] {
+  return history.map((message, index) => ({
+    key: index + 1,
+    role: message.role,
+    text: message.text,
+    citations: message.citations,
+    discreet: false,
+  }));
+}
+
+/** The orb's state line: listening, or thinking (and, after a while, the longer line). */
+function orbStateKey(thinking: boolean, longWait: boolean): Key {
+  if (!thinking) return "listening";
+  return longWait ? "thinkingLong" : "thinking";
+}
+
+/** A reply that uses up the week, or carries the week's end, closes the composer. */
+function endsWeek(reply: ChatReply): boolean {
+  return reply.week_closed || reply.week_end_message !== null;
+}
 
 export function ChatScreen({
   partId,
@@ -51,36 +65,67 @@ export function ChatScreen({
   onEnded: () => void;
 }>) {
   const t = useT();
-  const [entries, setEntries] = useState<Entry[]>(() =>
-    history.map((message, index) => ({
-      key: index + 1,
-      role: message.role,
-      text: message.text,
-      citations: message.citations,
-      discreet: false,
-    })),
-  );
+  const [entries, setEntries] = useState<ChatEntry[]>(() => historyEntries(history));
   const nextKey = useRef(history.length + 1);
   const [minutes, setMinutes] = useState(startMinutes);
   const [phase, setPhase] = useState<Phase>("idle");
   const [longWait, setLongWait] = useState(false);
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<Key | null>(null);
-  const [timeBanner, setTimeBanner] = useState<{ premium: boolean } | null>(null);
-  const [openCard, setOpenCard] = useState<{ entry: number; id: string } | null>(null);
+  const [banner, setBanner] = useState<Banner>(null);
+  const [openCard, setOpenCard] = useState<OpenCard>(null);
   const [premiumOpen, setPremiumOpen] = useState(false);
   const [pauseOpen, setPauseOpen] = useState(false);
   const [pausing, setPausing] = useState(false);
-  const messages = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
-  // The newest message is in view, and the page keeps the typing line in view too.
+  // The newest message is in view.
   useEffect(() => {
-    const list = messages.current;
+    const list = listRef.current;
     if (list !== null) list.scrollTop = list.scrollHeight;
   }, [entries, phase]);
 
   const thinking = phase === "thinking";
-  const stateText = thinking ? t(longWait ? "thinkingLong" : "thinking") : t("listening");
+  const closeCard = useCallback(() => setOpenCard(null), []);
+  const toggleCard = useCallback(
+    (entry: number, id: string) =>
+      setOpenCard((current) => (current?.entry === entry && current.id === id ? null : { entry, id })),
+    [],
+  );
+
+  function showReply(reply: ChatReply) {
+    const key = nextKey.current++;
+    setEntries((list) => [
+      ...list,
+      {
+        key,
+        role: "assistant",
+        text: reply.text,
+        citations: reply.citations,
+        discreet: reply.show_discreet_line,
+      },
+    ]);
+    setMinutes(reply.minutes_left);
+    if (reply.time_notice !== null) setBanner({ premium: reply.time_notice.premium_link !== null });
+    setPhase(endsWeek(reply) ? "weekEnd" : "idle");
+  }
+
+  function showFailure(outcome: FailureOutcome) {
+    switch (outcome.kind) {
+      case "notice":
+        setNotice(outcome.key);
+        return;
+      case "weekEnd":
+        setPhase("weekEnd");
+        return;
+      case "stop":
+        setPhase("stop");
+        return;
+      case "ended":
+        onEnded();
+        return;
+    }
+  }
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -96,62 +141,19 @@ export function ChatScreen({
 
     try {
       const answer = await api.chat(partId, text);
-      if (answer.type === "stop") {
-        setPhase("stop"); // the user's message is kept on the server; the stop screen takes over
-        return;
-      }
-      const replyKey = nextKey.current++;
-      setEntries((list) => [
-        ...list,
-        {
-          key: replyKey,
-          role: "assistant",
-          text: answer.text,
-          citations: answer.citations,
-          discreet: answer.show_discreet_line,
-        },
-      ]);
-      setMinutes(answer.minutes_left);
-      if (answer.time_notice !== null) {
-        setTimeBanner({ premium: answer.time_notice.premium_link !== null });
-      }
-      setPhase(answer.week_closed || answer.week_end_message !== null ? "weekEnd" : "idle");
+      // A stop keeps the user's message on the server; the stop screen takes over.
+      if (answer.type === "stop") setPhase("stop");
+      else showReply(answer);
     } catch (error) {
-      // Not kept on the server: the message goes back into the box, and the bubble goes.
+      // Not kept on the server: the message goes back into the box, and its bubble goes.
       setEntries((list) => list.filter((entry) => entry.key !== userKey));
       setDraft(text);
       setPhase("idle");
-      await afterFailure(error, text);
+      showFailure(await failureOutcome(error, partId));
     } finally {
       window.clearTimeout(slow);
       setLongWait(false);
     }
-  }
-
-  async function afterFailure(error: unknown, text: string) {
-    if (error instanceof ApiError && error.status === 503) {
-      setNotice("chatTooSlow");
-      return;
-    }
-    if (error instanceof ApiError && error.status === 409) {
-      // 409 is three things: the week is used up, the part is in crisis (a check-in is due), or the
-      // part is no longer active. The budget tells them apart, so the server's text is not read.
-      try {
-        const now = await api.budget();
-        if (now.week_closed) {
-          setPhase("weekEnd");
-        } else if (now.active_part_id === partId) {
-          setDraft(text);
-          setPhase("stop");
-        } else {
-          onEnded();
-        }
-      } catch {
-        setNotice("errorGeneric");
-      }
-      return;
-    }
-    setNotice(errorKey(error, "other"));
   }
 
   async function pause() {
@@ -171,20 +173,12 @@ export function ChatScreen({
     }
   }
 
-  function toggleCard(entry: number, id: string) {
-    setOpenCard((current) => (current?.entry === entry && current.id === id ? null : { entry, id }));
-  }
-
-  const resetDay = resetDayName(budget.next_reset_at);
+  const openPremium = () => setPremiumOpen(true);
 
   return (
     <section className="talk-chat">
       {phase === "stop" ? (
-        <StopScreen
-          partId={partId}
-          onBack={() => setPhase("idle")}
-          onEnded={onEnded}
-        />
+        <StopScreen partId={partId} onBack={() => setPhase("idle")} onEnded={onEnded} />
       ) : (
         <>
           <div className="talk-corners">
@@ -196,94 +190,32 @@ export function ChatScreen({
 
           <div className="chat-hero">
             <Orb className={cn("chat-orb", thinking && "orb--thinking")} />
-            <p className="chat-state">{stateText}</p>
+            <p className="chat-state">{t(orbStateKey(thinking, longWait))}</p>
           </div>
 
-          <div className="chat-messages" role="log" ref={messages}>
-            {entries.length === 0 ? <p className="chat-empty">{t("chatEmpty")}</p> : null}
-            {entries.map((entry) => {
-              const open = openCard?.entry === entry.key ? openCard.id : null;
-              const card = open === null ? undefined : researchFor(entry.citations, open);
-              return (
-                <div key={entry.key} className="chat-entry">
-                  <div className={cn("chat-msg", entry.role === "user" ? "chat-msg--me" : "chat-msg--bot")}>
-                    {entry.role === "assistant" ? (
-                      <ReplyText
-                        text={entry.text}
-                        citations={entry.citations}
-                        openId={open}
-                        onToggle={(id) => toggleCard(entry.key, id)}
-                      />
-                    ) : (
-                      entry.text
-                    )}
-                  </div>
-                  {card !== undefined ? (
-                    <ResearchCard card={card} onClose={() => setOpenCard(null)} />
-                  ) : null}
-                  {entry.discreet ? <p className="discreet-line">{t("eranDiscreet")}</p> : null}
-                </div>
-              );
-            })}
-            {thinking ? (
-              <div className="dots-bubble" role="status" aria-label={t("thinkingLabel")}>
-                <i />
-                <i />
-                <i />
-              </div>
-            ) : null}
-          </div>
+          <MessageList
+            listRef={listRef}
+            entries={entries}
+            thinking={thinking}
+            openCard={openCard}
+            onToggleCard={toggleCard}
+            onCloseCard={closeCard}
+          />
 
           {phase === "weekEnd" ? (
-            <WeekEndCard resetDay={resetDay} onPremium={() => setPremiumOpen(true)} />
+            <WeekEndCard resetDay={resetDayName(budget.next_reset_at)} onPremium={openPremium} />
           ) : (
-            <div className="talk-composer">
-              {timeBanner !== null ? (
-                <div className="time-banner">
-                  <p className="time-banner__text">
-                    {timeBanner.premium ? (
-                      <>
-                        {t("timeNotice", { minutes: minutesPhrase(t, minutes) })}{" "}
-                        <button type="button" className="inline-premium" onClick={() => setPremiumOpen(true)}>
-                          {t("premiumLink")}
-                        </button>
-                      </>
-                    ) : (
-                      t("timeNoticeShort", { minutes: minutesPhrase(t, minutes) })
-                    )}
-                  </p>
-                  <button
-                    type="button"
-                    className="time-banner__close"
-                    aria-label={t("close")}
-                    onClick={() => setTimeBanner(null)}
-                  >
-                    ✕
-                  </button>
-                </div>
-              ) : null}
-              {notice !== null ? (
-                <p role="alert" className="talk-notice">
-                  {t(notice)}
-                </p>
-              ) : null}
-              <form className="chat-box" onSubmit={send}>
-                <input
-                  className="chat-box__input"
-                  value={draft}
-                  placeholder={t("chatPlaceholder")}
-                  aria-label={t("messageLabel")}
-                  onChange={(event) => setDraft(event.target.value)}
-                />
-                <button
-                  type="submit"
-                  className="cta cta--small"
-                  disabled={thinking || draft.trim() === ""}
-                >
-                  {t("send")}
-                </button>
-              </form>
-            </div>
+            <Composer
+              draft={draft}
+              thinking={thinking}
+              notice={notice}
+              banner={banner}
+              minutes={minutes}
+              onDraftChange={setDraft}
+              onSubmit={send}
+              onPremium={openPremium}
+              onDismissBanner={() => setBanner(null)}
+            />
           )}
         </>
       )}
