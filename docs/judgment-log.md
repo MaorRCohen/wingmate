@@ -184,3 +184,23 @@ In the first column, "AI suggested" is the option I weighed first; "—" where M
 | The terms clause as reworded, and TERMS_VERSION 2026-12-09 | Approved by Maor as is | — |
 | The humility definition "תתן לעשייה לדבר" (a grammar slip) | "לתת לעשייה לדבר, בלי צורך להתפאר" | Maor's copy fix; the definition goes to the model, not to the email |
 | docs/spec.md lists the part summary fields | Not edited here: strengths and the progress rules are not in the spec yet | the spec is updated with the rest of PR 2b; flagged so it is not lost |
+
+## 12-10: anonymous user tips report (decision 17, insight PR 2b part 2)
+
+The script is run in the container by a person: `scripts/user_tips_report.py`, with `--demo` for the synthetic run. "AI suggested" is "—" where the plan already set the choice.
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| Group by a similarity threshold, with the value left open | `TIP_SIMILARITY` = 0.7 on the stored vectors (unit length, dot product). Picked with the synthetic vectors: paraphrases at 0.9 join, unrelated tips at 0.2 stay apart. Not measured on real Cohere vectors | no network here, so the real range is unknown; a person checks the value on the real tips before the report is used |
+| Ranges "3–5 / 6–10 / 10+" | 3–5 and 6–10 include their top number; "10+" means 11 and up | "6–10" and "10+" would both claim 10 users |
+| Clustering by single linkage (any chain of close tips) | Greedy: a tip joins the first group whose first tip it is close to, or starts one | single linkage can chain unrelated tips into one big group; the query fixes the order, so a run is repeatable |
+| Read each user id into Python and count there | The owner is a number from `dense_rank()` in SQL; no user id reaches Python | the plan says user ids are never kept; the counting needs only "same owner or not" |
+| Send the library check with the user's id | The zero id, `LIBRARY_USER` | the check asks about the library alone; the zero id has no answers, so only cards can match |
+| A separate library threshold | The research floor, `research_min_relevance` (0.5), at or above | the question is the same ("does the library hold a card for this?"); one value to change |
+| Demo users by hand: fixed ids and `.test` mail | Ids from `uuid5` of a synthetic URL, mail on `@synthetic.test`, `is_synthetic` rows, removed in a `finally` after the run | the app already leaves synthetic users out of real data; the demo leaves no rows behind |
+| Demo tips written straight to the store | Written through `MemoryService.write_facts` with kind "fact", as insight writes user tips | the same path as the app, including its replace-a-near-twin rule |
+| The status column as a title check | Status is "ok" or "manual"; "manual" comes with the "קבוצה N — לנסח ידנית" title and no original text | the table keeps one line per group, and a refused title shows nothing of the tips |
+| numpy for the vectors | `math.sumprod`, no new dependency | numpy is not a declared dependency; pure Python is fast enough for the pilot's hundreds of tips |
+| — | Haiku titles with no temperature; quotes removed; any failure, empty or unreadable reply is no title | the plan: one general title, checked in code, with a fallback |
+
+Not run here: this machine has no pgvector, so `tests/test_user_tips_db.py` (the SQL and the demo's seed and cleanup) runs in CI only. The pure tests (`tests/test_user_tips_report.py`) ran here, and the script was not run against Bedrock or knowledge-service.
