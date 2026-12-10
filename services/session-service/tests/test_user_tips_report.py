@@ -6,12 +6,14 @@ knowledge-service, no database. Synthetic data only.
 from __future__ import annotations
 
 import importlib.util
+import json
 import math
 import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+from botocore.exceptions import ClientError
 
 from app.knowledge_client import KnowledgeUnavailable, ResearchHit
 from fakes import FakeKnowledge
@@ -40,6 +42,7 @@ REASON_DIGITS = "digits"
 REASON_COPIED = "copied_words"
 COPIED_TITLE = "מפגש קבוע: מגיעה לקבוצה הזאת"  # copies three words in a row from a tip
 SUMMARY = "tips read: 3"
+SECRET_ERROR = "the private tip text went into the prompt"  # an error message: never shown
 
 
 def tip(owner: int, similarity: float, text: str = TIP_TEXT) -> Any:
@@ -70,15 +73,16 @@ def hit(card_id: int | None, score: float) -> ResearchHit:
 
 
 class FakeTitler:
-    """Stands in for the Haiku title writer: one scripted title, or none when the call fails."""
+    """Stands in for the Haiku title writer: one scripted answer, a title or none, and the failure
+    text when the call failed."""
 
-    def __init__(self, title: str | None) -> None:
-        self._title = title
+    def __init__(self, title: str | None, failure: str = "") -> None:
+        self._answer = tips_report.TitleAnswer(title=title, failure=failure)
         self.calls: list[list[str]] = []
 
-    def title(self, tip_texts: list[str]) -> str | None:
+    def title(self, tip_texts: list[str]) -> Any:
         self.calls.append(list(tip_texts))
-        return self._title
+        return self._answer
 
 
 class FakeBedrock:
@@ -184,7 +188,7 @@ def test_title_reason(title: str | None, tip_text: str, reason: str):
 def test_the_title_call_sends_no_temperature():
     client = FakeBedrock(reply=reply_with(GOOD_TITLE))
     tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT])
-    assert "temperature" not in client.calls[0]["inferenceConfig"]
+    assert "temperature" not in json.dumps(client.calls[0])
 
 
 def test_the_title_call_uses_the_chat_model():
@@ -202,17 +206,61 @@ def test_the_title_call_sends_the_tips():
 
 def test_the_title_is_read_without_its_quotes():
     client = FakeBedrock(reply=reply_with(f'"{GOOD_TITLE}"'))
-    assert tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT]) == GOOD_TITLE
+    answer = tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT])
+    assert answer.title == GOOD_TITLE
 
 
 def test_a_failed_title_call_gives_no_title():
     client = FakeBedrock(error=RuntimeError("the model is down"))
-    assert tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT]) is None
+    answer = tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT])
+    assert answer.title is None
 
 
 def test_an_unreadable_title_reply_gives_no_title():
     client = FakeBedrock(reply={})
-    assert tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT]) is None
+    answer = tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT])
+    assert answer.title is None
+
+
+# The failure of a title call, for the --demo diagnostics: the exception class and the AWS error
+# code. Never the message, which can hold text.
+
+
+def aws_error(code: str) -> ClientError:
+    return ClientError({"Error": {"Code": code, "Message": SECRET_ERROR}}, "Converse")
+
+
+def failure_of_call(error: Exception) -> str:
+    client = FakeBedrock(error=error)
+    return tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT]).failure
+
+
+def test_an_aws_error_shows_its_class_and_its_code():
+    assert failure_of_call(aws_error("ValidationException")) == "ClientError/ValidationException"
+
+
+def test_an_aws_error_message_is_never_shown():
+    assert SECRET_ERROR not in failure_of_call(aws_error("ValidationException"))
+
+
+def test_an_error_without_an_aws_code_shows_only_its_class():
+    failure = failure_of_call(RuntimeError(SECRET_ERROR))
+    assert failure == "RuntimeError"
+
+
+def test_an_aws_code_with_odd_characters_is_not_shown():
+    assert failure_of_call(aws_error("Bad code\nwith text")) == "ClientError"
+
+
+def test_a_refused_title_reason_names_the_failure():
+    titler = FakeTitler(None, failure="ClientError/ValidationException")
+    row = tips_report.build_row(1, same_tips(), titler, FakeKnowledge(), 0.5)
+    assert row.reason == "haiku_error: ClientError/ValidationException"
+
+
+def test_a_refused_title_with_no_failure_is_a_plain_haiku_error():
+    row = tips_report.build_row(1, same_tips(), FakeTitler(None), FakeKnowledge(), 0.5)
+    assert row.reason == REASON_HAIKU
 
 
 # The rows: the manual fallback, the library label, and what the table shows.
