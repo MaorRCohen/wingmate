@@ -204,3 +204,22 @@ The script is run in the container by a person: `scripts/user_tips_report.py`, w
 | — | Haiku titles with no temperature; quotes removed; any failure, empty or unreadable reply is no title | the plan: one general title, checked in code, with a fallback |
 
 Not run here: this machine has no pgvector, so `tests/test_user_tips_db.py` (the SQL and the demo's seed and cleanup) runs in CI only. The pure tests (`tests/test_user_tips_report.py`) ran here, and the script was not run against Bedrock or knowledge-service.
+
+## 12-10: tips report, library verdict (decision 18)
+
+Fourth tuning, from the EC2 `--demo` run: both titles failed with `max_tokens`, and the chat's threshold (0.5) counted cards at 0.566 and 0.696 as "in the library". In the first column, "AI suggested" is the option I weighed first; "—" where Maor's plan already set the choice.
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | Title token limit 40 → 200. The title checks (six words, no digits, no three words copied) stay as they were | Hebrew is token-heavy: both titles stopped at `max_tokens` before any text came back |
+| — | The library query is the validated title. The medoid tip is used only when the title failed (refused or missing), and is never printed | the title is the group's name and what the library should match; the medoid is a fallback |
+| The chat's retrieval threshold (0.5) for "in the library" | Own named bands: at or above `LIBRARY_SAME_MIN` (0.75) is in the library; below `LIBRARY_NEW_MAX` (0.50) a new idea; in between, a judge | 0.566 and 0.696 are exactly the cases a title comparison should decide, and the chat's floor was set for retrieval, not for titles |
+| — | Haiku judge, one word from a closed list: same, related, different. Input: the group title and the card title, nothing else. No temperature, the title call's client and model | the question is about two names, so no tip text goes to the judge; the closed list lets the code check the answer |
+| — | same → in the library; different → new idea; related, any failure, or no title → "קרוב לכרטיס N: title, לבדוק" | the code never guesses between "in" and "new" in the unsure band; "check by hand" says what is known |
+| — (my choice) | An answer counts when it is a word from the list, ignoring case and a trailing full stop. A sentence is invalid (`invalid_answer`) | Haiku may add a full stop or a capital letter; a sentence is not an answer from the list |
+| — | A group with no usable title is not judged at all | there are no two titles to compare; the band still decides high and low |
+| — (my choice) | The card's title is shown in the table next to its number | the table is for the person reading it; card titles are our own Hebrew wording, not user data. The `--demo` diagnostics still hold no card title and no tip text |
+| — | `--demo` only: the score, the band, and the judge's answer or failure code, plus a line with the band edges | the person tuning the bands needs the numbers; none of them are tip text |
+| — (my choice) | One `converse` helper for the title call and the judge | the no-temperature rule and the model are set in one place, not twice |
+
+The bands (0.75 and 0.50) come from the plan, not from a labelled set. Not measured here: the script was not run against Bedrock or knowledge-service. A person checks the bands on the next `--demo` run and on real tips before the report is used.
