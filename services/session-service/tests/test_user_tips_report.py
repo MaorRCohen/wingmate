@@ -1,5 +1,5 @@
 """The user-tips report, the parts that need no database: grouping, the three-users rule, the title
-checks, the library label, the Bedrock title call, and the table. Fakes only: no Bedrock, no
+checks, the library verdict (the bands and the judge), and the table. Fakes only: no Bedrock, no
 knowledge-service, no database. Synthetic data only.
 """
 
@@ -30,7 +30,7 @@ TIP_TEXT = "כל שבוע מגיעה לקבוצה הזאת בשבילי"
 OTHER_TIP_TEXT = "כל ערב אני לבד מול הטלוויזיה"
 SECRET_TIP = "הסיפור הפרטי של נועה על הבדידות"
 GOOD_TITLE = "קבוצה קבועה שמחזיקה אותי מדי שבוע"
-LIBRARY_NAME = "Synthetic card"
+LIBRARY_NAME = "Synthetic card"  # the card's title, as knowledge-service sends it
 SIMILAR = 0.9
 LEFT_TEXT = "tip on the left"
 CENTER_TEXT = "tip in the middle"
@@ -44,11 +44,21 @@ REASON_MAX_TOKENS = "max_tokens"
 REASON_PARSE = "parse_error"
 REASON_REFUSED = "refused"
 REASON_TIMEOUT = "timeout"
+REASON_INVALID = "invalid_answer"
+REASON_NO_TITLE = "no_title"
+SAME = "same"
+RELATED = "related"
+DIFFERENT = "different"
 NEW_IDEA_LABEL = "רעיון חדש → לחפש מחקר"
 ENDPOINT = "https://bedrock.test"  # a synthetic address for the timeout errors
 COPIED_TITLE = "מפגש קבוע: מגיעה לקבוצה הזאת"  # copies three words in a row from a tip
+DIGITS_TITLE = "קבוצה קבועה 3 פעמים בשבוע"
+TOO_LONG_TITLE = GOOD_TITLE + " בלי"  # seven words
 SUMMARY = "tips read: 3"
 SECRET_ERROR = "the private tip text went into the prompt"  # an error message: never shown
+HIGH_SCORE = 0.9  # a score in the high band: the library has the idea
+MIDDLE_SCORE = 0.62  # a score in the judge's band
+LOW_SCORE = 0.3  # a score in the low band: a new idea
 
 
 def tip(owner: int, similarity: float, text: str = TIP_TEXT) -> Any:
@@ -66,16 +76,29 @@ def group_of(*tips: Any) -> Any:
     return tips_report.Group(tips=list(tips))
 
 
-def hit(card_id: int | None, score: float) -> ResearchHit:
+def hit(card_id: int | None, score: float, title: str = LIBRARY_NAME) -> ResearchHit:
     return ResearchHit(
         id=1,
         card_id=card_id,
-        title=LIBRARY_NAME,
+        title=title,
         url=None,
         evidence_level="high",
         chunk_text="Synthetic finding",
         score=score,
     )
+
+
+def in_library_label(card: int) -> str:
+    return f"כבר בספרייה (כרטיס {card}: {LIBRARY_NAME})"
+
+
+def close_label(card: int) -> str:
+    return f"קרוב לכרטיס {card}: {LIBRARY_NAME}, לבדוק"
+
+
+def said(answer: str | None, failure: str = "") -> Any:
+    """What the judge answered: one word from the list, or the failure code."""
+    return tips_report.JudgeAnswer(answer=answer, failure=failure)
 
 
 class FakeTitler:
@@ -88,6 +111,21 @@ class FakeTitler:
 
     def title(self, tip_texts: list[str]) -> Any:
         self.calls.append(list(tip_texts))
+        return self._answer
+
+
+class FakeJudge:
+    """Stands in for the Haiku judge: answers with the scripted verdict, and records each call as
+    (group title, card title). A test that reaches the judge without a scripted answer fails, so an
+    unexpected judge call is never silent."""
+
+    def __init__(self, answer: Any = None) -> None:
+        self._answer = answer
+        self.calls: list[tuple[str, str]] = []
+
+    def verdict(self, group_title: str, card_title: str) -> Any:
+        self.calls.append((group_title, card_title))
+        assert self._answer is not None, "the judge was not expected to be asked"
         return self._answer
 
 
@@ -174,8 +212,8 @@ def test_users_are_shown_as_a_range(users: int, label: str):
     ("title", "tip_text", "reason"),
     [
         (GOOD_TITLE, TIP_TEXT, REASON_OK),
-        (GOOD_TITLE + " בלי", TIP_TEXT, REASON_LONG),
-        ("קבוצה קבועה 3 פעמים בשבוע", TIP_TEXT, REASON_DIGITS),
+        (TOO_LONG_TITLE, TIP_TEXT, REASON_LONG),
+        (DIGITS_TITLE, TIP_TEXT, REASON_DIGITS),
         (COPIED_TITLE, TIP_TEXT, REASON_COPIED),
         ("שייכות לקבוצה חדשה", "אני רוצה שייכות לקבוצה קבועה", REASON_OK),
         (COPIED_TITLE, "מגיעה לַקְּבוּצָה הַזֹּאת כל שבוע", REASON_COPIED),
@@ -205,6 +243,12 @@ def test_the_title_call_sends_the_tips():
     tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT])
     sent = client.calls[0]["messages"][0]["content"][0]["text"]
     assert TIP_TEXT in sent
+
+
+def test_the_title_call_has_room_for_a_hebrew_title():
+    client = FakeBedrock(reply=reply_with(GOOD_TITLE))
+    tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT])
+    assert client.calls[0]["inferenceConfig"]["maxTokens"] >= 200
 
 
 def test_the_title_is_read_without_its_quotes():
@@ -274,6 +318,11 @@ def test_a_reply_of_the_wrong_shape_is_a_parse_error(reply: Any):
     assert answer_for(reply).failure == REASON_PARSE
 
 
+def failure_of_call(error: Exception) -> str:
+    client = FakeBedrock(error=error)
+    return tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT]).failure
+
+
 @pytest.mark.parametrize(
     "error",
     [
@@ -292,11 +341,6 @@ def test_a_timeout_is_shown_as_a_timeout(error: Exception):
 
 def aws_error(code: str) -> ClientError:
     return ClientError({"Error": {"Code": code, "Message": SECRET_ERROR}}, "Converse")
-
-
-def failure_of_call(error: Exception) -> str:
-    client = FakeBedrock(error=error)
-    return tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT]).failure
 
 
 def test_an_aws_error_shows_its_class_and_its_code():
@@ -318,125 +362,76 @@ def test_an_aws_code_with_odd_characters_is_not_shown():
     assert failure_of_call(aws_error("Bad code\nwith text")) == "exception:ClientError"
 
 
-def test_a_refused_title_reason_is_the_failure_of_the_call():
-    titler = FakeTitler(None, failure="exception:ClientError/ValidationException")
-    row = tips_report.build_row(1, same_tips(), titler, FakeKnowledge(), 0.5)
-    assert row.reason == "exception:ClientError/ValidationException"
+# The judge call: the two titles only, no temperature, one word from the list. Any failure, or an
+# answer off the list, gives no answer.
 
 
-def test_a_refused_title_with_no_text_is_empty():
-    row = tips_report.build_row(1, same_tips(), FakeTitler(None), FakeKnowledge(), 0.5)
-    assert row.reason == REASON_EMPTY
+def judge_for(reply: Any) -> Any:
+    client = FakeBedrock(reply=reply)
+    return tips_report.BedrockJudge(client, model_id=MODEL).verdict(GOOD_TITLE, LIBRARY_NAME)
 
 
-def test_the_title_path_uses_the_threshold_it_is_given():
-    knowledge = FakeKnowledge()
-    knowledge.research = [hit(card_id=4, score=0.62)]
-    row = tips_report.build_row(1, same_tips(), FakeTitler(GOOD_TITLE), knowledge, 0.7)
-    assert row.library == NEW_IDEA_LABEL
+def test_the_judge_call_sends_no_temperature():
+    client = FakeBedrock(reply=stopped(SAME, "end_turn"))
+    tips_report.BedrockJudge(client, model_id=MODEL).verdict(GOOD_TITLE, LIBRARY_NAME)
+    assert "temperature" not in json.dumps(client.calls[0])
 
 
-def test_the_medoid_path_uses_the_threshold_it_is_given():
-    knowledge = FakeKnowledge()
-    knowledge.research = [hit(card_id=4, score=0.62)]
-    row = tips_report.build_row(1, trio(), FakeTitler(None), knowledge, 0.7)
-    assert row.library == NEW_IDEA_LABEL
+def test_the_judge_call_uses_the_chat_model():
+    client = FakeBedrock(reply=stopped(SAME, "end_turn"))
+    tips_report.BedrockJudge(client, model_id=MODEL).verdict(GOOD_TITLE, LIBRARY_NAME)
+    assert client.calls[0]["modelId"] == MODEL
 
 
-def test_the_medoid_path_is_a_new_idea_below_the_threshold():
-    knowledge = FakeKnowledge()
-    knowledge.research = [hit(card_id=4, score=0.45)]
-    row = tips_report.build_row(1, trio(), FakeTitler(None), knowledge, 0.5)
-    assert row.library == NEW_IDEA_LABEL
+@pytest.mark.parametrize(
+    ("said_text", "answer"),
+    [
+        (SAME, SAME),
+        (RELATED, RELATED),
+        (DIFFERENT, DIFFERENT),
+        ("Same.", SAME),
+        (' "different" ', DIFFERENT),
+    ],
+)
+def test_a_judge_answer_from_the_list_is_used(said_text: str, answer: str):
+    assert judge_for(stopped(said_text, "end_turn")).answer == answer
 
 
-# The rows: the manual fallback, the library label, and what the table shows.
+@pytest.mark.parametrize(
+    "said_text", ["maybe", "same, because the tips match", "כן", "same different"]
+)
+def test_a_judge_answer_off_the_list_is_invalid(said_text: str):
+    verdict = judge_for(stopped(said_text, "end_turn"))
+    assert (verdict.answer, verdict.failure) == (None, REASON_INVALID)
 
 
-def test_a_refused_title_gets_the_manual_label():
-    group = group_of(tip(1, 1.0), tip(2, SIMILAR), tip(3, SIMILAR))
-    row = tips_report.build_row(2, group, FakeTitler("קבוצה 3 פעמים"), FakeKnowledge(), 0.5)
-    assert row.title == "קבוצה 2 — לנסח ידנית"
+def test_an_empty_judge_reply_is_empty():
+    assert judge_for(stopped(' " ', "end_turn")).failure == REASON_EMPTY
 
 
-def test_a_refused_title_is_marked_manual():
-    group = group_of(tip(1, 1.0), tip(2, SIMILAR), tip(3, SIMILAR))
-    row = tips_report.build_row(1, group, FakeTitler("קבוצה 3 פעמים"), FakeKnowledge(), 0.5)
-    assert row.status == "manual"
+def test_a_judge_reply_cut_off_before_any_text_is_max_tokens():
+    assert judge_for(without_text("max_tokens")).failure == REASON_MAX_TOKENS
 
 
-def test_a_refused_title_is_checked_in_the_library_by_the_medoid_tip():
-    knowledge = FakeKnowledge()
-    tips_report.build_row(1, trio(), FakeTitler(None), knowledge, 0.5)
-    assert knowledge.searches[0][0] == CENTER_TEXT
+def test_a_refused_judge_reply_is_refused():
+    verdict = judge_for(stopped(SAME, "guardrail_intervened"))
+    assert (verdict.answer, verdict.failure) == (None, REASON_REFUSED)
 
 
-def test_a_good_title_is_marked_ok():
-    group = group_of(tip(1, 1.0), tip(2, SIMILAR), tip(3, SIMILAR))
-    row = tips_report.build_row(1, group, FakeTitler(GOOD_TITLE), FakeKnowledge(), 0.5)
-    assert row.status == "ok"
+@pytest.mark.parametrize(
+    ("error", "failure"),
+    [
+        (ReadTimeoutError(endpoint_url=ENDPOINT), REASON_TIMEOUT),
+        (RuntimeError(SECRET_ERROR), "exception:RuntimeError"),
+    ],
+)
+def test_a_judge_call_that_fails_gives_its_failure(error: Exception, failure: str):
+    client = FakeBedrock(error=error)
+    verdict = tips_report.BedrockJudge(client, model_id=MODEL).verdict(GOOD_TITLE, LIBRARY_NAME)
+    assert (verdict.answer, verdict.failure) == (None, failure)
 
 
-def test_a_good_title_is_searched_in_the_library_as_written():
-    knowledge = FakeKnowledge()
-    group = group_of(tip(1, 1.0), tip(2, SIMILAR), tip(3, SIMILAR))
-    tips_report.build_row(1, group, FakeTitler(GOOD_TITLE), knowledge, 0.5)
-    assert knowledge.searches[0][0] == GOOD_TITLE
-
-
-def test_a_title_the_library_matches_names_its_card():
-    knowledge = FakeKnowledge()
-    knowledge.research = [hit(card_id=4, score=0.62)]
-    group = group_of(tip(1, 1.0), tip(2, SIMILAR), tip(3, SIMILAR))
-    row = tips_report.build_row(1, group, FakeTitler(GOOD_TITLE), knowledge, 0.5)
-    assert row.library == "כבר בספרייה (כרטיס 4)"
-
-
-def test_a_title_below_the_library_threshold_is_a_new_idea():
-    knowledge = FakeKnowledge()
-    knowledge.research = [hit(card_id=4, score=0.41)]
-    group = group_of(tip(1, 1.0), tip(2, SIMILAR), tip(3, SIMILAR))
-    row = tips_report.build_row(1, group, FakeTitler(GOOD_TITLE), knowledge, 0.5)
-    assert row.library == "רעיון חדש → לחפש מחקר"
-
-
-def test_a_close_hit_without_a_card_is_not_a_library_match():
-    knowledge = FakeKnowledge()
-    knowledge.research = [hit(card_id=None, score=0.9)]
-    group = group_of(tip(1, 1.0), tip(2, SIMILAR), tip(3, SIMILAR))
-    row = tips_report.build_row(1, group, FakeTitler(GOOD_TITLE), knowledge, 0.5)
-    assert row.library == "רעיון חדש → לחפש מחקר"
-
-
-def test_an_unreachable_library_is_shown_as_not_checked():
-    knowledge = FakeKnowledge()
-    knowledge.fail_search(KnowledgeUnavailable("knowledge-service is down"))
-    group = group_of(tip(1, 1.0), tip(2, SIMILAR), tip(3, SIMILAR))
-    row = tips_report.build_row(1, group, FakeTitler(GOOD_TITLE), knowledge, 0.5)
-    assert row.library == "לא נבדק"
-
-
-def test_the_report_never_prints_tip_text():
-    group = group_of(
-        tip(1, 1.0, text=SECRET_TIP), tip(2, SIMILAR, text=SECRET_TIP), tip(3, SIMILAR)
-    )
-    rows = tips_report.build_rows([group], FakeTitler(GOOD_TITLE), FakeKnowledge(), 0.5)
-    assert SECRET_TIP not in tips_report.render(rows, SUMMARY)
-
-
-def test_each_group_gets_one_row_in_order():
-    groups = [
-        group_of(tip(1, 1.0), tip(2, SIMILAR), tip(3, SIMILAR)),
-        group_of(tip(4, 1.0), tip(5, SIMILAR), tip(6, SIMILAR)),
-    ]
-    rows = tips_report.build_rows(groups, FakeTitler(None), FakeKnowledge(), 0.5)
-    assert [row.title for row in rows] == [
-        "קבוצה 1 — לנסח ידנית",
-        "קבוצה 2 — לנסח ידנית",
-    ]
-
-
-# A refused title: the library is checked with the medoid tip, which is never printed.
+# The rows: the manual fallback, the title as the library query, and what the table shows.
 
 
 def trio() -> Any:
@@ -448,29 +443,213 @@ def trio() -> Any:
     )
 
 
+def copy_group() -> Any:
+    """Like trio, but its left tip is TIP_TEXT, so a title can copy words from it."""
+    return group_of(
+        tip_vec(1, [0.6, -0.8], text=TIP_TEXT),
+        tip_vec(2, [1.0, 0.0], text=CENTER_TEXT),
+        tip_vec(3, [0.6, 0.8], text=RIGHT_TEXT),
+    )
+
+
 def same_tips() -> Any:
     return group_of(tip(1, 1.0), tip(2, SIMILAR), tip(3, SIMILAR))
+
+
+def test_a_refused_title_reason_is_the_failure_of_the_call():
+    titler = FakeTitler(None, failure="exception:ClientError/ValidationException")
+    row = tips_report.build_row(1, same_tips(), titler, FakeKnowledge(), FakeJudge())
+    assert row.reason == "exception:ClientError/ValidationException"
+
+
+def test_a_refused_title_with_no_text_is_empty():
+    row = tips_report.build_row(1, same_tips(), FakeTitler(None), FakeKnowledge(), FakeJudge())
+    assert row.reason == REASON_EMPTY
+
+
+def test_a_refused_title_gets_the_manual_label():
+    group = group_of(tip(1, 1.0), tip(2, SIMILAR), tip(3, SIMILAR))
+    row = tips_report.build_row(2, group, FakeTitler(DIGITS_TITLE), FakeKnowledge(), FakeJudge())
+    assert row.title == "קבוצה 2 — לנסח ידנית"
+
+
+def test_a_refused_title_is_marked_manual():
+    group = group_of(tip(1, 1.0), tip(2, SIMILAR), tip(3, SIMILAR))
+    row = tips_report.build_row(1, group, FakeTitler(DIGITS_TITLE), FakeKnowledge(), FakeJudge())
+    assert row.status == "manual"
+
+
+@pytest.mark.parametrize("title", [COPIED_TITLE, DIGITS_TITLE, TOO_LONG_TITLE])
+def test_a_refused_title_is_searched_by_the_medoid_tip_never_the_title(title: str):
+    knowledge = FakeKnowledge()
+    tips_report.build_row(1, copy_group(), FakeTitler(title), knowledge, FakeJudge())
+    assert [query for query, _, _ in knowledge.searches] == [CENTER_TEXT]
+
+
+def test_a_title_that_failed_to_come_back_is_searched_by_the_medoid_tip():
+    knowledge = FakeKnowledge()
+    tips_report.build_row(1, trio(), FakeTitler(None), knowledge, FakeJudge())
+    assert [query for query, _, _ in knowledge.searches] == [CENTER_TEXT]
+
+
+def test_a_good_title_is_marked_ok():
+    group = group_of(tip(1, 1.0), tip(2, SIMILAR), tip(3, SIMILAR))
+    row = tips_report.build_row(1, group, FakeTitler(GOOD_TITLE), FakeKnowledge(), FakeJudge())
+    assert row.status == "ok"
+
+
+def test_a_good_title_is_the_only_library_query():
+    knowledge = FakeKnowledge()
+    tips_report.build_row(1, same_tips(), FakeTitler(GOOD_TITLE), knowledge, FakeJudge())
+    assert [query for query, _, _ in knowledge.searches] == [GOOD_TITLE]
+
+
+def test_each_group_gets_one_row_in_order():
+    groups = [
+        group_of(tip(1, 1.0), tip(2, SIMILAR), tip(3, SIMILAR)),
+        group_of(tip(4, 1.0), tip(5, SIMILAR), tip(6, SIMILAR)),
+    ]
+    rows = tips_report.build_rows(groups, FakeTitler(None), FakeKnowledge(), FakeJudge())
+    assert [row.title for row in rows] == [
+        "קבוצה 1 — לנסח ידנית",
+        "קבוצה 2 — לנסח ידנית",
+    ]
+
+
+def test_the_table_names_the_card_title_next_to_the_number():
+    knowledge = FakeKnowledge()
+    knowledge.research = [hit(card_id=4, score=HIGH_SCORE)]
+    row = tips_report.build_row(1, same_tips(), FakeTitler(GOOD_TITLE), knowledge, FakeJudge())
+    assert row.library == in_library_label(4)
+
+
+def test_the_report_never_prints_tip_text():
+    group = group_of(
+        tip(1, 1.0, text=SECRET_TIP), tip(2, SIMILAR, text=SECRET_TIP), tip(3, SIMILAR)
+    )
+    rows = tips_report.build_rows([group], FakeTitler(GOOD_TITLE), FakeKnowledge(), FakeJudge())
+    assert SECRET_TIP not in tips_report.render(rows, SUMMARY)
 
 
 def test_the_medoid_is_the_tip_closest_to_the_rest():
     assert tips_report.medoid_text(trio().tips) == CENTER_TEXT
 
 
-def test_a_refused_title_still_names_its_library_card():
-    knowledge = FakeKnowledge()
-    knowledge.research = [hit(card_id=4, score=0.62)]
-    row = tips_report.build_row(1, trio(), FakeTitler(None), knowledge, 0.5)
-    assert row.library == "כבר בספרייה (כרטיס 4)"
-
-
 def test_a_refused_title_never_prints_the_medoid_tip():
-    rows = tips_report.build_rows([trio()], FakeTitler(None), FakeKnowledge(), 0.5)
+    rows = tips_report.build_rows([trio()], FakeTitler(None), FakeKnowledge(), FakeJudge())
     assert CENTER_TEXT not in tips_report.render(rows, SUMMARY)
 
 
 def test_a_refused_title_reports_its_reason():
-    row = tips_report.build_row(1, same_tips(), FakeTitler(COPIED_TITLE), FakeKnowledge(), 0.5)
+    row = tips_report.build_row(
+        1, same_tips(), FakeTitler(COPIED_TITLE), FakeKnowledge(), FakeJudge()
+    )
     assert row.reason == REASON_COPIED
+
+
+# The library verdict: the bands, then the judge in between.
+
+
+@pytest.mark.parametrize("score", [HIGH_SCORE, 0.75])
+def test_a_score_in_the_high_band_is_in_the_library_without_a_judge(score: float):
+    knowledge = FakeKnowledge()
+    knowledge.research = [hit(card_id=4, score=score)]
+    judge = FakeJudge()
+    row = tips_report.build_row(1, same_tips(), FakeTitler(GOOD_TITLE), knowledge, judge)
+    assert (row.library, judge.calls) == (in_library_label(4), [])
+
+
+@pytest.mark.parametrize("score", [LOW_SCORE, 0.499])
+def test_a_score_in_the_low_band_is_a_new_idea_without_a_judge(score: float):
+    knowledge = FakeKnowledge()
+    knowledge.research = [hit(card_id=4, score=score)]
+    judge = FakeJudge()
+    row = tips_report.build_row(1, same_tips(), FakeTitler(GOOD_TITLE), knowledge, judge)
+    assert (row.library, judge.calls) == (NEW_IDEA_LABEL, [])
+
+
+def test_a_score_on_the_low_band_edge_is_judged():
+    knowledge = FakeKnowledge()
+    knowledge.research = [hit(card_id=4, score=0.50)]
+    judge = FakeJudge(said(DIFFERENT))
+    tips_report.build_row(1, same_tips(), FakeTitler(GOOD_TITLE), knowledge, judge)
+    assert judge.calls == [(GOOD_TITLE, LIBRARY_NAME)]
+
+
+@pytest.mark.parametrize(
+    ("answer", "label"),
+    [
+        (said(SAME), in_library_label(4)),
+        (said(DIFFERENT), NEW_IDEA_LABEL),
+        (said(RELATED), close_label(4)),
+        (said(None, REASON_INVALID), close_label(4)),
+        (said(None, REASON_TIMEOUT), close_label(4)),
+    ],
+)
+def test_the_judge_decides_a_score_in_the_middle_band(answer: Any, label: str):
+    knowledge = FakeKnowledge()
+    knowledge.research = [hit(card_id=4, score=MIDDLE_SCORE)]
+    row = tips_report.build_row(
+        1, same_tips(), FakeTitler(GOOD_TITLE), knowledge, FakeJudge(answer)
+    )
+    assert row.library == label
+
+
+def test_the_judge_compares_the_group_title_with_the_card_title():
+    knowledge = FakeKnowledge()
+    knowledge.research = [hit(card_id=4, score=MIDDLE_SCORE)]
+    judge = FakeJudge(said(RELATED))
+    tips_report.build_row(1, same_tips(), FakeTitler(GOOD_TITLE), knowledge, judge)
+    assert judge.calls == [(GOOD_TITLE, LIBRARY_NAME)]
+
+
+def test_a_group_with_no_usable_title_is_not_judged_and_is_close():
+    knowledge = FakeKnowledge()
+    knowledge.research = [hit(card_id=4, score=MIDDLE_SCORE)]
+    judge = FakeJudge()
+    row = tips_report.build_row(1, trio(), FakeTitler(None), knowledge, judge)
+    assert (row.library, judge.calls, row.check.judge) == (
+        close_label(4),
+        [],
+        REASON_NO_TITLE,
+    )
+
+
+def test_a_refused_title_still_names_its_library_card():
+    knowledge = FakeKnowledge()
+    knowledge.research = [hit(card_id=4, score=HIGH_SCORE)]
+    row = tips_report.build_row(1, trio(), FakeTitler(None), knowledge, FakeJudge())
+    assert row.library == in_library_label(4)
+
+
+def test_a_close_hit_without_a_card_is_not_a_library_match():
+    knowledge = FakeKnowledge()
+    knowledge.research = [hit(card_id=None, score=0.9)]
+    row = tips_report.build_row(1, same_tips(), FakeTitler(GOOD_TITLE), knowledge, FakeJudge())
+    assert row.library == NEW_IDEA_LABEL
+
+
+def test_an_unreachable_library_is_shown_as_not_checked():
+    knowledge = FakeKnowledge()
+    knowledge.fail_search(KnowledgeUnavailable("knowledge-service is down"))
+    row = tips_report.build_row(1, same_tips(), FakeTitler(GOOD_TITLE), knowledge, FakeJudge())
+    assert row.library == "לא נבדק"
+
+
+def test_the_judge_is_sent_the_two_titles_and_no_tip():
+    client = FakeBedrock(reply=stopped(SAME, "end_turn"))
+    group = group_of(
+        tip(1, 1.0, text=SECRET_TIP), tip(2, SIMILAR, text=OTHER_TIP_TEXT), tip(3, SIMILAR)
+    )
+    knowledge = FakeKnowledge()
+    knowledge.research = [hit(card_id=4, score=MIDDLE_SCORE)]
+    judge = tips_report.BedrockJudge(client, model_id=MODEL)
+    tips_report.build_row(1, group, FakeTitler(GOOD_TITLE), knowledge, judge)
+    sent = json.dumps(client.calls, ensure_ascii=False)
+    assert len(client.calls) == 1
+    assert GOOD_TITLE in sent
+    assert LIBRARY_NAME in sent
+    assert not any(text in sent for text in (SECRET_TIP, OTHER_TIP_TEXT, TIP_TEXT))
 
 
 # The similarity numbers, for the demo only. Hand-derived values: cosines of the vectors below.
@@ -534,63 +713,112 @@ def test_a_seeded_group_with_one_tip_has_no_spread():
     assert stats.within[tips_report.GROUP_A] is None
 
 
+# The demo diagnostics: reason codes, bands, judge answers and similarity numbers. Never tip text,
+# never a card title.
+
+
 def test_the_demo_diagnostics_give_the_title_reason_of_each_group():
-    rows = tips_report.build_rows([same_tips()], FakeTitler(COPIED_TITLE), FakeKnowledge(), 0.5)
+    rows = tips_report.build_rows(
+        [same_tips()], FakeTitler(COPIED_TITLE), FakeKnowledge(), FakeJudge()
+    )
     assert REASON_COPIED in tips_report.demo_diagnostics(rows, [])
 
 
 def test_the_demo_diagnostics_print_no_tip_text():
     tips = seeded_tips(tips_report.GROUP_A, [[1.0, 0.0], [0.6, 0.8], [1.0, 0.0], [0.6, 0.8]])
-    rows = tips_report.build_rows([trio()], FakeTitler(None), FakeKnowledge(), 0.5)
+    rows = tips_report.build_rows([trio()], FakeTitler(None), FakeKnowledge(), FakeJudge())
     output = tips_report.demo_diagnostics(rows, tips)
     assert not any(text in output for text in (seeded_texts(tips_report.GROUP_A)[0], CENTER_TEXT))
 
 
 def test_without_demo_the_report_has_no_diagnostics():
-    rows = tips_report.build_rows([same_tips()], FakeTitler(COPIED_TITLE), FakeKnowledge(), 0.5)
+    rows = tips_report.build_rows(
+        [same_tips()], FakeTitler(COPIED_TITLE), FakeKnowledge(), FakeJudge()
+    )
     output = tips_report.compose_report(rows, SUMMARY, [], demo=False)
     assert REASON_COPIED not in output
 
 
 def test_the_demo_report_adds_the_diagnostics():
-    rows = tips_report.build_rows([same_tips()], FakeTitler(COPIED_TITLE), FakeKnowledge(), 0.5)
+    rows = tips_report.build_rows(
+        [same_tips()], FakeTitler(COPIED_TITLE), FakeKnowledge(), FakeJudge()
+    )
     output = tips_report.compose_report(rows, SUMMARY, [], demo=True)
     assert REASON_COPIED in output
 
 
-def test_the_demo_diagnostics_give_each_groups_library_score_and_threshold():
+def test_the_demo_diagnostics_give_the_band_and_score_of_a_high_match():
     knowledge = FakeKnowledge()
-    knowledge.research = [hit(card_id=25, score=0.523)]
-    rows = tips_report.build_rows([same_tips()], FakeTitler(GOOD_TITLE), knowledge, 0.5)
+    knowledge.research = [hit(card_id=25, score=0.8)]
+    rows = tips_report.build_rows([same_tips()], FakeTitler(GOOD_TITLE), knowledge, FakeJudge())
     output = tips_report.demo_diagnostics(rows, [])
-    assert "library check, group 1 (title): best card 25, score 0.523, threshold 0.500" in output
+    assert (
+        "library check, group 1 (title): best card 25, score 0.800, band high, judge not asked"
+        in output
+    )
 
 
-def test_the_demo_diagnostics_say_the_medoid_tip_was_the_library_query():
+def test_the_demo_diagnostics_give_the_judge_answer_in_the_middle_band():
+    knowledge = FakeKnowledge()
+    knowledge.research = [hit(card_id=25, score=MIDDLE_SCORE)]
+    judge = FakeJudge(said(RELATED))
+    rows = tips_report.build_rows([same_tips()], FakeTitler(GOOD_TITLE), knowledge, judge)
+    output = tips_report.demo_diagnostics(rows, [])
+    assert (
+        "library check, group 1 (title): best card 25, score 0.620, band middle, judge related"
+        in output
+    )
+
+
+def test_the_demo_diagnostics_give_the_failure_code_of_a_judge_that_was_not_asked():
     knowledge = FakeKnowledge()
     knowledge.research = [hit(card_id=25, score=0.523)]
-    rows = tips_report.build_rows([trio()], FakeTitler(None), knowledge, 0.5)
+    rows = tips_report.build_rows([trio()], FakeTitler(None), knowledge, FakeJudge())
     output = tips_report.demo_diagnostics(rows, [])
-    assert "library check, group 1 (medoid tip): best card 25, score 0.523" in output
+    assert (
+        "library check, group 1 (medoid tip): best card 25, score 0.523, band middle, "
+        "judge no_title" in output
+    )
+
+
+def test_the_demo_diagnostics_give_an_answer_off_the_list_as_invalid():
+    knowledge = FakeKnowledge()
+    knowledge.research = [hit(card_id=25, score=MIDDLE_SCORE)]
+    judge = FakeJudge(said(None, REASON_INVALID))
+    rows = tips_report.build_rows([same_tips()], FakeTitler(GOOD_TITLE), knowledge, judge)
+    assert "judge invalid_answer" in tips_report.demo_diagnostics(rows, [])
+
+
+def test_the_demo_diagnostics_state_the_library_bands():
+    output = tips_report.demo_diagnostics([], [])
+    assert (
+        "library bands: new idea below 0.500, in the library at or above 0.750, judged in between"
+        in output
+    )
 
 
 def test_an_unreachable_library_is_shown_in_the_diagnostics():
     knowledge = FakeKnowledge()
     knowledge.fail_search(KnowledgeUnavailable("knowledge-service is down"))
-    rows = tips_report.build_rows([same_tips()], FakeTitler(GOOD_TITLE), knowledge, 0.5)
+    rows = tips_report.build_rows([same_tips()], FakeTitler(GOOD_TITLE), knowledge, FakeJudge())
     output = tips_report.demo_diagnostics(rows, [])
-    assert "library check, group 1 (title): library not reached, threshold 0.500" in output
+    assert "library check, group 1 (title): library not reached" in output
 
 
 def test_the_demo_diagnostics_never_print_the_card_title():
     knowledge = FakeKnowledge()
-    knowledge.research = [hit(card_id=25, score=0.523)]
-    rows = tips_report.build_rows([same_tips()], FakeTitler(GOOD_TITLE), knowledge, 0.5)
+    knowledge.research = [hit(card_id=25, score=MIDDLE_SCORE)]
+    rows = tips_report.build_rows(
+        [same_tips()], FakeTitler(GOOD_TITLE), knowledge, FakeJudge(said(RELATED))
+    )
     assert LIBRARY_NAME not in tips_report.demo_diagnostics(rows, [])
+    assert LIBRARY_NAME in tips_report.render(rows, SUMMARY)
 
 
-def test_without_demo_the_report_has_no_library_scores():
+def test_without_demo_the_report_has_no_library_bands_or_scores():
     knowledge = FakeKnowledge()
-    knowledge.research = [hit(card_id=25, score=0.523)]
-    rows = tips_report.build_rows([same_tips()], FakeTitler(GOOD_TITLE), knowledge, 0.5)
-    assert "threshold" not in tips_report.compose_report(rows, SUMMARY, [], demo=False)
+    knowledge.research = [hit(card_id=25, score=HIGH_SCORE)]
+    rows = tips_report.build_rows([same_tips()], FakeTitler(GOOD_TITLE), knowledge, FakeJudge())
+    output = tips_report.compose_report(rows, SUMMARY, [], demo=False)
+    assert "band" not in output
+    assert "best card" not in output
