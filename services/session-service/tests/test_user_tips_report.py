@@ -647,7 +647,8 @@ def test_the_judge_is_sent_the_two_titles_and_no_tip():
     tips_report.build_row(1, group, FakeTitler(GOOD_TITLE), knowledge, judge)
     sent = json.dumps(client.calls, ensure_ascii=False)
     assert len(client.calls) == 1
-    assert GOOD_TITLE in sent and LIBRARY_NAME in sent
+    assert GOOD_TITLE in sent
+    assert LIBRARY_NAME in sent
     assert not any(text in sent for text in (SECRET_TIP, OTHER_TIP_TEXT, TIP_TEXT))
 
 
@@ -819,4 +820,5 @@ def test_without_demo_the_report_has_no_library_bands_or_scores():
     knowledge.research = [hit(card_id=25, score=HIGH_SCORE)]
     rows = tips_report.build_rows([same_tips()], FakeTitler(GOOD_TITLE), knowledge, FakeJudge())
     output = tips_report.compose_report(rows, SUMMARY, [], demo=False)
-    assert "band" not in output and "best card" not in output
+    assert "band" not in output
+    assert "best card" not in output
