@@ -7,11 +7,14 @@ Reads the memories a user gave in their own words ("from you", app/memories.py),
 a deleted memory is gone, so it is not counted. Tips are grouped by their stored embedding vectors
 (no new embedding call). A group is shown only when at least MIN_USERS different users wrote a tip
 in it: one user saying it three times does not count. Each shown group gets one general Hebrew
-title from Haiku, checked in code, and then a library check through knowledge-service.
+title from Haiku, checked in code, and then a library check through knowledge-service. A refused
+title gets the manual label, and its library check uses the group's medoid tip instead (never
+printed).
 
-Nothing is written to files, logs or Langfuse, and no tip text is printed: only counts, titles and
-labels. Without --demo, the memories of synthetic users are left out. With --demo, synthetic users
-(is_synthetic, *.test addresses, fixed ids) get synthetic tips first, and both are removed again
+Nothing is written to files, logs or Langfuse, and no tip text is printed: only counts, titles,
+labels and, with --demo, reason codes and similarity numbers. Without --demo, the memories of
+synthetic users are left out. With --demo, synthetic users (is_synthetic, *.test addresses, fixed
+ids) get synthetic tips first, and both are removed again
 after the run, even when the run fails.
 
 The working directory in the container is /app, where the image has it.
@@ -19,9 +22,11 @@ The working directory in the container is /app, where the image has it.
 
 from __future__ import annotations
 
+import itertools
 import math
 import os
 import re
+import statistics
 import sys
 import unicodedata
 import uuid
@@ -45,9 +50,9 @@ from app.settings import Settings
 from app.terms import TERMS_VERSION
 
 DEMO_FLAG = "--demo"
-# Design default: two tips count as one idea at a cosine similarity of this or more. Chosen with
-# the synthetic test vectors (paraphrases above, unrelated tips below); a person checks it on the
-# real tips before the report is used for anything.
+# Two tips count as one idea at a cosine similarity of this or more. A design default: the --demo
+# diagnostics print the similarity numbers of the synthetic groups, and a person sets this from
+# those numbers, then checks it on the real tips, before the report is used for anything.
 TIP_SIMILARITY = 0.7
 MIN_USERS = 3
 USER_BANDS = ((5, "3–5"), (10, "6–10"))  # up to 5, then up to 10; 6–10 includes 10
@@ -59,11 +64,16 @@ LIBRARY_K = 3
 LIBRARY_USER = "00000000-0000-0000-0000-000000000000"
 STATUS_OK = "ok"
 STATUS_MANUAL = "manual"
+# Why a title is refused, as a code: shown in the --demo diagnostics only.
+REASON_OK = "ok"
+REASON_HAIKU = "haiku_error"  # no usable title: the call failed, or the reply was empty
+REASON_LONG = "too_long"
+REASON_DIGITS = "digits"
+REASON_COPIED = "copied_words"
 MANUAL_TITLE = "קבוצה {number} — לנסח ידנית"
 IN_LIBRARY = "כבר בספרייה (כרטיס {card})"
 NEW_IDEA = "רעיון חדש → לחפש מחקר"
 NOT_CHECKED = "לא נבדק"
-NOTHING = "—"
 COLUMNS = ("status", "title", "users", "library")
 QUOTES = " \"'«»“”„״׳`"
 SECRET_HINTS = ("PASSWORD", "SECRET", "TOKEN", "KEY", "URL")
@@ -89,6 +99,24 @@ DEMO_TIPS: tuple[tuple[int, str], ...] = (
     (8, "לקום בבוקר וללכת לריצה של כמה דקות"),
 )
 DEMO_NUMBERS = tuple(sorted({number for number, _ in DEMO_TIPS}))
+# The seeded groups for the --demo diagnostics: users 1 to 4 share one idea (group A), users 5 to
+# 7 another (group B). User 8 repeats a tip: one user is no group, so user 8 has none.
+GROUP_A = "A"
+GROUP_B = "B"
+SEEDED_GROUP_OF_USER: dict[int, str] = {
+    1: GROUP_A,
+    2: GROUP_A,
+    3: GROUP_A,
+    4: GROUP_A,
+    5: GROUP_B,
+    6: GROUP_B,
+    7: GROUP_B,
+}
+SEEDED_GROUP_OF_TEXT: dict[str, str] = {
+    text: SEEDED_GROUP_OF_USER[number]
+    for number, text in DEMO_TIPS
+    if number in SEEDED_GROUP_OF_USER
+}
 DEMO_BIRTH_YEAR = 1995
 UNUSABLE_HASH = "synthetic-no-login"  # never checks against any password: the account cannot log in
 
@@ -123,6 +151,7 @@ class Row:
     title: str
     users: str
     library: str
+    reason: str  # why the title was refused, or REASON_OK: a code, shown in the demo only
 
 
 def scrub(text_: str) -> str:
@@ -189,14 +218,26 @@ def trigrams(tokens: list[str]) -> set[tuple[str, ...]]:
     return {tuple(tokens[start : start + 3]) for start in range(len(tokens) - 2)}
 
 
-def is_valid_title(title: str, tip_texts: Sequence[str]) -> bool:
-    """At most TITLE_MAX_WORDS words, no digit, and no three words in a row that a tip has."""
-    if not 0 < len(title.split()) <= TITLE_MAX_WORDS:
-        return False
+def title_reason(title: str | None, tip_texts: Sequence[str]) -> str:
+    """Why a title is refused, as a code: haiku_error (no usable title), too_long (more than
+    TITLE_MAX_WORDS words), digits, copied_words (three words in a row that a tip has), or ok."""
+    if title is None or not title.strip():
+        return REASON_HAIKU
+    if len(title.split()) > TITLE_MAX_WORDS:
+        return REASON_LONG
     if any(char.isdigit() for char in title):
-        return False
+        return REASON_DIGITS
     tip_grams = set().union(*(trigrams(words(text_)) for text_ in tip_texts))
-    return not (tip_grams & trigrams(words(title)))
+    if tip_grams & trigrams(words(title)):
+        return REASON_COPIED
+    return REASON_OK
+
+
+def medoid_text(tips: Sequence[Tip]) -> str:
+    """The text of the tip closest to the others in its group: its cosines add up to the most."""
+    vectors = [unit(tip.vector) for tip in tips]
+    closeness = [sum(math.sumprod(vector, other) for other in vectors) for vector in vectors]
+    return tips[closeness.index(max(closeness))].text
 
 
 def _tips_block(tip_texts: Sequence[str]) -> str:
@@ -229,6 +270,99 @@ class BedrockTitleWriter:
             return None
 
 
+# The similarity numbers, for the --demo diagnostics only
+
+
+@dataclass(frozen=True)
+class Spread:
+    low: float
+    median: float
+    high: float
+
+
+@dataclass(frozen=True)
+class DemoStats:
+    within: dict[str, Spread | None]  # the similarity of the pairs inside each seeded group
+    across: Spread | None  # the similarity of every tip of group A with every tip of group B
+    suggested: float | None  # the midpoint of the highest across and the lowest within
+
+
+def within_similarities(tips: Sequence[Tip]) -> list[float]:
+    vectors = [unit(tip.vector) for tip in tips]
+    return [math.sumprod(first, second) for first, second in itertools.combinations(vectors, 2)]
+
+
+def across_similarities(first: Sequence[Tip], second: Sequence[Tip]) -> list[float]:
+    return [math.sumprod(unit(one.vector), unit(other.vector)) for one in first for other in second]
+
+
+def spread(values: Sequence[float]) -> Spread | None:
+    if not values:
+        return None
+    return Spread(low=min(values), median=statistics.median(values), high=max(values))
+
+
+def suggest_threshold(max_across: float | None, min_within: float | None) -> float | None:
+    if max_across is None or min_within is None:
+        return None
+    return (max_across + min_within) / 2
+
+
+def demo_stats(tips: Sequence[Tip]) -> DemoStats:
+    """The stats of the two seeded groups. Tips of any other text (real users, the repeat) are
+    left out."""
+    buckets: dict[str, list[Tip]] = {GROUP_A: [], GROUP_B: []}
+    for tip in tips:
+        group = SEEDED_GROUP_OF_TEXT.get(tip.text)
+        if group is not None:
+            buckets[group].append(tip)
+    within = {group: spread(within_similarities(members)) for group, members in buckets.items()}
+    across = spread(across_similarities(buckets[GROUP_A], buckets[GROUP_B]))
+    lows = [found.low for found in within.values() if found is not None]
+    max_across = None if across is None else across.high
+    suggested = suggest_threshold(max_across, min(lows, default=None))
+    return DemoStats(within=within, across=across, suggested=suggested)
+
+
+def _number(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.3f}"
+
+
+def _spread_text(found: Spread | None) -> str:
+    if found is None:
+        return "no pairs"
+    return f"min {_number(found.low)}, median {_number(found.median)}, max {_number(found.high)}"
+
+
+def reason_lines(rows: Sequence[Row]) -> list[str]:
+    return [f"title reason, group {number}: {row.reason}" for number, row in enumerate(rows, 1)]
+
+
+def stats_lines(stats: DemoStats) -> list[str]:
+    max_across = None if stats.across is None else stats.across.high
+    lines = [
+        f"similarity within group {group}: {_spread_text(found)}"
+        for group, found in stats.within.items()
+    ]
+    lines.append(f"max similarity across groups {GROUP_A} and {GROUP_B}: {_number(max_across)}")
+    suggested = f"suggested threshold: {_number(stats.suggested)}"
+    lines.append(f"{suggested} (midpoint of the highest across and the lowest within)")
+    return lines
+
+
+def demo_diagnostics(rows: Sequence[Row], tips: Sequence[Tip]) -> str:
+    """Reason codes and similarity numbers, never tip text. Synthetic data only."""
+    header = "demo diagnostics (synthetic data only)"
+    return "\n".join([header, *reason_lines(rows), *stats_lines(demo_stats(tips))])
+
+
+def compose_report(rows: Sequence[Row], summary: str, tips: Sequence[Tip], *, demo: bool) -> str:
+    text_ = render(rows, summary)
+    if not demo:
+        return text_
+    return "\n\n".join([text_, demo_diagnostics(rows, tips)])
+
+
 # The library check and the rows
 
 
@@ -241,9 +375,9 @@ def library_label(hits: Sequence[ResearchHit], threshold: float) -> str:
     return IN_LIBRARY.format(card=best.card_id)
 
 
-def check_library(library: Library, title: str, threshold: float) -> str:
+def check_library(library: Library, query: str, threshold: float) -> str:
     try:
-        hits = library.search(title, LIBRARY_K, LIBRARY_USER)
+        hits = library.search(query, LIBRARY_K, LIBRARY_USER)
     except KnowledgeUnavailable:
         return NOT_CHECKED
     return library_label(hits, threshold)
@@ -255,9 +389,12 @@ def build_row(
     texts = [tip.text for tip in group.tips]
     users = users_range(group.users)
     title = titler.title(texts)
-    if title is None or not is_valid_title(title, texts):
-        return Row(STATUS_MANUAL, MANUAL_TITLE.format(number=number), users, NOTHING)
-    return Row(STATUS_OK, title, users, check_library(library, title, threshold))
+    reason = title_reason(title, texts)
+    if title is None or reason != REASON_OK:
+        # The library search takes text only, so it uses the medoid tip. The text is never printed.
+        label = check_library(library, medoid_text(group.tips), threshold)
+        return Row(STATUS_MANUAL, MANUAL_TITLE.format(number=number), users, label, reason)
+    return Row(STATUS_OK, title, users, check_library(library, title, threshold), reason)
 
 
 def build_rows(
@@ -352,8 +489,9 @@ def clean_demo(engine: Engine, memories: MemoryService) -> None:
 # The run
 
 
-def build_report(engine: Engine, settings: Settings, *, include_synthetic: bool) -> str:
-    tips = fetch_tips(engine, settings.embed_model_id, include_synthetic=include_synthetic)
+def build_report(engine: Engine, settings: Settings, *, demo: bool) -> str:
+    """With demo, the synthetic users count and the diagnostics are added; without it, neither."""
+    tips = fetch_tips(engine, settings.embed_model_id, include_synthetic=demo)
     groups = kept_groups(tips, TIP_SIMILARITY)
     client = bedrock_runtime_client(settings.aws_region, settings.llm_timeout_s)
     titler = BedrockTitleWriter(client, model_id=settings.chat_model_id)
@@ -361,7 +499,7 @@ def build_report(engine: Engine, settings: Settings, *, include_synthetic: bool)
     rows = build_rows(groups, titler, library, settings.research_min_relevance)
     owners = len({tip.owner for tip in tips})
     summary = f"tips read: {len(tips)} from {owners} users; groups kept: {len(groups)}"
-    return render(rows, summary)
+    return compose_report(rows, summary, tips, demo=demo)
 
 
 def run_demo(engine: Engine, settings: Settings) -> str:
@@ -371,7 +509,7 @@ def run_demo(engine: Engine, settings: Settings) -> str:
         clean_demo(engine, memories)
         try:
             seed_demo(engine, memories, utc_now())
-            return build_report(engine, settings, include_synthetic=True)
+            return build_report(engine, settings, demo=True)
         finally:
             clean_demo(engine, memories)
 
@@ -383,7 +521,7 @@ def main(argv: Sequence[str]) -> int:
         if DEMO_FLAG in argv:
             output = run_demo(engine, settings)
         else:
-            output = build_report(engine, settings, include_synthetic=False)
+            output = build_report(engine, settings, demo=False)
         print(output)
         return 0
     except Exception as exc:  # the message is scrubbed; the traceback is not printed

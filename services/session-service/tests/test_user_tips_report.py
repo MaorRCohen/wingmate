@@ -30,6 +30,16 @@ SECRET_TIP = "הסיפור הפרטי של נועה על הבדידות"
 GOOD_TITLE = "קבוצה קבועה שמחזיקה אותי מדי שבוע"
 LIBRARY_NAME = "Synthetic card"
 SIMILAR = 0.9
+LEFT_TEXT = "tip on the left"
+CENTER_TEXT = "tip in the middle"
+RIGHT_TEXT = "tip on the right"
+REASON_OK = "ok"
+REASON_HAIKU = "haiku_error"
+REASON_LONG = "too_long"
+REASON_DIGITS = "digits"
+REASON_COPIED = "copied_words"
+COPIED_TITLE = "מפגש קבוע: מגיעה לקבוצה הזאת"  # copies three words in a row from a tip
+SUMMARY = "tips read: 3"
 
 
 def tip(owner: int, similarity: float, text: str = TIP_TEXT) -> Any:
@@ -39,8 +49,8 @@ def tip(owner: int, similarity: float, text: str = TIP_TEXT) -> Any:
     )
 
 
-def tip_vec(owner: int, vector: list[float]) -> Any:
-    return tips_report.Tip(owner=owner, text=TIP_TEXT, vector=vector)
+def tip_vec(owner: int, vector: list[float], text: str = TIP_TEXT) -> Any:
+    return tips_report.Tip(owner=owner, text=text, vector=vector)
 
 
 def group_of(*tips: Any) -> Any:
@@ -146,37 +156,26 @@ def test_users_are_shown_as_a_range(users: int, label: str):
     assert tips_report.users_range(users) == label
 
 
-# The title checks: at most six words, no digit, and no three words in a row copied from a tip.
+# The title reason: a code for why a title is refused, or "ok" when it is used.
+# At most six words, no digit, no three words in a row copied from a tip; no usable title is
+# haiku_error.
 
 
-def test_a_title_of_six_words_is_accepted():
-    assert tips_report.is_valid_title(GOOD_TITLE, [TIP_TEXT])
-
-
-def test_a_title_of_seven_words_is_refused():
-    assert not tips_report.is_valid_title(GOOD_TITLE + " בלי", [TIP_TEXT])
-
-
-def test_a_title_with_a_digit_is_refused():
-    assert not tips_report.is_valid_title("קבוצה קבועה 3 פעמים בשבוע", [TIP_TEXT])
-
-
-def test_three_words_in_a_row_copied_from_a_tip_are_refused():
-    assert not tips_report.is_valid_title("מפגש קבוע: מגיעה לקבוצה הזאת", [TIP_TEXT])
-
-
-def test_two_words_copied_from_a_tip_are_accepted():
-    tip_text = "אני רוצה שייכות לקבוצה קבועה"
-    assert tips_report.is_valid_title("שייכות לקבוצה חדשה", [tip_text])
-
-
-def test_niqqud_does_not_hide_a_copied_phrase():
-    niqqud_tip = "מגיעה לַקְּבוּצָה הַזֹּאת כל שבוע"
-    assert not tips_report.is_valid_title("מפגש קבוע: מגיעה לקבוצה הזאת", [niqqud_tip])
-
-
-def test_an_empty_title_is_refused():
-    assert not tips_report.is_valid_title("   ", [TIP_TEXT])
+@pytest.mark.parametrize(
+    ("title", "tip_text", "reason"),
+    [
+        (GOOD_TITLE, TIP_TEXT, REASON_OK),
+        (GOOD_TITLE + " בלי", TIP_TEXT, REASON_LONG),
+        ("קבוצה קבועה 3 פעמים בשבוע", TIP_TEXT, REASON_DIGITS),
+        (COPIED_TITLE, TIP_TEXT, REASON_COPIED),
+        ("שייכות לקבוצה חדשה", "אני רוצה שייכות לקבוצה קבועה", REASON_OK),
+        (COPIED_TITLE, "מגיעה לַקְּבוּצָה הַזֹּאת כל שבוע", REASON_COPIED),
+        ("   ", TIP_TEXT, REASON_HAIKU),
+        (None, TIP_TEXT, REASON_HAIKU),
+    ],
+)
+def test_title_reason(title: str | None, tip_text: str, reason: str):
+    assert tips_report.title_reason(title, [tip_text]) == reason
 
 
 # The Haiku title call: no temperature, quotes removed, any failure is no title.
@@ -231,11 +230,10 @@ def test_a_refused_title_is_marked_manual():
     assert row.status == "manual"
 
 
-def test_a_refused_title_is_not_searched_in_the_library():
+def test_a_refused_title_is_checked_in_the_library_by_the_medoid_tip():
     knowledge = FakeKnowledge()
-    group = group_of(tip(1, 1.0), tip(2, SIMILAR), tip(3, SIMILAR))
-    tips_report.build_row(1, group, FakeTitler(None), knowledge, 0.5)
-    assert knowledge.searches == []
+    tips_report.build_row(1, trio(), FakeTitler(None), knowledge, 0.5)
+    assert knowledge.searches[0][0] == CENTER_TEXT
 
 
 def test_a_good_title_is_marked_ok():
@@ -288,7 +286,7 @@ def test_the_report_never_prints_tip_text():
         tip(1, 1.0, text=SECRET_TIP), tip(2, SIMILAR, text=SECRET_TIP), tip(3, SIMILAR)
     )
     rows = tips_report.build_rows([group], FakeTitler(GOOD_TITLE), FakeKnowledge(), 0.5)
-    assert SECRET_TIP not in tips_report.render(rows, "tips read: 3")
+    assert SECRET_TIP not in tips_report.render(rows, SUMMARY)
 
 
 def test_each_group_gets_one_row_in_order():
@@ -301,3 +299,125 @@ def test_each_group_gets_one_row_in_order():
         "קבוצה 1 — לנסח ידנית",
         "קבוצה 2 — לנסח ידנית",
     ]
+
+
+# A refused title: the library is checked with the medoid tip, which is never printed.
+
+
+def trio() -> Any:
+    """Three users; the middle tip is the closest to the other two, so it is the medoid."""
+    return group_of(
+        tip_vec(1, [0.6, -0.8], text=LEFT_TEXT),
+        tip_vec(2, [1.0, 0.0], text=CENTER_TEXT),
+        tip_vec(3, [0.6, 0.8], text=RIGHT_TEXT),
+    )
+
+
+def same_tips() -> Any:
+    return group_of(tip(1, 1.0), tip(2, SIMILAR), tip(3, SIMILAR))
+
+
+def test_the_medoid_is_the_tip_closest_to_the_rest():
+    assert tips_report.medoid_text(trio().tips) == CENTER_TEXT
+
+
+def test_a_refused_title_still_names_its_library_card():
+    knowledge = FakeKnowledge()
+    knowledge.research = [hit(card_id=4, score=0.62)]
+    row = tips_report.build_row(1, trio(), FakeTitler(None), knowledge, 0.5)
+    assert row.library == "כבר בספרייה (כרטיס 4)"
+
+
+def test_a_refused_title_never_prints_the_medoid_tip():
+    rows = tips_report.build_rows([trio()], FakeTitler(None), FakeKnowledge(), 0.5)
+    assert CENTER_TEXT not in tips_report.render(rows, SUMMARY)
+
+
+def test_a_refused_title_reports_its_reason():
+    row = tips_report.build_row(1, same_tips(), FakeTitler(COPIED_TITLE), FakeKnowledge(), 0.5)
+    assert row.reason == REASON_COPIED
+
+
+# The similarity numbers, for the demo only. Hand-derived values: cosines of the vectors below.
+
+
+def test_within_similarities_are_the_cosine_of_each_pair():
+    tips = [tip_vec(1, [3.0, 0.0]), tip_vec(2, [3.0, 4.0])]
+    assert tips_report.within_similarities(tips) == pytest.approx([0.6])
+
+
+def test_across_similarities_pair_each_tip_with_each_tip_of_the_other_group():
+    first = [tip_vec(1, [1.0, 0.0])]
+    second = [tip_vec(2, [0.0, 1.0]), tip_vec(3, [3.0, 4.0])]
+    assert sorted(tips_report.across_similarities(first, second)) == pytest.approx([0.0, 0.6])
+
+
+def test_a_spread_gives_the_low_median_and_high():
+    assert tips_report.spread([0.2, 0.9, 0.5]) == tips_report.Spread(low=0.2, median=0.5, high=0.9)
+
+
+def test_a_spread_of_no_values_is_none():
+    assert tips_report.spread([]) is None
+
+
+def test_the_suggested_threshold_is_the_midpoint_of_the_two_sides():
+    assert tips_report.suggest_threshold(0.5, 0.8) == pytest.approx(0.65)
+
+
+def test_no_threshold_is_suggested_without_both_sides():
+    assert tips_report.suggest_threshold(None, 0.8) is None
+
+
+def seeded_texts(group: str | None) -> list[str]:
+    """The demo's tip texts of one seeded group; None is the one user who repeats a tip."""
+    return [
+        text
+        for number, text in tips_report.DEMO_TIPS
+        if tips_report.SEEDED_GROUP_OF_USER.get(number) == group
+    ]
+
+
+def seeded_tips(group: str | None, vectors: list[list[float]]) -> list[Any]:
+    texts = seeded_texts(group)
+    return [
+        tip_vec(owner, vector, text=text)
+        for owner, (vector, text) in enumerate(zip(vectors, texts, strict=False), start=1)
+    ]
+
+
+def test_the_demo_stats_read_only_the_seeded_groups():
+    tips = (
+        seeded_tips(tips_report.GROUP_A, [[1.0, 0.0], [0.6, 0.8], [1.0, 0.0], [0.6, 0.8]])
+        + seeded_tips(tips_report.GROUP_B, [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]])
+        + seeded_tips(None, [[-1.0, 0.0]])
+    )
+    assert tips_report.demo_stats(tips).suggested == pytest.approx(0.7)
+
+
+def test_a_seeded_group_with_one_tip_has_no_spread():
+    stats = tips_report.demo_stats(seeded_tips(tips_report.GROUP_A, [[1.0, 0.0]]))
+    assert stats.within[tips_report.GROUP_A] is None
+
+
+def test_the_demo_diagnostics_give_the_title_reason_of_each_group():
+    rows = tips_report.build_rows([same_tips()], FakeTitler(COPIED_TITLE), FakeKnowledge(), 0.5)
+    assert REASON_COPIED in tips_report.demo_diagnostics(rows, [])
+
+
+def test_the_demo_diagnostics_print_no_tip_text():
+    tips = seeded_tips(tips_report.GROUP_A, [[1.0, 0.0], [0.6, 0.8], [1.0, 0.0], [0.6, 0.8]])
+    rows = tips_report.build_rows([trio()], FakeTitler(None), FakeKnowledge(), 0.5)
+    output = tips_report.demo_diagnostics(rows, tips)
+    assert not any(text in output for text in (seeded_texts(tips_report.GROUP_A)[0], CENTER_TEXT))
+
+
+def test_without_demo_the_report_has_no_diagnostics():
+    rows = tips_report.build_rows([same_tips()], FakeTitler(COPIED_TITLE), FakeKnowledge(), 0.5)
+    output = tips_report.compose_report(rows, SUMMARY, [], demo=False)
+    assert REASON_COPIED not in output
+
+
+def test_the_demo_report_adds_the_diagnostics():
+    rows = tips_report.build_rows([same_tips()], FakeTitler(COPIED_TITLE), FakeKnowledge(), 0.5)
+    output = tips_report.compose_report(rows, SUMMARY, [], demo=True)
+    assert REASON_COPIED in output
