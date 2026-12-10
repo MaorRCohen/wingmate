@@ -191,7 +191,7 @@ The script is run in the container by a person: `scripts/user_tips_report.py`, w
 
 | AI suggested | I decided | Why |
 |---|---|---|
-| Group by a similarity threshold, with the value left open | `TIP_SIMILARITY` = 0.7 on the stored vectors (unit length, dot product). Picked with the synthetic vectors: paraphrases at 0.9 join, unrelated tips at 0.2 stay apart. Not measured on real Cohere vectors | no network here, so the real range is unknown; a person checks the value on the real tips before the report is used |
+| Group by a similarity threshold, with the value left open | `TIP_SIMILARITY` = 0.72 on the stored vectors (unit length, dot product). Picked with the synthetic vectors: paraphrases at 0.9 join, unrelated tips at 0.2 stay apart. Not measured on real Cohere vectors | no network here, so the real range is unknown; a person checks the value on the real tips before the report is used. 10.12 EC2 --demo run: min within 0.730, max across 0.710; recheck on real data |
 | Ranges "3–5 / 6–10 / 10+" | 3–5 and 6–10 include their top number; "10+" means 11 and up | "6–10" and "10+" would both claim 10 users |
 | Clustering by single linkage (any chain of close tips) | Greedy: a tip joins the first group whose first tip it is close to, or starts one | single linkage can chain unrelated tips into one big group; the query fixes the order, so a run is repeatable |
 | Read each user id into Python and count there | The owner is a number from `dense_rank()` in SQL; no user id reaches Python | the plan says user ids are never kept; the counting needs only "same owner or not" |
