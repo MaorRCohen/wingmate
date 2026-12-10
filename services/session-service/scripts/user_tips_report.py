@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
 
+from botocore.exceptions import ClientError
 from sqlalchemy import delete, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
@@ -50,10 +51,11 @@ from app.settings import Settings
 from app.terms import TERMS_VERSION
 
 DEMO_FLAG = "--demo"
-# Two tips count as one idea at a cosine similarity of this or more. A design default: the --demo
-# diagnostics print the similarity numbers of the synthetic groups, and a person sets this from
-# those numbers, then checks it on the real tips, before the report is used for anything.
-TIP_SIMILARITY = 0.7
+# Two tips count as one idea at a cosine similarity of this or more. From the 10.12 EC2 --demo run:
+# the lowest similarity within a seeded group was 0.730 and the highest across the two groups was
+# 0.710, so 0.72 sits between them. Those are synthetic numbers: recheck this on the real tips
+# before the report is used for anything.
+TIP_SIMILARITY = 0.72
 MIN_USERS = 3
 USER_BANDS = ((5, "3–5"), (10, "6–10"))  # up to 5, then up to 10; 6–10 includes 10
 TOP_BAND = "10+"  # 11 users and up
@@ -70,6 +72,7 @@ REASON_HAIKU = "haiku_error"  # no usable title: the call failed, or the reply w
 REASON_LONG = "too_long"
 REASON_DIGITS = "digits"
 REASON_COPIED = "copied_words"
+ERROR_CODE = re.compile(r"[A-Za-z][A-Za-z0-9_.]{0,63}")  # an AWS error code, and nothing else
 MANUAL_TITLE = "קבוצה {number} — לנסח ידנית"
 IN_LIBRARY = "כבר בספרייה (כרטיס {card})"
 NEW_IDEA = "רעיון חדש → לחפש מחקר"
@@ -125,8 +128,14 @@ class Library(Protocol):
     def search(self, query: str, k: int, user_id: str) -> list[ResearchHit]: ...
 
 
+@dataclass(frozen=True)
+class TitleAnswer:
+    title: str | None  # None when the call failed or the reply had no text
+    failure: str = ""  # the exception class and AWS error code, for the --demo diagnostics only
+
+
 class TitleWriter(Protocol):
-    def title(self, tip_texts: Sequence[str]) -> str | None: ...
+    def title(self, tip_texts: Sequence[str]) -> TitleAnswer: ...
 
 
 @dataclass(frozen=True)
@@ -250,6 +259,17 @@ def _reply_text(reply: dict[str, Any]) -> str:
     return "".join(block["text"] for block in content if "text" in block)
 
 
+def failure_of(error: Exception) -> str:
+    """The exception class, and the AWS error code when there is one. Never the message: it can
+    hold text."""
+    name = type(error).__name__
+    if isinstance(error, ClientError):
+        code = str(error.response.get("Error", {}).get("Code", ""))
+        if ERROR_CODE.fullmatch(code):
+            return f"{name}/{code}"
+    return name
+
+
 class BedrockTitleWriter:
     """Haiku writes the title: one converse call, with no temperature. Any failure is no title."""
 
@@ -257,7 +277,7 @@ class BedrockTitleWriter:
         self._client = client
         self._model_id = model_id
 
-    def title(self, tip_texts: Sequence[str]) -> str | None:
+    def title(self, tip_texts: Sequence[str]) -> TitleAnswer:
         try:
             reply = self._client.converse(
                 modelId=self._model_id,
@@ -265,9 +285,9 @@ class BedrockTitleWriter:
                 messages=[{"role": "user", "content": [{"text": _tips_block(tip_texts)}]}],
                 inferenceConfig={"maxTokens": TITLE_MAX_TOKENS},
             )
-            return _reply_text(reply).strip().strip(QUOTES)
-        except Exception:  # no title: the group gets the manual label. Nothing is logged.
-            return None
+            return TitleAnswer(title=_reply_text(reply).strip().strip(QUOTES))
+        except Exception as error:  # no title: the group gets the manual label. Nothing is logged.
+            return TitleAnswer(title=None, failure=failure_of(error))
 
 
 # The similarity numbers, for the --demo diagnostics only
@@ -388,8 +408,11 @@ def build_row(
 ) -> Row:
     texts = [tip.text for tip in group.tips]
     users = users_range(group.users)
-    title = titler.title(texts)
+    answer = titler.title(texts)
+    title = answer.title
     reason = title_reason(title, texts)
+    if reason == REASON_HAIKU and answer.failure:
+        reason = f"{REASON_HAIKU}: {answer.failure}"
     if title is None or reason != REASON_OK:
         # The library search takes text only, so it uses the medoid tip. The text is never printed.
         label = check_library(library, medoid_text(group.tips), threshold)
