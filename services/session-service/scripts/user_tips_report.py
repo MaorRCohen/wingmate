@@ -12,10 +12,10 @@ title gets the manual label, and its library check uses the group's medoid tip i
 printed).
 
 Nothing is written to files, logs or Langfuse, and no tip text is printed: only counts, titles,
-labels and, with --demo, reason codes and similarity numbers. Without --demo, the memories of
-synthetic users are left out. With --demo, synthetic users (is_synthetic, *.test addresses, fixed
-ids) get synthetic tips first, and both are removed again
-after the run, even when the run fails.
+labels and, with --demo, reason codes, library scores and similarity numbers. Without --demo, the
+memories of synthetic users are left out. With --demo, synthetic users (is_synthetic, *.test
+addresses, fixed ids) get synthetic tips first, and both are removed again after the run, even
+when the run fails.
 
 The working directory in the container is /app, where the image has it.
 """
@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
 
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, ConnectTimeoutError, ReadTimeoutError
 from sqlalchemy import delete, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
@@ -66,13 +66,23 @@ LIBRARY_K = 3
 LIBRARY_USER = "00000000-0000-0000-0000-000000000000"
 STATUS_OK = "ok"
 STATUS_MANUAL = "manual"
-# Why a title is refused, as a code: shown in the --demo diagnostics only.
+# Why a title is not used, as a code: shown in the --demo diagnostics only. The first four are
+# about a title that came back; the others are about the reply or the call that gave no title.
 REASON_OK = "ok"
-REASON_HAIKU = "haiku_error"  # no usable title: the call failed, or the reply was empty
 REASON_LONG = "too_long"
 REASON_DIGITS = "digits"
 REASON_COPIED = "copied_words"
+REASON_EMPTY = "empty"  # the reply had no text, or only spaces and quotes
+REASON_MAX_TOKENS = "max_tokens"  # the reply hit its token limit before any text
+REASON_PARSE = "parse_error"  # the reply did not have the expected shape, or was malformed
+REASON_REFUSED = "refused"  # Bedrock stopped the reply: a guardrail or a content filter
+REASON_TIMEOUT = "timeout"  # the call ran past its time limit
+REFUSED_STOPS = frozenset({"guardrail_intervened", "content_filtered"})
+MALFORMED_STOPS = frozenset({"malformed_model_output"})
+TIMEOUT_ERRORS = (ReadTimeoutError, ConnectTimeoutError, TimeoutError)
 ERROR_CODE = re.compile(r"[A-Za-z][A-Za-z0-9_.]{0,63}")  # an AWS error code, and nothing else
+TITLE_SOURCE = "title"  # the text the library was searched with, for the demo diagnostics
+MEDOID_SOURCE = "medoid tip"
 MANUAL_TITLE = "קבוצה {number} — לנסח ידנית"
 IN_LIBRARY = "כבר בספרייה (כרטיס {card})"
 NEW_IDEA = "רעיון חדש → לחפש מחקר"
@@ -130,8 +140,8 @@ class Library(Protocol):
 
 @dataclass(frozen=True)
 class TitleAnswer:
-    title: str | None  # None when the call failed or the reply had no text
-    failure: str = ""  # the exception class and AWS error code, for the --demo diagnostics only
+    title: str | None  # None when there is no usable title
+    failure: str = ""  # why there is none: a reason code, for the --demo diagnostics only
 
 
 class TitleWriter(Protocol):
@@ -155,12 +165,29 @@ class Group:
 
 
 @dataclass(frozen=True)
+class LibraryCheck:
+    """The library's answer for one text. The label is the table's; the rest is for the --demo
+    diagnostics only, and holds no text."""
+
+    label: str
+    source: str  # TITLE_SOURCE or MEDOID_SOURCE: which text was searched
+    reached: bool  # False when knowledge-service could not be reached
+    card_id: int | None  # the best card that came back, whatever its score
+    score: float | None  # that card's similarity; None when no card came back
+    threshold: float
+
+
+@dataclass(frozen=True)
 class Row:
     status: str
     title: str
     users: str
-    library: str
+    check: LibraryCheck
     reason: str  # why the title was refused, or REASON_OK: a code, shown in the demo only
+
+    @property
+    def library(self) -> str:
+        return self.check.label
 
 
 def scrub(text_: str) -> str:
@@ -227,11 +254,9 @@ def trigrams(tokens: list[str]) -> set[tuple[str, ...]]:
     return {tuple(tokens[start : start + 3]) for start in range(len(tokens) - 2)}
 
 
-def title_reason(title: str | None, tip_texts: Sequence[str]) -> str:
-    """Why a title is refused, as a code: haiku_error (no usable title), too_long (more than
-    TITLE_MAX_WORDS words), digits, copied_words (three words in a row that a tip has), or ok."""
-    if title is None or not title.strip():
-        return REASON_HAIKU
+def title_reason(title: str, tip_texts: Sequence[str]) -> str:
+    """Why a usable title is refused, as a code: too_long (more than TITLE_MAX_WORDS words),
+    digits, copied_words (three words in a row that a tip has), or ok."""
     if len(title.split()) > TITLE_MAX_WORDS:
         return REASON_LONG
     if any(char.isdigit() for char in title):
@@ -240,6 +265,14 @@ def title_reason(title: str | None, tip_texts: Sequence[str]) -> str:
     if tip_grams & trigrams(words(title)):
         return REASON_COPIED
     return REASON_OK
+
+
+def reason_of(answer: TitleAnswer, tip_texts: Sequence[str]) -> str:
+    """Why the answer gives no title to use, as a code: the call's failure, or why its title is
+    refused. REASON_OK when the title is used."""
+    if answer.title is None:
+        return answer.failure
+    return title_reason(answer.title, tip_texts)
 
 
 def medoid_text(tips: Sequence[Tip]) -> str:
@@ -254,20 +287,38 @@ def _tips_block(tip_texts: Sequence[str]) -> str:
     return "\n".join(["<tips>", *lines, "</tips>"])
 
 
-def _reply_text(reply: dict[str, Any]) -> str:
-    content = reply["output"]["message"]["content"]
-    return "".join(block["text"] for block in content if "text" in block)
+def answer_of(reply: Any) -> TitleAnswer:
+    """The title in a Converse reply, or why there is none. The order: the shape of the reply, then
+    the stop reason (a stopped reply is never used), then the text itself."""
+    try:
+        content = reply["output"]["message"]["content"]
+        text_ = "".join(block["text"] for block in content if "text" in block)
+    except (KeyError, TypeError):
+        return TitleAnswer(title=None, failure=REASON_PARSE)
+    stop = reply.get("stopReason")
+    if stop in REFUSED_STOPS:
+        return TitleAnswer(title=None, failure=REASON_REFUSED)
+    if stop in MALFORMED_STOPS:
+        return TitleAnswer(title=None, failure=REASON_PARSE)
+    title = text_.strip().strip(QUOTES)
+    if title:
+        return TitleAnswer(title=title)
+    if stop == "max_tokens":
+        return TitleAnswer(title=None, failure=REASON_MAX_TOKENS)
+    return TitleAnswer(title=None, failure=REASON_EMPTY)
 
 
 def failure_of(error: Exception) -> str:
-    """The exception class, and the AWS error code when there is one. Never the message: it can
-    hold text."""
+    """Why a call raised, as a code: timeout, or exception:<class> with the AWS error code when
+    there is one. Never the message: it can hold text."""
+    if isinstance(error, TIMEOUT_ERRORS):
+        return REASON_TIMEOUT
     name = type(error).__name__
     if isinstance(error, ClientError):
         code = str(error.response.get("Error", {}).get("Code", ""))
         if ERROR_CODE.fullmatch(code):
-            return f"{name}/{code}"
-    return name
+            return f"exception:{name}/{code}"
+    return f"exception:{name}"
 
 
 class BedrockTitleWriter:
@@ -285,9 +336,9 @@ class BedrockTitleWriter:
                 messages=[{"role": "user", "content": [{"text": _tips_block(tip_texts)}]}],
                 inferenceConfig={"maxTokens": TITLE_MAX_TOKENS},
             )
-            return TitleAnswer(title=_reply_text(reply).strip().strip(QUOTES))
         except Exception as error:  # no title: the group gets the manual label. Nothing is logged.
             return TitleAnswer(title=None, failure=failure_of(error))
+        return answer_of(reply)
 
 
 # The similarity numbers, for the --demo diagnostics only
@@ -370,10 +421,24 @@ def stats_lines(stats: DemoStats) -> list[str]:
     return lines
 
 
+def library_line(number: int, check: LibraryCheck) -> str:
+    head = f"library check, group {number} ({check.source}): "
+    threshold = f"threshold {_number(check.threshold)}"
+    if not check.reached:
+        return f"{head}library not reached, {threshold}"
+    card = "none" if check.card_id is None else str(check.card_id)
+    return f"{head}best card {card}, score {_number(check.score)}, {threshold}"
+
+
+def library_lines(rows: Sequence[Row]) -> list[str]:
+    return [library_line(number, row.check) for number, row in enumerate(rows, 1)]
+
+
 def demo_diagnostics(rows: Sequence[Row], tips: Sequence[Tip]) -> str:
-    """Reason codes and similarity numbers, never tip text. Synthetic data only."""
+    """Reason codes, library scores and similarity numbers, never tip text. Synthetic data only."""
     header = "demo diagnostics (synthetic data only)"
-    return "\n".join([header, *reason_lines(rows), *stats_lines(demo_stats(tips))])
+    lines = [*reason_lines(rows), *library_lines(rows), *stats_lines(demo_stats(tips))]
+    return "\n".join([header, *lines])
 
 
 def compose_report(rows: Sequence[Row], summary: str, tips: Sequence[Tip], *, demo: bool) -> str:
@@ -386,21 +451,23 @@ def compose_report(rows: Sequence[Row], summary: str, tips: Sequence[Tip], *, de
 # The library check and the rows
 
 
-def library_label(hits: Sequence[ResearchHit], threshold: float) -> str:
-    """The best card at or above the threshold, by its number; a hit without a card is no match."""
-    matches = [hit for hit in hits if hit.card_id is not None and hit.score >= threshold]
-    if not matches:
-        return NEW_IDEA
-    best = max(matches, key=lambda hit: hit.score)
-    return IN_LIBRARY.format(card=best.card_id)
+def library_check(hits: Sequence[ResearchHit], source: str, threshold: float) -> LibraryCheck:
+    """The best card at or above the threshold is the group's card; a hit without a card is no
+    match. The best card is kept whatever its score, for the --demo diagnostics."""
+    cards = [hit for hit in hits if hit.card_id is not None]
+    if not cards:
+        return LibraryCheck(NEW_IDEA, source, True, None, None, threshold)
+    best = max(cards, key=lambda hit: hit.score)
+    label = IN_LIBRARY.format(card=best.card_id) if best.score >= threshold else NEW_IDEA
+    return LibraryCheck(label, source, True, best.card_id, best.score, threshold)
 
 
-def check_library(library: Library, query: str, threshold: float) -> str:
+def check_library(library: Library, text_: str, source: str, threshold: float) -> LibraryCheck:
     try:
-        hits = library.search(query, LIBRARY_K, LIBRARY_USER)
+        hits = library.search(text_, LIBRARY_K, LIBRARY_USER)
     except KnowledgeUnavailable:
-        return NOT_CHECKED
-    return library_label(hits, threshold)
+        return LibraryCheck(NOT_CHECKED, source, False, None, None, threshold)
+    return library_check(hits, source, threshold)
 
 
 def build_row(
@@ -409,15 +476,14 @@ def build_row(
     texts = [tip.text for tip in group.tips]
     users = users_range(group.users)
     answer = titler.title(texts)
+    reason = reason_of(answer, texts)
     title = answer.title
-    reason = title_reason(title, texts)
-    if reason == REASON_HAIKU and answer.failure:
-        reason = f"{REASON_HAIKU}: {answer.failure}"
     if title is None or reason != REASON_OK:
         # The library search takes text only, so it uses the medoid tip. The text is never printed.
-        label = check_library(library, medoid_text(group.tips), threshold)
-        return Row(STATUS_MANUAL, MANUAL_TITLE.format(number=number), users, label, reason)
-    return Row(STATUS_OK, title, users, check_library(library, title, threshold), reason)
+        check = check_library(library, medoid_text(group.tips), MEDOID_SOURCE, threshold)
+        return Row(STATUS_MANUAL, MANUAL_TITLE.format(number=number), users, check, reason)
+    check = check_library(library, title, TITLE_SOURCE, threshold)
+    return Row(STATUS_OK, title, users, check, reason)
 
 
 def build_rows(
