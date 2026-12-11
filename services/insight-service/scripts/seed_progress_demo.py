@@ -1,4 +1,4 @@
-"""Creates a synthetic demo user with four weeks of talks, summaries, strengths and tasks, for the
+r"""Creates a synthetic demo user with four weeks of talks, summaries, strengths and tasks, for the
 progress email. Synthetic data only: the persona is Noa, the address is on the .test domain, and the
 account is marked is_synthetic (the only place that flag is set).
 
@@ -17,6 +17,14 @@ marked synthetic.
 With --email, the four weeks are attached to an existing test account instead, so its own app can
 show the progress email card. The address must end in @example.com or be on a .test domain; any
 other address is refused before anything is written. The account's own rows are left alone.
+
+To run it on the EC2 server, from the repo root. The app folder in the container is read-only, so
+the script is copied to /tmp there, and PYTHONPATH points at the app folder (it imports app.db):
+
+    docker compose cp services/insight-service/scripts/seed_progress_demo.py \
+        insight-service:/tmp/seed_progress_demo.py
+    docker compose exec -T -e PYTHONPATH=/app/insight-service insight-service \
+        python /tmp/seed_progress_demo.py --email ADDRESS
 """
 
 from __future__ import annotations
@@ -45,6 +53,8 @@ FIRST_WEEK_STARTS = date(2026, 11, 1)  # a Sunday; each week is seven days later
 TALK_START = datetime(2026, 11, 1, 10, 0, tzinfo=UTC)
 WEEKS = 4
 TALKS_PER_WEEK = 2
+TALK_LENGTH = timedelta(minutes=30)  # each synthetic talk lasts this long
+TALK_SECONDS = int(TALK_LENGTH.total_seconds())  # session.part.seconds stores the length in seconds
 
 
 @dataclass(frozen=True)
@@ -298,14 +308,16 @@ def _write_weeks_and_parts(
         connection.execute(
             text(
                 "INSERT INTO session.part (id, week_id, langgraph_thread_id, started_at, "
-                "last_activity_at, status) VALUES (:id, :week, :thread, :start, :last, 'paused')"
+                "last_activity_at, seconds, status) "
+                "VALUES (:id, :week, :thread, :start, :last, :seconds, 'paused')"
             ),
             {
                 "id": talk.part_id,
                 "week": talk.week_id,
                 "thread": f"demo-{talk.part_id}",
                 "start": talk.starts_at,
-                "last": talk.starts_at + timedelta(minutes=30),
+                "last": talk.starts_at + TALK_LENGTH,
+                "seconds": TALK_SECONDS,
             },
         )
 
@@ -331,7 +343,7 @@ def _write_insight(
                 "helped": list(talk.helped_cards),
                 "tips": list(talk.user_tips),
                 "strengths": json.dumps([{"id": s, "how": how} for s, how in talk.strengths]),
-                "created": talk.starts_at + timedelta(minutes=30),
+                "created": talk.starts_at + TALK_LENGTH,
             },
         )
     for task in tasks:
