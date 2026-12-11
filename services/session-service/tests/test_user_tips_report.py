@@ -59,6 +59,10 @@ SECRET_ERROR = "the private tip text went into the prompt"  # an error message: 
 HIGH_SCORE = 0.9  # a score in the high band: the library has the idea
 MIDDLE_SCORE = 0.62  # a score in the judge's band
 LOW_SCORE = 0.3  # a score in the low band: a new idea
+END_TURN = "end_turn"
+TOOL_USE = "tool_use"
+MAX_TOKENS_STOP = "max_tokens"
+REASONING_BLOCK = "reasoningContent"  # a content block type: a name, not a value
 
 
 def tip(owner: int, similarity: float, text: str = TIP_TEXT) -> Any:
@@ -144,8 +148,23 @@ class FakeBedrock:
         return self._reply
 
 
-def reply_with(text: str) -> dict[str, Any]:
-    return {"output": {"message": {"content": [{"text": text}]}}}
+def tool_reply(tool: str, field: str, value: Any, stop: str = TOOL_USE) -> dict[str, Any]:
+    """A Converse reply that calls the tool with the value in its field, as Haiku does when a tool
+    is forced."""
+    use = {"toolUseId": "synthetic-tool-1", "name": tool, "input": {field: value}}
+    return {
+        "output": {"message": {"role": "assistant", "content": [{"toolUse": use}]}},
+        "stopReason": stop,
+        "usage": {"inputTokens": 180, "outputTokens": 12, "totalTokens": 192},
+    }
+
+
+def title_reply(title: Any, stop: str = TOOL_USE) -> dict[str, Any]:
+    return tool_reply(tips_report.TITLE_TOOL, tips_report.TITLE_FIELD, title, stop)
+
+
+def verdict_reply(word: Any, stop: str = TOOL_USE) -> dict[str, Any]:
+    return tool_reply(tips_report.VERDICT_TOOL, tips_report.VERDICT_FIELD, word, stop)
 
 
 # Grouping: the similarity threshold and the three-different-users rule.
@@ -227,32 +246,38 @@ def test_title_reason(title: str, tip_text: str, reason: str):
 
 
 def test_the_title_call_sends_no_temperature():
-    client = FakeBedrock(reply=reply_with(GOOD_TITLE))
+    client = FakeBedrock(reply=title_reply(GOOD_TITLE))
     tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT])
     assert "temperature" not in json.dumps(client.calls[0])
 
 
 def test_the_title_call_uses_the_chat_model():
-    client = FakeBedrock(reply=reply_with(GOOD_TITLE))
+    client = FakeBedrock(reply=title_reply(GOOD_TITLE))
     tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT])
     assert client.calls[0]["modelId"] == MODEL
 
 
+def test_the_title_call_forces_the_title_tool():
+    client = FakeBedrock(reply=title_reply(GOOD_TITLE))
+    tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT])
+    assert client.calls[0]["toolConfig"]["toolChoice"] == {"tool": {"name": tips_report.TITLE_TOOL}}
+
+
 def test_the_title_call_sends_the_tips():
-    client = FakeBedrock(reply=reply_with(GOOD_TITLE))
+    client = FakeBedrock(reply=title_reply(GOOD_TITLE))
     tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT])
     sent = client.calls[0]["messages"][0]["content"][0]["text"]
     assert TIP_TEXT in sent
 
 
 def test_the_title_call_has_room_for_a_hebrew_title():
-    client = FakeBedrock(reply=reply_with(GOOD_TITLE))
+    client = FakeBedrock(reply=title_reply(GOOD_TITLE))
     tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT])
     assert client.calls[0]["inferenceConfig"]["maxTokens"] >= 200
 
 
 def test_the_title_is_read_without_its_quotes():
-    client = FakeBedrock(reply=reply_with(f'"{GOOD_TITLE}"'))
+    client = FakeBedrock(reply=title_reply(f'"{GOOD_TITLE}"'))
     answer = tips_report.BedrockTitleWriter(client, model_id=MODEL).title([TIP_TEXT])
     assert answer.title == GOOD_TITLE
 
@@ -269,7 +294,8 @@ def test_an_unreadable_title_reply_gives_no_title():
     assert answer.title is None
 
 
-# The reply: a title, or why there is none. Checked in order: the shape, the stop reason, the text.
+# The reply: a title, or why there is none. Checked in order: the shape, the stop reason, the tool
+# call. The title is read from the tool's input, never from a text block.
 
 
 def answer_for(reply: Any) -> Any:
@@ -278,6 +304,7 @@ def answer_for(reply: Any) -> Any:
 
 
 def stopped(text_: str, stop: str) -> dict[str, Any]:
+    """A reply with text and no tool call."""
     return {"output": {"message": {"content": [{"text": text_}]}}, "stopReason": stop}
 
 
@@ -287,30 +314,57 @@ def without_text(stop: str) -> dict[str, Any]:
 
 
 def test_a_reply_with_a_title_has_no_failure():
-    answer = answer_for(stopped(GOOD_TITLE, "end_turn"))
+    answer = answer_for(title_reply(GOOD_TITLE, END_TURN))
     assert (answer.title, answer.failure) == (GOOD_TITLE, "")
 
 
+def test_the_title_is_read_from_the_tool_input_past_a_text_block():
+    use = title_reply(GOOD_TITLE)["output"]["message"]["content"][0]
+    reply = {"output": {"message": {"content": [{"text": OTHER_TIP_TEXT}, use]}}}
+    assert answer_for(reply).title == GOOD_TITLE
+
+
+def test_a_title_reply_with_text_and_no_tool_call_is_a_parse_error():
+    assert answer_for(stopped(GOOD_TITLE, END_TURN)).failure == REASON_PARSE
+
+
+def test_a_title_reply_that_calls_another_tool_is_a_parse_error():
+    reply = tool_reply("some_other_tool", tips_report.TITLE_FIELD, GOOD_TITLE)
+    assert answer_for(reply).failure == REASON_PARSE
+
+
+def test_a_title_reply_with_two_tool_calls_is_a_parse_error():
+    first = title_reply(GOOD_TITLE)["output"]["message"]["content"][0]
+    reply = {"output": {"message": {"content": [first, first]}}, "stopReason": TOOL_USE}
+    assert answer_for(reply).failure == REASON_PARSE
+
+
+@pytest.mark.parametrize("value", [5, None, ["a", "list"]])
+def test_a_title_that_is_not_text_is_a_parse_error(value: Any):
+    assert answer_for(title_reply(value)).failure == REASON_PARSE
+
+
 def test_a_reply_of_only_spaces_and_quotes_is_empty():
-    assert answer_for(stopped(' " ', "end_turn")).failure == REASON_EMPTY
+    assert answer_for(title_reply(' " ')).failure == REASON_EMPTY
 
 
-def test_a_reply_with_no_text_is_empty():
-    assert answer_for(without_text("end_turn")).failure == REASON_EMPTY
+def test_a_reply_with_no_tool_call_is_a_parse_error():
+    assert answer_for(without_text(END_TURN)).failure == REASON_PARSE
 
 
-def test_a_reply_cut_off_before_any_text_is_max_tokens():
-    assert answer_for(without_text("max_tokens")).failure == REASON_MAX_TOKENS
+def test_a_reply_cut_off_before_its_tool_call_is_max_tokens():
+    assert answer_for(without_text(MAX_TOKENS_STOP)).failure == REASON_MAX_TOKENS
 
 
 @pytest.mark.parametrize("stop", ["guardrail_intervened", "content_filtered"])
-def test_a_stopped_reply_is_refused_even_with_text(stop: str):
-    answer = answer_for(stopped(GOOD_TITLE, stop))
+def test_a_stopped_reply_is_refused_even_with_a_title(stop: str):
+    answer = answer_for(title_reply(GOOD_TITLE, stop))
     assert (answer.title, answer.failure) == (None, REASON_REFUSED)
 
 
-def test_a_malformed_model_output_is_a_parse_error():
-    assert answer_for(stopped(GOOD_TITLE, "malformed_model_output")).failure == REASON_PARSE
+@pytest.mark.parametrize("stop", ["malformed_model_output", "malformed_tool_use"])
+def test_a_malformed_reply_is_a_parse_error(stop: str):
+    assert answer_for(title_reply(GOOD_TITLE, stop)).failure == REASON_PARSE
 
 
 @pytest.mark.parametrize("reply", [{}, {"output": {}}, None])
@@ -371,14 +425,25 @@ def judge_for(reply: Any) -> Any:
     return tips_report.BedrockJudge(client, model_id=MODEL).verdict(GOOD_TITLE, LIBRARY_NAME)
 
 
+# The judge's word is read from the tool's input and checked against the list in code.
+
+
 def test_the_judge_call_sends_no_temperature():
-    client = FakeBedrock(reply=stopped(SAME, "end_turn"))
+    client = FakeBedrock(reply=verdict_reply(SAME))
     tips_report.BedrockJudge(client, model_id=MODEL).verdict(GOOD_TITLE, LIBRARY_NAME)
     assert "temperature" not in json.dumps(client.calls[0])
 
 
+def test_the_judge_call_forces_the_verdict_tool():
+    client = FakeBedrock(reply=verdict_reply(SAME))
+    tips_report.BedrockJudge(client, model_id=MODEL).verdict(GOOD_TITLE, LIBRARY_NAME)
+    assert client.calls[0]["toolConfig"]["toolChoice"] == {
+        "tool": {"name": tips_report.VERDICT_TOOL}
+    }
+
+
 def test_the_judge_call_uses_the_chat_model():
-    client = FakeBedrock(reply=stopped(SAME, "end_turn"))
+    client = FakeBedrock(reply=verdict_reply(SAME))
     tips_report.BedrockJudge(client, model_id=MODEL).verdict(GOOD_TITLE, LIBRARY_NAME)
     assert client.calls[0]["modelId"] == MODEL
 
@@ -394,27 +459,31 @@ def test_the_judge_call_uses_the_chat_model():
     ],
 )
 def test_a_judge_answer_from_the_list_is_used(said_text: str, answer: str):
-    assert judge_for(stopped(said_text, "end_turn")).answer == answer
+    assert judge_for(verdict_reply(said_text)).answer == answer
 
 
 @pytest.mark.parametrize(
     "said_text", ["maybe", "same, because the tips match", "כן", "same different"]
 )
 def test_a_judge_answer_off_the_list_is_invalid(said_text: str):
-    verdict = judge_for(stopped(said_text, "end_turn"))
+    verdict = judge_for(verdict_reply(said_text))
     assert (verdict.answer, verdict.failure) == (None, REASON_INVALID)
 
 
+def test_a_judge_reply_with_no_tool_call_is_a_parse_error():
+    assert judge_for(stopped(SAME, END_TURN)).failure == REASON_PARSE
+
+
 def test_an_empty_judge_reply_is_empty():
-    assert judge_for(stopped(' " ', "end_turn")).failure == REASON_EMPTY
+    assert judge_for(verdict_reply(' " ')).failure == REASON_EMPTY
 
 
-def test_a_judge_reply_cut_off_before_any_text_is_max_tokens():
-    assert judge_for(without_text("max_tokens")).failure == REASON_MAX_TOKENS
+def test_a_judge_reply_cut_off_before_its_tool_call_is_max_tokens():
+    assert judge_for(without_text(MAX_TOKENS_STOP)).failure == REASON_MAX_TOKENS
 
 
 def test_a_refused_judge_reply_is_refused():
-    verdict = judge_for(stopped(SAME, "guardrail_intervened"))
+    verdict = judge_for(verdict_reply(SAME, "guardrail_intervened"))
     assert (verdict.answer, verdict.failure) == (None, REASON_REFUSED)
 
 
@@ -637,7 +706,7 @@ def test_an_unreachable_library_is_shown_as_not_checked():
 
 
 def test_the_judge_is_sent_the_two_titles_and_no_tip():
-    client = FakeBedrock(reply=stopped(SAME, "end_turn"))
+    client = FakeBedrock(reply=verdict_reply(SAME))
     group = group_of(
         tip(1, 1.0, text=SECRET_TIP), tip(2, SIMILAR, text=OTHER_TIP_TEXT), tip(3, SIMILAR)
     )
@@ -822,3 +891,53 @@ def test_without_demo_the_report_has_no_library_bands_or_scores():
     output = tips_report.compose_report(rows, SUMMARY, [], demo=False)
     assert "band" not in output
     assert "best card" not in output
+
+
+# The title call's reply shape in the --demo diagnostics: the content block types and the output
+# tokens. Names and a number only, never the text.
+
+
+def row_for(reply: Any) -> Any:
+    """The row of the one group the report would show, with the title call answering `reply`."""
+    titler = tips_report.BedrockTitleWriter(FakeBedrock(reply=reply), model_id=MODEL)
+    return tips_report.build_row(1, same_tips(), titler, FakeKnowledge(), FakeJudge())
+
+
+def test_the_demo_diagnostics_show_the_block_types_and_output_tokens():
+    reply = {
+        "output": {"message": {"content": [{REASONING_BLOCK: {}}]}},
+        "stopReason": MAX_TOKENS_STOP,
+        "usage": {"outputTokens": 200},
+    }
+    line = (
+        "title reason, group 1: max_tokens (content blocks: reasoningContent, output tokens: 200)"
+    )
+    assert line in tips_report.demo_diagnostics([row_for(reply)], [])
+
+
+def test_a_good_title_shows_its_tool_block_in_the_diagnostics():
+    line = "title reason, group 1: ok (content blocks: toolUse, output tokens: 12)"
+    assert line in tips_report.demo_diagnostics([row_for(title_reply(GOOD_TITLE))], [])
+
+
+def test_the_demo_diagnostics_never_print_the_reply_text():
+    reply = {
+        "output": {"message": {"content": [{"text": SECRET_TIP}, {REASONING_BLOCK: {}}]}},
+        "stopReason": END_TURN,
+        "usage": {"outputTokens": 9},
+    }
+    assert SECRET_TIP not in tips_report.demo_diagnostics([row_for(reply)], [])
+
+
+def test_a_title_call_that_raises_shows_no_reply_in_the_diagnostics():
+    titler = tips_report.BedrockTitleWriter(
+        FakeBedrock(error=RuntimeError(SECRET_ERROR)), model_id=MODEL
+    )
+    row = tips_report.build_row(1, same_tips(), titler, FakeKnowledge(), FakeJudge())
+    line = "title reason, group 1: exception:RuntimeError (no reply)"
+    assert line in tips_report.demo_diagnostics([row], [])
+
+
+def test_without_demo_the_report_has_no_reply_shape():
+    rows = [row_for(title_reply(GOOD_TITLE))]
+    assert "output tokens" not in tips_report.compose_report(rows, SUMMARY, [], demo=False)
