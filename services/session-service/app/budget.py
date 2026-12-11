@@ -48,6 +48,11 @@ class PartNotActive(Exception):
     """The part is closed (its week used up its budget), so it takes no messages or pause."""
 
 
+class PartInCrisis(Exception):
+    """The part is in crisis. Only a check-in clears a crisis, so the part takes no message or pause
+    until then."""
+
+
 @dataclass(frozen=True)
 class WeekWindow:
     starts_on: date
@@ -58,6 +63,7 @@ class WeekWindow:
 class BudgetStatus:
     minutes_left: int  # rounded down
     next_reset_at: datetime
+    in_crisis: bool  # the active part is in crisis (a check-in clears it)
     active_part: Part | None
     week_closed: bool
 
@@ -111,10 +117,12 @@ class Budget:
 
     def status(self, user: User) -> BudgetStatus:
         week = self._current_week(user)
+        active = self._active_part(week)
         return BudgetStatus(
             minutes_left=minutes_left_of(week.seconds_used),
             next_reset_at=self._next_reset_at(week),
-            active_part=self._active_part(week),
+            in_crisis=active is not None and active.crisis_since is not None,
+            active_part=active,
             week_closed=week.closed_at is not None,
         )
 
@@ -201,6 +209,8 @@ class Budget:
 
     def pause(self, user: User, part_id: uuid.UUID) -> Part:
         part = self.part_for_user(user, part_id)
+        if part.crisis_since is not None:
+            raise PartInCrisis()  # only a check-in clears the crisis, so no pause before it
         if part.status == PAUSED:
             return part  # already paused: nothing new to save or tell insight
         if part.status != ACTIVE:

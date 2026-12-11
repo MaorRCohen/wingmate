@@ -76,7 +76,10 @@ class CrisisService:
 
     def check_in(self, user: User, part_id: uuid.UUID, score: int) -> CheckInResult:
         part = self._budget.part_for_user(user, part_id)
-        if part.status != ACTIVE:
+        # A part in crisis takes its check-in even when the stop that started the crisis closed the
+        # week: the crisis is the reason, so the check-in must reach it. Otherwise the part must be
+        # active.
+        if part.status != ACTIVE and part.crisis_since is None:
             raise PartNotActive()
         band = band_for(score, self._settings)
         if band is CheckInBand.HELP:

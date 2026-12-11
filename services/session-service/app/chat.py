@@ -26,7 +26,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from sqlalchemy.orm import Session
 
 from app.agent.deferred import DeferredCheckpointer
-from app.budget import ACTIVE, Budget, PartNotActive
+from app.budget import ACTIVE, Budget, PartInCrisis, PartNotActive
 from app.clock import Clock
 from app.db import Citation, Part, User
 from app.depth import Depth
@@ -43,10 +43,6 @@ logger = logging.getLogger(__name__)
 
 # Worker threads for graph runs. A run that misses its deadline keeps its worker until it ends.
 GRAPH_WORKERS = 16
-
-
-class CheckInRequired(Exception):
-    """The part is in crisis. Only a check-in clears it."""
 
 
 TOO_SLOW_MESSAGE = "Taking too long, please try again"
@@ -128,13 +124,13 @@ class ChatService:
         self._tracing = tracing
 
     def send(self, user: User, part_id: uuid.UUID, text: str) -> ChatResult:
-        """Raises PartNotFound or PartNotActive, CheckInRequired while in crisis, or ChatTooSlow."""
+        """Raises PartNotFound or PartNotActive, PartInCrisis while in crisis, or ChatTooSlow."""
         started = time.monotonic()
         part = self._budget.part_for_user(user, part_id)
         if part.status != ACTIVE:
             raise PartNotActive()
         if part.crisis_since is not None:
-            raise CheckInRequired()
+            raise PartInCrisis()
 
         careful_mode = part.careful_mode
         now = self._clock()

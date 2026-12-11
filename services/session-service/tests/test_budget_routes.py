@@ -21,7 +21,7 @@ from helpers import (
     use_up_the_budget,
 )
 
-BUDGET_FIELDS = {"minutes_left", "next_reset_at", "active_part_id", "week_closed"}
+BUDGET_FIELDS = {"minutes_left", "next_reset_at", "active_part_id", "week_closed", "in_crisis"}
 
 
 def _noa(db: Session, clock: FakeClock):

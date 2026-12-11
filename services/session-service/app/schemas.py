@@ -127,6 +127,7 @@ class BudgetOut(BaseModel):
     next_reset_at: datetime
     active_part_id: uuid.UUID | None
     week_closed: bool
+    in_crisis: bool  # the active part is in crisis: a check-in clears it
 
 
 class PartOut(BaseModel):
