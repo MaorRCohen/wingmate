@@ -223,3 +223,29 @@ Fourth tuning, from the EC2 `--demo` run: both titles failed with `max_tokens`, 
 | — (my choice) | One `converse` helper for the title call and the judge | the no-temperature rule and the model are set in one place, not twice |
 
 The bands (0.75 and 0.50) come from the plan, not from a labelled set. Not measured here: the script was not run against Bedrock or knowledge-service. A person checks the bands on the next `--demo` run and on real tips before the report is used.
+
+## 12-11: progress email card in the UI (decision 19, insight PR 2b part 3)
+
+In the first column, "AI suggested" is the option I weighed first; "—" where Maor's plan already set the choice.
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| The card above the page title, the very top | Under the title and the lead, directly above the trail. The trail and its layout are unchanged | the lead explains the trail's dots, so it stays where it is; the card sits between the lead and the trail |
+| The mockup's "המייל בדרך אלייך 💌" | The spec's text, no emoji; the title keeps the ✉ as a decorative mark | the spec gives the copy; the emoji was decoration only |
+| The mockup's 12 px consent line | 14 px, the faint world colour | "small" in the spec, but readable: the copy is for a person reading it on a phone |
+| The app's red `.notice` for the error | The world's own text colour, bold | the red (#ffb3b3) is about 1.4:1 on the pearl world's light surface; the error must stay readable on all six worlds |
+| Pips reused from `Pips.tsx` | A small loop in the card with slot keys; `Pips.tsx` is not changed | its `key={index}` is an existing Sonar issue; the card's own loop avoids it without touching the signup pips |
+| A visually hidden count for screen readers ("1 of 4") | No extra text: the pips stay decorative, as in `Pips.tsx`, and the sentence carries the meaning | the existing convention; one less copy string to keep in three forms |
+| A load failure hides the card | The same soft error with a retry button | the card is the only way to ask for the email; silence would look like the feature does not exist |
+| A separate retry button after a failed send | The main button sends again (its label stays); the error text sits under the consent line | one control for the same action; the spec's "soft error + retry" is met by the button itself |
+| A 409 shows its own message | The status is read again and the card shows what the server now says (before four weeks) | the server's count is the truth; a message would ask the person to do something they cannot do |
+| 202 parsed as JSON (failing on the empty body) | `request` reads the body as text; no body is `undefined` | the progress request answers 202 with no body; the fix is in the one shared client, for every empty answer |
+| Sent state kept across visits | Local state: a new visit reads the status again and shows the before-four-weeks state | the known limit in the plan; the server's count is the one that is true after the request |
+| Button label "שלחו לי" for every form | Three forms: "שלחי לי" (f), "שלח לי" (m), "שלחו לי" (p) | the verb is addressed to the person; the plan gave the plural form |
+| Contrast checked by eye | Measured on the tokens: the card's text is at least 5.16:1 on all six worlds (glass over the base; the glow is not counted) | the rule is 4.5:1; the numbers are in the PR |
+| — | Known, not changed: the shared `.cta` button sets white text on the teal–violet gradient, about 3:1 at the middle (calculated, not measured in the browser) | it is the app's button on every screen; changing it is a design decision for Maor, not part of this card |
+| `--email` attaches to any account | Only an @example.com or .test address, and only an account that already exists (the script does not create one); `is_synthetic` is not changed | the demo must never write into a real address; a test account is one a person made |
+| Demo ids shared by every account | Week and part ids derive from the account, so two accounts can hold the demo at once | the seed user keeps its ids; the attach works on any test account |
+| A week already on a demo date: let the database fail | Refused with a message before anything is written | the account's own week must not be mixed up with the demo; the message says what to do |
+| `--reset` on attach clears the account's rows | Only the demo's own rows, by id; the account's own weeks stay (tested) | the account is a test account the person also uses for chat |
+| `.test` domains only | `@example.com` or any `.test` domain; a sub-domain of example.com is refused | the plan's rule, read literally: the address ends in @example.com or .test |
