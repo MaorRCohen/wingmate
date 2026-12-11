@@ -22,14 +22,19 @@ describe("the terms text", () => {
     expect(paragraphs).toEqual(["שורה ראשונה\nשורה שנייה", "בלוק שני"]);
   });
 
-  it("credits the animal models under the text, as the licence asks", async () => {
+  it("shows the animal-model credit as one more paragraph of the text, not a separate line", async () => {
+    const credit = "מודלי החיות התלת־ממדיים: Poly by Google, ברישיון CC-BY 3.0, דרך poly.pizza";
     stubFetch((call) =>
-      call.path === "/terms" ? { status: 200, json: { version: "2026-12-07", text: "תנאים" } } : { status: 404, json: {} },
+      call.path === "/terms"
+        ? { status: 200, json: { version: "2026-12-11", text: `תנאים\n\n${credit}` } }
+        : { status: 404, json: {} },
     );
 
-    render(<TermsBody />);
+    const { container } = render(<TermsBody />);
 
-    await waitFor(() => expect(screen.getByText("תנאים")).toBeTruthy());
-    expect(screen.getByText("Animal models by Poly by Google, CC-BY 3.0, via poly.pizza")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(credit)).toBeTruthy());
+    const paragraphs = [...container.querySelectorAll(".terms__paragraph")].map((p) => p.textContent);
+    expect(paragraphs).toEqual(["תנאים", credit]);
+    expect(container.querySelector(".terms__credit")).toBeNull();
   });
 });

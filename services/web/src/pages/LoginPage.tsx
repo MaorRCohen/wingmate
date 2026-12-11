@@ -38,9 +38,7 @@ export function LoginPage() {
   return (
     <World>
       <form className="screen" onSubmit={submit} noValidate>
-        <div className="topbar">
-          <p className="wordmark">{t("brand")}</p>
-        </div>
+        <p className="wordmark wordmark--centre">{t("brand")}</p>
         <Orb size={110} />
         <h1 className="title" style={{ fontSize: 33, textAlign: "center" }}>
           {t("loginTitle")}

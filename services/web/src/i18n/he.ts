@@ -317,7 +317,6 @@ export const he = {
   termsTitle: same("תנאי שימוש ופרטיות"),
   termsLoading: same("טוענים את התנאים"),
   termsError: same("לא הצלחנו לטעון את התנאים כרגע"),
-  termsCredit: same("Animal models by Poly by Google, CC-BY 3.0, via poly.pizza"),
 
   // Me (אני לפני הכל): the questionnaire, then what the assistant knows
   loadingText: same("טוענים"),
@@ -337,6 +336,8 @@ export const he = {
   nextQuestionShort: same("הבאה ←"),
   saveAnswer: same("לשמור"),
   answerSaved: same("✓ נשמר"),
+  editAnswerLabel: same("לערוך את התשובה"),
+  answerEditField: same("עריכת התשובה"),
   answersToggle: same("התשובות שלי ({count})"),
   questionnaireDone: {
     f: "ענית על כל השאלות, תודה 🤍",

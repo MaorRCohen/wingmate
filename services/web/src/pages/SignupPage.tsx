@@ -127,10 +127,10 @@ function StepOne({
   const t = useT();
   return (
     <>
-      <div className="topbar">
-        <p className="wordmark">{t("brand")}</p>
+      <div className="topbar topbar--end">
         <Pips count={2} current={0} />
       </div>
+      <p className="wordmark wordmark--centre">{t("brand")}</p>
       <Orb size={110} />
       <div>
         <h1 className="title" style={{ fontSize: 33, textAlign: "center" }}>
