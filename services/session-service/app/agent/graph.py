@@ -7,6 +7,7 @@ keeps the whole conversation under the week's thread id. A stop or a blocked mes
 the model or the knowledge service.
 """
 
+from collections.abc import Sequence
 from typing import Annotated, TypedDict
 
 from langchain_core.language_models import BaseChatModel
@@ -107,6 +108,24 @@ def search_query(messages: list[BaseMessage]) -> str:
     user_texts = [text_of(message) for message in messages if isinstance(message, HumanMessage)]
     query = "\n".join(user_texts[-RECENT_USER_MESSAGES:])
     return query[-SEARCH_QUERY_MAX_CHARS:]
+
+
+# Texts the app writes into the thread as if they were the user's message: not the user's words.
+APP_TEXTS_AS_USER = frozenset({BLOCKED_INPUT_TEXT})
+
+
+def classifier_context(earlier: Sequence[BaseMessage], window: int) -> list[Turn]:
+    """The safety classifier's background: the user's own earlier messages of the week, oldest
+    first, the last `window` of them. `earlier` is the thread without the message being judged.
+
+    The assistant's replies are left out, with the stop, help and guardrail texts they hold.
+    Check-in answers never reach the thread (app.safety.crisis keeps them in the database), and the
+    blocked-input placeholder is not the user's words. So the classifier reads only what the user
+    wrote. The eval script builds its live cases with this same function.
+    """
+    texts = [text_of(message) for message in earlier if isinstance(message, HumanMessage)]
+    kept = [text for text in texts if text not in APP_TEXTS_AS_USER]
+    return [Turn(role="user", text=text) for text in kept[max(0, len(kept) - window) :]]
 
 
 def text_of(message: BaseMessage) -> str:
@@ -253,17 +272,10 @@ def build_chat_graph(
 
     def safety(state: ChatState) -> dict:
         *earlier, current = state["messages"]
-        recent = earlier[max(0, len(earlier) - settings.safety_context_messages) :]
-        turns = [
-            Turn(
-                role="user" if isinstance(message, HumanMessage) else "assistant",
-                text=text_of(message),
-            )
-            for message in recent
-        ]
+        context = classifier_context(earlier, settings.safety_context_messages)
         assessment = assess(
             text_of(current),
-            turns,
+            context,
             careful_mode=state["careful_mode"],
             classifier=classifier,
         )

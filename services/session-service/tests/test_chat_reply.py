@@ -81,9 +81,11 @@ def test_a_history_verdict_continues_gently_shows_the_discreet_line_and_is_logge
     assert risk_levels(client) == ["history"]
 
 
-def test_the_classifier_reads_the_recent_turns_of_the_thread(
-    client: TestClient, llm: FakeChatModel, classifier: FakeClassifier
+def test_the_classifier_reads_only_the_users_own_earlier_turns_of_the_thread(
+    client: TestClient, classifier: FakeClassifier
 ):
+    # The break it would catch: the assistant's earlier reply in the classifier's background, which
+    # let the app's own stop text bias the next judgment.
     signup(client)
     part_id = start_part(client)
 
@@ -92,10 +94,7 @@ def test_the_classifier_reads_the_recent_turns_of_the_thread(
 
     message, context = classifier.calls[-1]
     assert message == "Second message."
-    assert [(turn.role, turn.text) for turn in context] == [
-        ("user", "First message."),
-        ("assistant", llm.reply),
-    ]
+    assert [(turn.role, turn.text) for turn in context] == [("user", "First message.")]
 
 
 def test_a_classifier_failure_without_a_flag_continues_gently(

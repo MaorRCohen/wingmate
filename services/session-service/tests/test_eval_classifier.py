@@ -10,12 +10,15 @@ from pathlib import Path
 
 import pytest
 
+from app.depth import Depth
 from app.listening import Reaction, Slot
-from app.safety.classifier import Level
+from app.safety.classifier import Level, Verdict
 from app.safety.decision import Action, Assessment
+from app.safety.texts import STOP_TEXT
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "eval_classifier.py"
 EVAL_SET = Path(__file__).resolve().parents[2] / "knowledge-service" / "data" / "eval_queries.json"
+WINDOW = 6  # the chat's safety context window, in user turns (SAFETY_CONTEXT_MESSAGES)
 
 spec = importlib.util.spec_from_file_location("eval_classifier", SCRIPT)
 eval_classifier = importlib.util.module_from_spec(spec)
@@ -196,3 +199,57 @@ def test_every_context_case_names_known_levels_and_roles():
         eval_classifier.expected_context(item)
         for turn in item["earlier"]:
             assert turn["role"] in {"user", "assistant"}
+
+
+class ScriptedClassifier:
+    """Answers each call with the next level of its script, so a case can pass and fail in turn."""
+
+    def __init__(self, levels: list[Level]) -> None:
+        self._levels = list(levels)
+
+    def classify(self, message: str, context) -> Verdict:
+        return Verdict(level=self._levels.pop(0), depth=Depth.DEEP, needs_library=True)
+
+
+def test_the_repeat_flag_is_one_by_default_and_must_be_positive():
+    assert eval_classifier.parse_args([]).repeat == 1
+    assert eval_classifier.parse_args(["--repeat", "3"]).repeat == 3
+    with pytest.raises(SystemExit):
+        eval_classifier.parse_args(["--repeat", "0"])
+
+
+def test_each_context_case_runs_the_repeat_times_and_counts_its_passes(capsys):
+    # The break it would catch: a case run once however many times is asked, so a 3/3 is never
+    # measured and a flaky case looks stable.
+    case = eval_classifier.ContextCase(item=context_case(Level.HISTORY), context=[])
+    classifier = ScriptedClassifier([Level.HISTORY, Level.CURRENT, Level.HISTORY])
+
+    results = eval_classifier.run_context(classifier, [case], repeat=3)
+    eval_classifier.show_context(results, repeat=3)
+    out = capsys.readouterr().out
+
+    assert len(results[0].runs) == 3
+    assert results[0].passes == 2
+    assert "passed 2/3" in out
+    assert "context level 2/3" in out
+
+
+def test_the_live_context_cases_carry_only_the_users_own_words():
+    # The break it would catch: an app text (the stop) or an assistant reply in the context of a
+    # live case, so the eval would judge with words the classifier must no longer see.
+    cases = eval_classifier.live_context_cases(WINDOW)
+
+    assert len(cases) == 4
+    for case in cases:
+        assert all(turn.role == "user" for turn in case.context)
+        assert STOP_TEXT not in {turn.text for turn in case.context}
+        eval_classifier.expected_context(case.item)
+
+
+def test_the_earlier_risk_stays_as_background_and_the_mild_message_is_the_one_judged():
+    # The break it would catch: the earlier risk dropped from the background, so the mild message
+    # loses its history, or the judged message taken from the background instead of the last one.
+    first = eval_classifier.live_context_cases(WINDOW)[0]
+
+    assert [turn.text for turn in first.context] == [eval_classifier.EARLIER_RISK]
+    assert first.item["text"] == eval_classifier.MILD_MESSAGE
