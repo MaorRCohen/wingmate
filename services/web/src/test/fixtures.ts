@@ -72,8 +72,13 @@ function pathOf(input: RequestInfo | URL): string {
   return input.url;
 }
 
+/** Answers with no body: a 204, or a 202 that gives no json (the progress email's request). */
+const EMPTY_STATUSES = [202, 204];
+
 function toResponse(answer: Answer): Response {
-  if (answer.status === 204) return new Response(null, { status: 204 });
+  if (EMPTY_STATUSES.includes(answer.status) && answer.json === undefined) {
+    return new Response(null, { status: answer.status });
+  }
   return new Response(JSON.stringify(answer.json ?? {}), {
     status: answer.status,
     headers: { "Content-Type": "application/json" },

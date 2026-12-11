@@ -2,6 +2,7 @@
 
 import { useSession } from "@/session/context";
 import { JourneyTrail } from "@/components/journey/JourneyTrail";
+import { ProgressEmailCard } from "@/components/journey/ProgressEmailCard";
 import { useJourneyData } from "@/components/journey/useJourneyData";
 import { useT } from "@/i18n/form";
 import { buildTrail } from "@/lib/journey";
@@ -21,7 +22,8 @@ export function JourneyPage() {
         {t("journeyTitle")}
       </h1>
       <p className="lead">{t("journeyLead")}</p>
-      {data.status === "loading" ? <p className="subtitle">{t("loadingText")}</p> : null}
+      <ProgressEmailCard />
+      {data.status === "loading" ?<p className="subtitle">{t("loadingText")}</p> : null}
       {data.status === "error" ? (
         <p role="alert" className="notice">
           {t(data.problem)}

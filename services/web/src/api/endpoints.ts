@@ -10,6 +10,7 @@ import type {
   Memory,
   Part,
   PreferencesPatch,
+  ProgressEmail,
   Question,
   Questionnaire,
   SavedAnswer,
@@ -46,6 +47,8 @@ export const api = {
   historyWeek: (weekId: string) => request<WeekConversation>(`/history/weeks/${weekId}`),
   deleteWeek: (weekId: string) => request<void>(`/history/weeks/${weekId}`, { method: "DELETE" }),
   journey: () => request<JourneyWeek[]>("/journey"),
+  progressEmail: () => request<ProgressEmail>("/me/progress-email"),
+  requestProgressEmail: () => request<void>("/me/progress-email", { method: "POST" }),
   questionnaire: () => request<Questionnaire>("/questionnaire"),
   saveAnswer: (questionId: number, text: string) =>
     request<SavedAnswer>("/questionnaire/answers", {

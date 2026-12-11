@@ -2343,6 +2343,57 @@
   cursor: pointer;
 }
 
+/* ---------- המסע שלי: the progress email card, above the trail ---------- */
+
+.progress-email {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 24px;
+}
+
+.progress-email__title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--world-fg);
+}
+
+.progress-email__text {
+  margin: 0;
+  font-size: 16.5px;
+  line-height: 1.6;
+  color: var(--world-muted);
+}
+
+.progress-email__consent {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--world-faint);
+  text-align: center;
+}
+
+.progress-email__sent {
+  display: block;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+/* The error uses the world's own text colour: the red notice is too faint on the light worlds. */
+.progress-email__error {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--world-fg);
+}
+
+.progress-email .pips {
+  margin: 4px 0 0;
+}
+
 /* ---------- המסע שלי (the trail, a week, and its summary) ---------- */
 
 .trail {
