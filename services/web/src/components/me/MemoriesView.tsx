@@ -12,7 +12,7 @@ import { memoryLine } from "./memorySource";
 import { useMemories } from "./useMemories";
 
 /** The source chip and the day under a memory's text. */
-function MemoryMeta({ memory }: { memory: Memory }) {
+function MemoryMeta({ memory }: Readonly<{ memory: Memory }>) {
   const t = useT();
   const { chip, date, dateTime } = memoryLine(memory);
   return (
