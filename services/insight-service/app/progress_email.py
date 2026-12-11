@@ -62,7 +62,7 @@ class Outcome(StrEnum):
 
 
 class ProgressTracer(Protocol):
-    def record(self, *, text_passed: bool) -> None: ...
+    def record(self, *, text_passed: bool, reason: str) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -109,7 +109,7 @@ class ProgressEmails:
             return Outcome.NOT_READY
         plan = plan_for(report)
         texts: ProgressText = compose(plan, self._model)
-        self._tracer.record(text_passed=texts.passed)
+        self._tracer.record(text_passed=texts.passed, reason=texts.reason)
         rendered = render(report, texts.texts, plan)
         row_id = uuid.uuid4()
         written = self._store(row_id, user_id, period, rendered.text, rendered.html)

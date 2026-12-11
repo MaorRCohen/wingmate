@@ -38,6 +38,7 @@ METADATA_KEYS = (
     "skipped",
     "failed",
     "progress_text_passed",
+    "progress_text_reason",
 )
 ALLOWED_KEYS: frozenset[str] = frozenset(
     {
@@ -159,8 +160,9 @@ class ReminderTracing:
 
 
 class ProgressTracing:
-    """Records one progress email: whether the model's text passed the check, as a flag only. The
-    text, the numbers and the address are never sent."""
+    """Records one progress email: whether the model's text passed the check, and the reason code
+    when it did not (a short word from app.progress_text, never text). The text, the numbers and
+    the address are never sent."""
 
     def __init__(self, client: Langfuse | None) -> None:
         self._client = client
@@ -169,7 +171,7 @@ class ProgressTracing:
     def from_settings(cls, settings: Settings) -> ProgressTracing:
         return cls(langfuse_client(settings))
 
-    def record(self, *, text_passed: bool) -> None:
+    def record(self, *, text_passed: bool, reason: str) -> None:
         if self._client is None:
             return
         trace_id = self._client.create_trace_id()
@@ -177,6 +179,6 @@ class ProgressTracing:
             trace_context={"trace_id": trace_id},
             name="progress_email",
             as_type="span",
-            metadata={"progress_text_passed": text_passed},
+            metadata={"progress_text_passed": text_passed, "progress_text_reason": reason},
         )
         observation.end()

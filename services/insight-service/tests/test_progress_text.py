@@ -5,10 +5,22 @@ from fakes import FakeTextModel
 
 from app.progress_report import TaskFacts, build_report
 from app.progress_text import (
+    REASON_BAD_SHAPE,
+    REASON_BRACE,
+    REASON_CALL_FAILED,
+    REASON_DIGIT,
+    REASON_EMPTY_OR_TOO_LONG,
+    REASON_KEYS_MISMATCH,
+    REASON_MAX_TOKENS,
+    REASON_NO_MODEL,
+    REASON_OK,
+    REASON_SLOT_COUNT,
+    REASON_UNKNOWN_SLOT,
     BedrockTextModel,
     Plan,
     ProgressTextError,
     check,
+    check_reason,
     compose,
     fallback,
     fill,
@@ -226,3 +238,133 @@ def test_the_prompt_lists_each_text_and_what_each_slot_stands_for():
 
     assert "- summary: uses {talks}, {first_feelings}, {last_feelings}" in prompt
     assert "{talks}: how many talks" in prompt
+
+
+def _changed(plan: Plan, change) -> dict[str, str]:
+    texts = dict(fallback(plan))
+    change(texts)
+    return texts
+
+
+LONG_SUMMARY = "א" * 600 + " {talks} {first_feelings} {last_feelings}"
+
+
+def _summary_plus(suffix: str):
+    return lambda texts: texts.update(summary=texts["summary"] + suffix)
+
+
+def _summary_minus(part: str):
+    return lambda texts: texts.update(summary=texts["summary"].replace(part, ""))
+
+
+CHECK_FAILURES = [
+    (lambda texts: texts.update(extra="x"), REASON_KEYS_MISMATCH),
+    (lambda texts: texts.update(summary="   "), REASON_EMPTY_OR_TOO_LONG),
+    (lambda texts: texts.update(summary=LONG_SUMMARY), REASON_EMPTY_OR_TOO_LONG),
+    (_summary_plus(" 3"), REASON_DIGIT),
+    (_summary_plus(" }"), REASON_BRACE),
+    (_summary_plus(" {unknown_slot}"), REASON_UNKNOWN_SLOT),
+    (_summary_minus("{talks}"), REASON_SLOT_COUNT),
+    (_summary_plus(" {talks}"), REASON_SLOT_COUNT),
+]
+
+
+@pytest.mark.parametrize(("change", "reason"), CHECK_FAILURES)
+def test_a_failed_check_names_its_reason(change, reason):
+    plan = plan_of_full_report()
+
+    assert check_reason(_changed(plan, change), plan) == reason
+
+
+def test_a_text_that_passes_the_check_has_the_ok_reason():
+    plan = plan_of_full_report()
+
+    assert check_reason(fallback(plan), plan) == REASON_OK
+
+
+def test_a_model_answer_with_the_wrong_keys_gives_the_keys_mismatch_reason():
+    plan = plan_of_full_report()
+    model = FakeTextModel()
+    model.answer = {"summary": "x"}
+
+    result = compose(plan, model)
+
+    assert result.reason == REASON_KEYS_MISMATCH
+    assert result.passed is False
+
+
+def test_a_model_answer_that_passes_gives_the_ok_reason():
+    plan = plan_of_full_report()
+    model = FakeTextModel()
+    model.answer = dict(fallback(plan))
+
+    assert compose(plan, model).reason == REASON_OK
+
+
+def test_a_model_text_that_fails_the_check_gives_that_check_reason():
+    plan = plan_of_full_report()
+    model = FakeTextModel()
+    model.answer = _changed(plan, lambda texts: texts.update(summary=texts["summary"] + " 3"))
+
+    result = compose(plan, model)
+
+    assert result.reason == REASON_DIGIT
+    assert result.passed is False
+
+
+def test_no_model_gives_the_no_model_reason():
+    assert compose(plan_of_full_report(), None).reason == REASON_NO_MODEL
+
+
+def test_a_model_error_gives_the_reason_the_error_carries():
+    plan = plan_of_full_report()
+    model = FakeTextModel()
+    model.error = ProgressTextError("synthetic failure", REASON_MAX_TOKENS)
+
+    assert compose(plan, model).reason == REASON_MAX_TOKENS
+
+
+def test_a_failed_bedrock_call_gives_the_call_failed_reason():
+    plan = plan_of_full_report()
+    model = BedrockTextModel(FakeClient(error=RuntimeError("synthetic")), model_id="m")
+
+    assert compose(plan, model).reason == REASON_CALL_FAILED
+
+
+def test_a_bedrock_answer_cut_at_the_token_limit_gives_the_max_tokens_reason():
+    plan = plan_of_full_report()
+    reply = {**tool_reply(fallback(plan)), "stopReason": "max_tokens"}
+    model = BedrockTextModel(FakeClient(reply=reply), model_id="m")
+
+    result = compose(plan, model)
+
+    assert result.reason == REASON_MAX_TOKENS
+    assert result.passed is False
+
+
+def test_a_bedrock_answer_without_the_tool_gives_the_bad_shape_reason():
+    plan = plan_of_full_report()
+    model = BedrockTextModel(
+        FakeClient(reply={"output": {"message": {"content": []}}}), model_id="m"
+    )
+
+    assert compose(plan, model).reason == REASON_BAD_SHAPE
+
+
+def test_a_good_bedrock_answer_gives_the_ok_reason():
+    plan = plan_of_full_report()
+    model = BedrockTextModel(FakeClient(reply=tool_reply(fallback(plan))), model_id="m")
+
+    result = compose(plan, model)
+
+    assert result.reason == REASON_OK
+    assert result.passed is True
+
+
+def test_a_bedrock_answer_with_a_non_text_value_gives_the_bad_shape_reason():
+    plan = plan_of_full_report()
+    texts = dict(fallback(plan))
+    texts["summary"] = 12
+    model = BedrockTextModel(FakeClient(reply=tool_reply(texts)), model_id="m")
+
+    assert compose(plan, model).reason == REASON_BAD_SHAPE

@@ -9,7 +9,8 @@ growth_3) and which slots each one uses. The model answers with one text per key
 tool call. Its answer is accepted only when it passes check(): exactly the plan's keys, every slot
 of the plan used exactly once, no other slot, no digit, no stray brace, and a sensible length. Any
 other answer, or a failed call, gives the fixed fallback texts, which use the same slots. Langfuse
-records only whether the model's text passed (see app.tracing).
+records whether the model's text passed and, when it did not, a short reason code (see app.tracing).
+The codes are the REASON_ constants below: a word, never text, a value or an address.
 
 Synthetic data only in the tests (persona "Noa"). Nothing here is logged.
 """
@@ -33,6 +34,20 @@ TOKEN = re.compile(r"\{([a-z_0-9]+)\}")
 DIGIT = re.compile(r"\d")
 MAX_GROWTH_POINTS = 3
 
+# Why the model's text was not used (REASON_OK when it was). Codes only: no text, no values.
+REASON_OK = "ok"
+REASON_NO_MODEL = "no_model"
+REASON_CALL_FAILED = "call_failed"
+REASON_MAX_TOKENS = "max_tokens"
+REASON_BAD_SHAPE = "bad_shape"
+REASON_KEYS_MISMATCH = "keys_mismatch"
+REASON_EMPTY_OR_TOO_LONG = "empty_or_too_long"
+REASON_DIGIT = "digit"
+REASON_BRACE = "brace"
+REASON_UNKNOWN_SLOT = "unknown_slot"
+REASON_SLOT_COUNT = "slot_count"
+STOP_REASON_MAX_TOKENS = "max_tokens"  # the stopReason Bedrock gives when the answer is cut off
+
 SYSTEM_PROMPT = """You write the sentences of a short progress email for one woman, in Hebrew.
 The email reports on her last four weeks of supportive conversations with an AI companion. Answer
 only with the tool.
@@ -51,7 +66,11 @@ TEXT_KEYS = ("summary", "last_talk", "strengths", "helped")
 
 
 class ProgressTextError(Exception):
-    """The model did not give a usable answer: the call failed, or the answer had another shape."""
+    """The model did not give a usable answer. `reason` is the REASON_ code that says why."""
+
+    def __init__(self, message: str, reason: str = REASON_CALL_FAILED) -> None:
+        super().__init__(message)
+        self.reason = reason
 
 
 @dataclass(frozen=True)
@@ -68,7 +87,11 @@ class Plan:
 @dataclass(frozen=True)
 class ProgressText:
     texts: dict[str, str]  # text key -> text with slots still in braces
-    passed: bool  # True when the model's own text passed the check
+    reason: str  # REASON_OK when the model's own text passed the check, else why it did not
+
+    @property
+    def passed(self) -> bool:
+        return self.reason == REASON_OK
 
 
 class TextModel(Protocol):
@@ -129,24 +152,36 @@ def fill(text: str, values: Mapping[str, str]) -> str:
 
 
 def check(texts: Mapping[str, Any], plan: Plan) -> bool:
-    """True when the texts are exactly the plan's: every key, each slot once, nothing else."""
+    """True when the texts are exactly the plan's (see check_reason)."""
+    return check_reason(texts, plan) == REASON_OK
+
+
+def check_reason(texts: Mapping[str, Any], plan: Plan) -> str:
+    """REASON_OK when the texts are exactly the plan's: every key, each slot once, nothing else.
+    Otherwise the code of the first rule the texts break."""
     if set(texts) != set(plan.keys):
-        return False
+        return REASON_KEYS_MISMATCH
     found: list[str] = []
     for text in texts.values():
+        if not isinstance(text, str):
+            return REASON_BAD_SHAPE
         if not _sound(text):
-            return False
+            return REASON_EMPTY_OR_TOO_LONG
         found += TOKEN.findall(text)
         rest = TOKEN.sub("", text)
-        if DIGIT.search(rest) or "{" in rest or "}" in rest:
-            return False
+        if DIGIT.search(rest):
+            return REASON_DIGIT
+        if "{" in rest or "}" in rest:
+            return REASON_BRACE
     if any(slot not in plan.required() for slot in found):
-        return False
-    return Counter(found) == Counter(dict.fromkeys(plan.required(), 1))
+        return REASON_UNKNOWN_SLOT
+    if Counter(found) != Counter(dict.fromkeys(plan.required(), 1)):
+        return REASON_SLOT_COUNT
+    return REASON_OK
 
 
-def _sound(text: Any) -> bool:
-    return isinstance(text, str) and 0 < len(text.strip()) <= MAX_TEXT_CHARS
+def _sound(text: str) -> bool:
+    return 0 < len(text.strip()) <= MAX_TEXT_CHARS
 
 
 def fallback(plan: Plan) -> dict[str, str]:
@@ -201,16 +236,18 @@ def _growth_fallback(slots: tuple[str, ...]) -> str:
 
 
 def compose(plan: Plan, model: TextModel | None) -> ProgressText:
-    """The model's texts when they pass the check, otherwise the fallback. A failed call is a
-    fallback too, and never an error for the caller."""
-    if model is not None:
-        try:
-            answer = model.write(prompt_for(plan), tuple(plan.keys))
-        except ProgressTextError:
-            answer = None
-        if answer is not None and check(answer, plan):
-            return ProgressText(texts=dict(answer), passed=True)
-    return ProgressText(texts=fallback(plan), passed=False)
+    """The model's texts when they pass the check, otherwise the fallback, with the reason it was
+    not used. A failed call is a fallback too, and never an error for the caller."""
+    if model is None:
+        return ProgressText(texts=fallback(plan), reason=REASON_NO_MODEL)
+    try:
+        answer = model.write(prompt_for(plan), tuple(plan.keys))
+    except ProgressTextError as exc:
+        return ProgressText(texts=fallback(plan), reason=exc.reason)
+    reason = check_reason(answer, plan)
+    if reason == REASON_OK:
+        return ProgressText(texts=dict(answer), reason=REASON_OK)
+    return ProgressText(texts=fallback(plan), reason=reason)
 
 
 def prompt_for(plan: Plan) -> str:
@@ -263,7 +300,9 @@ class BedrockTextModel:
                 inferenceConfig={"maxTokens": MAX_OUTPUT_TOKENS},
             )
         except Exception as exc:
-            raise ProgressTextError("the progress text call failed") from exc
+            raise ProgressTextError("the progress text call failed", REASON_CALL_FAILED) from exc
+        if _cut_off(reply):
+            raise ProgressTextError("the answer stopped at the token limit", REASON_MAX_TOKENS)
         return _answer_from(reply)
 
 
@@ -289,6 +328,11 @@ def _tool_config(keys: tuple[str, ...]) -> dict[str, Any]:
     }
 
 
+def _cut_off(reply: Any) -> bool:
+    """True when Bedrock stopped the answer at the output token limit (its stopReason)."""
+    return isinstance(reply, dict) and reply.get("stopReason") == STOP_REASON_MAX_TOKENS
+
+
 def _answer_from(reply: dict[str, Any]) -> dict[str, Any]:
     try:
         content = reply["output"]["message"]["content"]
@@ -298,7 +342,7 @@ def _answer_from(reply: dict[str, Any]) -> dict[str, Any]:
             if "toolUse" in block and block["toolUse"]["name"] == TOOL_NAME
         ]
     except (KeyError, TypeError) as exc:
-        raise ProgressTextError("the answer was not the expected shape") from exc
+        raise ProgressTextError("the answer was not the expected shape", REASON_BAD_SHAPE) from exc
     if len(answers) != 1 or not isinstance(answers[0], dict):
-        raise ProgressTextError("the answer did not use the texts tool once")
+        raise ProgressTextError("the answer did not use the texts tool once", REASON_BAD_SHAPE)
     return answers[0]

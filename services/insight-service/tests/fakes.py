@@ -126,7 +126,7 @@ class FakeTextModel:
 
 
 class FakeProgressTracer:
-    """Records the progress email's trace calls (the pass flag only)."""
+    """Records the progress email's trace calls (the pass flag and the reason code only)."""
 
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []

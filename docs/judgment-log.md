@@ -302,3 +302,11 @@ In the first column, "AI suggested" is the option I weighed first; "—" where M
 | — | So minutes used is rounded up: 40 seconds shows 1 used and 49 left | rounding left down never promises time that is not there |
 | — (my choice) | One pair of functions in app/budget.py (minutes_left_of, minutes_used_of), used by the budget, the journey, the week history and the reminder check | one rule in one place, so the screens cannot drift apart again |
 | — (my choice) | No data migration: the stored seconds are unchanged, so past weeks show the same rule on the next read | the rule is applied when a number is read; the stored seconds are the truth |
+
+## 12-11: progress text reason code (decision 26)
+
+In the first column, "—" means Maor's plan already set the choice.
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | Before any change to the check or the prompt: Langfuse gets a reason code for why the model's text was not used (ok, no_model, call_failed, max_tokens, bad_shape, keys_mismatch, empty_or_too_long, digit, brace, unknown_slot, slot_count). Codes only: no text, no values, no address | Langfuse showed `progress_text_passed=false` on the live email but not the cause; changing the check or the prompt now would be a guess |

@@ -3,9 +3,18 @@
 The Langfuse client is a fake that records what it is given. Synthetic data only (persona "Noa").
 """
 
+import json
 from typing import Any
 
-from app.tracing import ALLOWED_KEYS, REDACTED, ReminderTracing, SummaryTracing, mask_otel_spans
+from app.progress_text import REASON_MAX_TOKENS
+from app.tracing import (
+    ALLOWED_KEYS,
+    REDACTED,
+    ProgressTracing,
+    ReminderTracing,
+    SummaryTracing,
+    mask_otel_spans,
+)
 from langfuse.types import MaskOtelSpansParams, OtelSpanData, OtelSpanIdentifier
 
 
@@ -123,3 +132,47 @@ def test_the_reminder_counts_are_on_the_masking_allowlist():
 
 def test_reminder_tracing_without_a_client_does_nothing():
     ReminderTracing(None).record(sent=1, skipped=0, failed=0)  # no error, nothing sent
+
+
+def test_a_progress_email_is_recorded_with_the_pass_flag_and_the_reason_code_only():
+    fake = FakeLangfuse()
+
+    ProgressTracing(fake).record(text_passed=False, reason=REASON_MAX_TOKENS)
+
+    (observation,) = fake.observations
+    assert observation["name"] == "progress_email"
+    assert observation["metadata"] == {
+        "progress_text_passed": False,
+        "progress_text_reason": "max_tokens",
+    }
+
+
+REASON_ATTRIBUTE = "langfuse.observation.metadata.progress_text_reason"
+
+
+def test_the_mask_keeps_the_progress_text_reason_and_redacts_other_keys():
+    identifier = OtelSpanIdentifier(trace_id="a" * 32, span_id="b" * 16)
+    span = OtelSpanData(
+        trace_id="a" * 32,
+        span_id="b" * 16,
+        parent_span_id=None,
+        name="progress_email",
+        instrumentation_scope_name="langfuse-sdk",
+        instrumentation_scope_version=None,
+        attributes={
+            REASON_ATTRIBUTE: json.dumps("max_tokens"),
+            "langfuse.observation.metadata.progress_text_body": json.dumps("synthetic text"),
+        },
+        resource_attributes={},
+    )
+
+    result = mask_otel_spans(params=MaskOtelSpansParams(spans={identifier: span}))
+
+    changed = result.span_patches[identifier].set_attributes
+    assert REASON_ATTRIBUTE in ALLOWED_KEYS
+    assert REASON_ATTRIBUTE not in changed
+    assert changed == {"langfuse.observation.metadata.progress_text_body": json.dumps(REDACTED)}
+
+
+def test_the_progress_tracing_without_a_client_does_nothing():
+    ProgressTracing(None).record(text_passed=True, reason="ok")  # no error, nothing sent
