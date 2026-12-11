@@ -3,10 +3,15 @@ import { describe, expect, it } from "vitest";
 import {
   ARROW_STEP,
   DRAG_RADIANS_PER_PX,
+  PITCH_LIMIT,
   TAP_MAX_PX,
   arrowSpin,
   breathScale,
+  clampPitch,
+  coastAfter,
+  coastStart,
   dragSpin,
+  easeWeight,
   fitDistance,
   hopKeyframes,
   isTap,
@@ -67,6 +72,45 @@ describe("the idle motion", () => {
 
     expect(widest).toBeGreaterThan(0.4);
     expect(widest).toBeLessThanOrEqual(0.5 + 1e-9);
+  });
+});
+
+describe("where the animal stays", () => {
+  it("keeps the tilt within the gentle range, and lets a smaller tilt through", () => {
+    expect(clampPitch(PITCH_LIMIT + 1)).toBe(PITCH_LIMIT);
+    expect(clampPitch(-PITCH_LIMIT - 1)).toBe(-PITCH_LIMIT);
+    expect(clampPitch(0.2)).toBe(0.2);
+  });
+
+  it("coasts a moment in the direction of the drag, slowing down, then stops", () => {
+    const speed = { yaw: 0.1, pitch: -0.05 };
+
+    const soon = coastAfter(speed, 0.1);
+    expect(soon.yaw).toBeGreaterThan(0);
+    expect(soon.yaw).toBeLessThan(speed.yaw);
+    expect(soon.pitch).toBeLessThan(0);
+    expect(coastAfter(speed, 0)).toEqual(speed);
+    expect(coastAfter(speed, 10)).toEqual({ yaw: 0, pitch: 0 });
+  });
+
+  it("does not coast at all under reduced motion", () => {
+    expect(coastStart({ yaw: 0.1, pitch: 0.2 }, true)).toEqual({ yaw: 0, pitch: 0 });
+    expect(coastStart({ yaw: 0.1, pitch: 0.2 }, false)).toEqual({ yaw: 0.1, pitch: 0.2 });
+  });
+
+  it("fades the thinking turn in and out without overshooting, and lands on the target", () => {
+    let weight = 0;
+    for (let frame = 0; frame < 120; frame += 1) {
+      weight = easeWeight(weight, 1, 1 / 60);
+      expect(weight).toBeLessThanOrEqual(1);
+    }
+    expect(weight).toBe(1);
+
+    for (let frame = 0; frame < 180; frame += 1) {
+      weight = easeWeight(weight, 0, 1 / 60);
+      expect(weight).toBeGreaterThanOrEqual(0);
+    }
+    expect(weight).toBe(0);
   });
 });
 
