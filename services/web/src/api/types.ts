@@ -137,7 +137,7 @@ export type CheckIn = {
   message: string | null;
 };
 
-/** One week in the history. minutes_used is rounded down. */
+/** One week in the history. minutes_used is the budget less the minutes left (as /budget counts). */
 export type WeekSummary = {
   week_id: string;
   starts_on: string;

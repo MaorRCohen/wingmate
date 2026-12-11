@@ -214,7 +214,7 @@ ChatOut = Annotated[ChatReplyOut | ChatStopOut, Field(discriminator="type")]
 class WeekSummaryOut(BaseModel):
     week_id: uuid.UUID
     starts_on: date
-    minutes_used: int  # rounded down
+    minutes_used: int  # the budget less the minutes left, as /budget counts them
     parts: int
 
 

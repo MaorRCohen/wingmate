@@ -8,7 +8,20 @@ import { errorKey } from "@/api/errors";
 import type { Memory } from "@/api/types";
 import { useT } from "@/i18n/form";
 
+import { memoryLine } from "./memorySource";
 import { useMemories } from "./useMemories";
+
+/** The source chip and the day under a memory's text. */
+function MemoryMeta({ memory }: Readonly<{ memory: Memory }>) {
+  const t = useT();
+  const { chip, date, dateTime } = memoryLine(memory);
+  return (
+    <p className="memory__meta">
+      {chip === null ? null : <span className="memory__chip">{t(chip)}</span>}
+      <time dateTime={dateTime}>{date}</time>
+    </p>
+  );
+}
 
 export function MemoriesView() {
   const t = useT();
@@ -72,7 +85,10 @@ export function MemoriesView() {
                 </>
               ) : (
                 <>
-                  <p className="memory__text">{memory.text}</p>
+                  <div className="memory__body">
+                    <p className="memory__text">{memory.text}</p>
+                    <MemoryMeta memory={memory} />
+                  </div>
                   <button
                     type="button"
                     className="icon-button"

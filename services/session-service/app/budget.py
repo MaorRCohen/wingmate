@@ -62,6 +62,19 @@ class BudgetStatus:
     week_closed: bool
 
 
+def minutes_left_of(seconds_used: int) -> int:
+    """The one rule for minutes left, used by every answer that shows them: the seconds left in the
+    week's budget, rounded down to whole minutes, never below zero. Rounding down means the user is
+    never promised time that is not there."""
+    return max(0, WEEK_BUDGET_SECONDS - seconds_used) // 60
+
+
+def minutes_used_of(seconds_used: int) -> int:
+    """The minutes used, always as the budget less the minutes left (so it is rounded up, and the
+    two numbers add up to the budget on every screen)."""
+    return WEEK_BUDGET_MINUTES - minutes_left_of(seconds_used)
+
+
 def reset_moment(day: date, zone: ZoneInfo) -> datetime:
     """00:00 on `day` in the zone: the moment a week starts."""
     return datetime.combine(day, time.min, tzinfo=zone)
@@ -99,7 +112,7 @@ class Budget:
     def status(self, user: User) -> BudgetStatus:
         week = self._current_week(user)
         return BudgetStatus(
-            minutes_left=max(0, WEEK_BUDGET_SECONDS - week.seconds_used) // 60,
+            minutes_left=minutes_left_of(week.seconds_used),
             next_reset_at=self._next_reset_at(week),
             active_part=self._active_part(week),
             week_closed=week.closed_at is not None,
@@ -154,7 +167,7 @@ class Budget:
         """The minutes left once a message arriving at `at` is counted. Nothing is written."""
         week = self._session.get(Week, part.week_id)
         added = self._added_seconds(part, week, at)
-        return max(0, WEEK_BUDGET_SECONDS - week.seconds_used - added) // 60
+        return minutes_left_of(week.seconds_used + added)
 
     def claim_time_notice(self, part: Part) -> bool:
         """True the first time this is asked in the week, and records that the notice is shown.
