@@ -3,6 +3,7 @@ progress email. Synthetic data only: the persona is Noa, the address is on the .
 account is marked is_synthetic (the only place that flag is set).
 
     DATABASE_URL=postgresql+psycopg://... python scripts/seed_progress_demo.py [--reset]
+    DATABASE_URL=postgresql+psycopg://... python scripts/seed_progress_demo.py --email ADDRESS
 
 It writes the session schema's user, week and part rows and insight's summaries and tasks, in one
 transaction. The account has an unusable password hash, so it cannot log in: the demo runs the
@@ -12,10 +13,15 @@ texts without them.
 
 Running it again replaces the demo user's rows. It refuses to touch any account that is not
 marked synthetic.
+
+With --email, the four weeks are attached to an existing test account instead, so its own app can
+show the progress email card. The address must end in @example.com or be on a .test domain; any
+other address is refused before anything is written. The account's own rows are left alone.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import sys
@@ -59,13 +65,42 @@ class DemoTask:
     status: str
 
 
-def demo_rows() -> tuple[list[dict], list[DemoTalk], list[DemoTask]]:
-    """The demo week rows, talks and tasks. Pure: the same every run (ids are fixed by position)."""
+@dataclass(frozen=True)
+class Options:
+    reset: bool
+    email: str | None
+
+
+def parse_args(argv: list[str]) -> Options:
+    parser = argparse.ArgumentParser(description="Seed the progress email demo (synthetic data).")
+    parser.add_argument("--reset", action="store_true", help="replace the demo rows already there")
+    parser.add_argument(
+        "--email",
+        help="attach the four weeks to this existing test account "
+        "(an @example.com or .test address)",
+    )
+    args = parser.parse_args(argv)
+    return Options(reset=args.reset, email=args.email)
+
+
+def email_is_demo_address(address: str) -> bool:
+    """True for an address on a demo domain: @example.com, or a .test domain. Case and spaces do not
+    matter. Anything else is refused, so the demo never writes into an account on a real address."""
+    local, separator, domain = address.strip().lower().partition("@")
+    return bool(separator and local) and (domain == "example.com" or domain.endswith(".test"))
+
+
+def demo_rows(
+    owner: uuid.UUID = SEED_USER_ID,
+) -> tuple[list[dict], list[DemoTalk], list[DemoTask]]:
+    """The demo week rows, talks and tasks. Pure: the same every run for the same owner (ids are
+    fixed by position). The owner only changes the week and part ids, so two accounts can hold the
+    demo."""
     weeks: list[dict] = []
     talks: list[DemoTalk] = []
     tasks: list[DemoTask] = []
     for index in range(WEEKS):
-        week_id = uuid.uuid5(SEED_USER_ID, f"week-{index}")
+        week_id = uuid.uuid5(owner, f"week-{index}")
         weeks.append(
             {
                 "id": week_id,
@@ -73,7 +108,7 @@ def demo_rows() -> tuple[list[dict], list[DemoTalk], list[DemoTask]]:
             }
         )
         for slot in range(TALKS_PER_WEEK):
-            talks.append(_talk(index, slot, week_id))
+            talks.append(_talk(index, slot, week_id, owner))
         tasks.append(DemoTask(week_id=week_id, text=TASKS[index][0], status=TASKS[index][1]))
     return weeks, talks, tasks
 
@@ -108,13 +143,13 @@ STRENGTHS_BY_TALK = (
 )
 
 
-def _talk(week_index: int, slot: int, week_id: uuid.UUID) -> DemoTalk:
+def _talk(week_index: int, slot: int, week_id: uuid.UUID, owner: uuid.UUID) -> DemoTalk:
     number = week_index * TALKS_PER_WEEK + slot
     starts = TALK_START + timedelta(days=7 * week_index, hours=slot * 9)
     if number % 2:  # every other talk in the evening: the growth point of the recurring feeling
         starts = starts.replace(hour=20)
     return DemoTalk(
-        part_id=uuid.uuid5(SEED_USER_ID, f"part-{number}"),
+        part_id=uuid.uuid5(owner, f"part-{number}"),
         week_id=week_id,
         starts_at=starts,
         feelings=FEELINGS_BY_TALK[number],
@@ -124,12 +159,90 @@ def _talk(week_index: int, slot: int, week_id: uuid.UUID) -> DemoTalk:
     )
 
 
-def seed(engine: Engine, *, reset: bool) -> None:
+def seed(engine: Engine, *, reset: bool, email: str | None = None) -> None:
+    if email is not None:
+        attach(engine, email, reset=reset)
+        return
     weeks, talks, tasks = demo_rows()
     with engine.begin() as connection:
         _check_and_clear(connection, reset=reset)
-        _write_session(connection, weeks, talks)
-        _write_insight(connection, talks, tasks)
+        _write_user(connection)
+        _write_weeks_and_parts(connection, weeks, talks, SEED_USER_ID)
+        _write_insight(connection, talks, tasks, SEED_USER_ID)
+
+
+def attach(engine: Engine, email: str, *, reset: bool) -> None:
+    """Puts the four demo weeks on an existing test account. Nothing is written for an address
+    that is not a demo address, or that has no account."""
+    if not email_is_demo_address(email):
+        raise SystemExit("refused: --email must end in @example.com or be a .test address")
+    address = email.strip().lower()
+    with engine.begin() as connection:
+        user_id = _account_id(connection, address)
+        weeks, talks, tasks = demo_rows(owner=user_id)
+        _check_attach(connection, weeks, reset=reset)
+        if reset:
+            _clear_demo(connection, weeks, talks)
+        _check_no_clash(connection, user_id, weeks)
+        _write_weeks_and_parts(connection, weeks, talks, user_id)
+        _write_insight(connection, talks, tasks, user_id)
+
+
+def _account_id(connection, address: str) -> uuid.UUID:
+    user_id = connection.execute(
+        text('SELECT id FROM session."user" WHERE email = :email'), {"email": address}
+    ).scalar_one_or_none()
+    if user_id is None:
+        raise SystemExit("refused: no account has that address: sign up in the app first")
+    return user_id
+
+
+def _check_attach(connection, weeks: list[dict], *, reset: bool) -> None:
+    if not reset and _count_ids(connection, "session.week", [week["id"] for week in weeks]):
+        raise SystemExit("the demo weeks are already on this account: run again with --reset")
+
+
+def _check_no_clash(connection, user_id: uuid.UUID, weeks: list[dict]) -> None:
+    """A user has at most one week per start date, so the account must have no week on a demo
+    date."""
+    for week in weeks:
+        clash = connection.execute(
+            text(
+                "SELECT count(*) FROM session.week "
+                "WHERE user_id = :user AND starts_on = :starts AND id <> :id"
+            ),
+            {"user": user_id, "starts": week["starts_on"], "id": week["id"]},
+        ).scalar_one()
+        if clash:
+            raise SystemExit(
+                "refused: this account already has a week on one of the demo dates, "
+                "so the demo cannot be added here (use another test account)"
+            )
+
+
+def _count_ids(connection, table: str, ids: list[uuid.UUID]) -> int:
+    total = 0
+    for row_id in ids:
+        total += connection.execute(
+            text(f"SELECT count(*) FROM {table} WHERE id = :id"), {"id": row_id}
+        ).scalar_one()
+    return total
+
+
+def _clear_demo(connection, weeks: list[dict], talks: list[DemoTalk]) -> None:
+    """Removes the demo rows by their own ids, so the account's other rows stay."""
+    for talk in talks:
+        connection.execute(
+            text("DELETE FROM insight.part_summary WHERE part_id = :part"), {"part": talk.part_id}
+        )
+    for week in weeks:
+        connection.execute(
+            text("DELETE FROM insight.week_task WHERE week_id = :week"), {"week": week["id"]}
+        )
+    for talk in talks:
+        connection.execute(text("DELETE FROM session.part WHERE id = :id"), {"id": talk.part_id})
+    for week in weeks:
+        connection.execute(text("DELETE FROM session.week WHERE id = :id"), {"id": week["id"]})
 
 
 def _check_and_clear(connection, *, reset: bool) -> None:
@@ -154,7 +267,7 @@ def _check_and_clear(connection, *, reset: bool) -> None:
         connection.execute(text(f"DELETE FROM {table} WHERE user_id = :id"), params)
 
 
-def _write_session(connection, weeks: list[dict], talks: list[DemoTalk]) -> None:
+def _write_user(connection) -> None:
     connection.execute(
         text(
             'INSERT INTO session."user" (id, email, password_hash, birth_year, consent_at, '
@@ -168,13 +281,18 @@ def _write_session(connection, weeks: list[dict], talks: list[DemoTalk]) -> None
             "now": TALK_START,
         },
     )
+
+
+def _write_weeks_and_parts(
+    connection, weeks: list[dict], talks: list[DemoTalk], user_id: uuid.UUID
+) -> None:
     for week in weeks:
         connection.execute(
             text(
                 "INSERT INTO session.week (id, user_id, starts_on, seconds_used) "
                 "VALUES (:id, :user, :starts, 0)"
             ),
-            {"id": week["id"], "user": SEED_USER_ID, "starts": week["starts_on"]},
+            {"id": week["id"], "user": user_id, "starts": week["starts_on"]},
         )
     for talk in talks:
         connection.execute(
@@ -192,7 +310,9 @@ def _write_session(connection, weeks: list[dict], talks: list[DemoTalk]) -> None
         )
 
 
-def _write_insight(connection, talks: list[DemoTalk], tasks: list[DemoTask]) -> None:
+def _write_insight(
+    connection, talks: list[DemoTalk], tasks: list[DemoTask], user_id: uuid.UUID
+) -> None:
     for talk in talks:
         connection.execute(
             text(
@@ -206,7 +326,7 @@ def _write_insight(connection, talks: list[DemoTalk], tasks: list[DemoTask]) -> 
                 "id": uuid.uuid5(SEED_USER_ID, f"summary-{talk.part_id}"),
                 "part": talk.part_id,
                 "week": talk.week_id,
-                "user": SEED_USER_ID,
+                "user": user_id,
                 "feelings": list(talk.feelings),
                 "helped": list(talk.helped_cards),
                 "tips": list(talk.user_tips),
@@ -223,7 +343,7 @@ def _write_insight(connection, talks: list[DemoTalk], tasks: list[DemoTask]) -> 
             {
                 "id": uuid.uuid5(SEED_USER_ID, f"task-{task.week_id}"),
                 "week": task.week_id,
-                "user": SEED_USER_ID,
+                "user": user_id,
                 "text": task.text,
                 "status": task.status,
                 "created": TALK_START,
@@ -232,13 +352,18 @@ def _write_insight(connection, talks: list[DemoTalk], tasks: list[DemoTask]) -> 
 
 
 def main(argv: list[str]) -> int:
+    options = parse_args(argv)
     url = os.environ.get("DATABASE_URL")
     if not url:
         print("DATABASE_URL is not set", file=sys.stderr)
         return 2
     engine = make_engine(url)
-    seed(engine, reset="--reset" in argv)
+    seed(engine, reset=options.reset, email=options.email)
     engine.dispose()
+    if options.email is not None:
+        print(f"Four demo weeks are on the test account {options.email.strip().lower()}.")
+        print("Sign in as that account and open המסע שלי: the progress email card is there.")
+        return 0
     print(f"Demo user {SEED_USER_ID} is ready ({WEEKS} weeks, {len(demo_rows()[1])} talks).")
     print(
         "Send its progress email through the internal endpoint with the internal token:\n"

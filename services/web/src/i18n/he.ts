@@ -378,6 +378,40 @@ export const he = {
   },
   milestoneTask: same("משימה קטנה הושלמה"),
   backToJourney: same("→ חזרה למסלול"),
+
+  // The progress email card, above the trail. Three states: before four talk weeks, eligible, sent.
+  progressEmailTitle: same("מייל התקדמות"),
+  progressEmailNotYet: {
+    f: "אחרי 4 שבועות של שיחות אשלח לך דוח על החוזקות שלך, השיחות והמשימות שקבענו יחד",
+    m: "אחרי 4 שבועות של שיחות אשלח לך דוח על החוזקות שלך, השיחות והמשימות שקבענו יחד",
+    p: "אחרי 4 שבועות של שיחות אשלח לכם דוח על החוזקות שלכם, השיחות והמשימות שקבענו יחד",
+  },
+  progressEmailHolds: {
+    f: "במייל יהיו החוזקות שלך, השיחות, והמשימות שקבענו יחד",
+    m: "במייל יהיו החוזקות שלך, השיחות, והמשימות שקבענו יחד",
+    p: "במייל יהיו החוזקות שלכם, השיחות, והמשימות שקבענו יחד",
+  },
+  progressEmailButton: {
+    f: "שלחי לי מייל התקדמות",
+    m: "שלח לי מייל התקדמות",
+    p: "שלחו לי מייל התקדמות",
+  },
+  progressEmailSending: same("שולחים את המייל"),
+  progressEmailConsent: {
+    f: "המייל נשלח לכתובת שלך ועשוי לכלול מידע מהשיחות",
+    m: "המייל נשלח לכתובת שלך ועשוי לכלול מידע מהשיחות",
+    p: "המייל נשלח לכתובת שלכם ועשוי לכלול מידע מהשיחות",
+  },
+  progressEmailSent: {
+    f: "המייל בדרך אלייך",
+    m: "המייל בדרך אליך",
+    p: "המייל בדרך אליכם",
+  },
+  progressEmailNext: same("הבא יגיע אחרי עוד 4 שבועות של שיחות"),
+  progressEmailError: same("לא הצלחנו לשלוח את המייל כרגע"),
+  progressEmailLoadError: same("לא הצלחנו לטעון את המייל כרגע"),
+  progressEmailRetry: same("לנסות שוב"),
+
   weekSummaryTitle: same("סיכום השבוע"),
   summaryFeelings: {
     f: "איך הרגשת",

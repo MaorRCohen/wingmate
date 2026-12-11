@@ -156,6 +156,13 @@ export type WeekConversation = {
   messages: HistoryMessage[];
 };
 
+/** Whether the progress email may be asked for now (GET /me/progress-email): the talk weeks counted and still to go. */
+export type ProgressEmail = {
+  eligible: boolean;
+  weeks_with_talks: number;
+  weeks_needed: number;
+};
+
 /** One of the user's answers to the questionnaire, as GET /questionnaire lists it. */
 export type Answer = {
   id: number;

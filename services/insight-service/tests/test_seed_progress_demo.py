@@ -1,14 +1,27 @@
 """The progress demo seed: its rows, and what it writes. Synthetic data (persona Noa). The session
 schema is a minimal stand-in here (the columns the seed writes), in the throwaway test database."""
 
+import uuid
+
 import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from wingmate_common.strengths import STRENGTHS
 
-from scripts.seed_progress_demo import SEED_EMAIL, SEED_USER_ID, demo_rows, seed
+from scripts.seed_progress_demo import (
+    FIRST_WEEK_STARTS,
+    SEED_EMAIL,
+    SEED_USER_ID,
+    demo_rows,
+    email_is_demo_address,
+    parse_args,
+    seed,
+)
 
 VALID_STRENGTHS = {item.id for item in STRENGTHS}
+# An existing test account, made by the test itself (the persona is Noa).
+ACCOUNT_ID = uuid.UUID("00000000-0000-4000-8000-00000000a001")
+ACCOUNT_EMAIL = "noa.attached@example.com"
 
 
 @pytest.fixture
@@ -117,3 +130,163 @@ def test_an_account_that_is_not_synthetic_is_never_touched(engine, session_schem
 
     with pytest.raises(SystemExit):
         seed(engine, reset=True)
+
+
+def add_account(engine: Engine, email: str = ACCOUNT_EMAIL) -> None:
+    """An existing account the way the app makes one: not synthetic, with a password it can use."""
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                'INSERT INTO session."user" (id, email, password_hash, birth_year, consent_at, '
+                "terms_version, is_synthetic, created_at) "
+                "VALUES (:id, :email, 'argon2-hash-placeholder', 1995, now(), 'v', false, now())"
+            ),
+            {"id": ACCOUNT_ID, "email": email},
+        )
+
+
+def refuse(engine: Engine, email: str) -> None:
+    with pytest.raises(SystemExit):
+        seed(engine, reset=False, email=email)
+
+
+@pytest.mark.parametrize(
+    "address",
+    ["noa@example.com", "Noa@Example.COM", "noa@clinic.test", "noa.demo@example.test"],
+)
+def test_an_example_or_test_address_is_a_demo_address(address):
+    assert email_is_demo_address(address)
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "noa@mail.invalid",
+        "noa@example.com.evil.org",
+        "noa@example.co",
+        "noa@example.testing",
+        "@example.com",
+    ],
+)
+def test_any_other_address_is_not_a_demo_address(address):
+    assert not email_is_demo_address(address)
+
+
+def test_the_email_flag_names_the_account():
+    assert parse_args(["--email", ACCOUNT_EMAIL]).email == ACCOUNT_EMAIL
+
+
+def test_without_the_email_flag_the_demo_user_is_the_target():
+    assert parse_args([]).email is None
+
+
+def test_the_reset_flag_is_still_read_with_the_email_flag():
+    assert parse_args(["--email", ACCOUNT_EMAIL, "--reset"]).reset is True
+
+
+def test_the_demo_ids_depend_on_the_account_so_two_accounts_can_hold_the_demo():
+    assert demo_rows(owner=ACCOUNT_ID)[0][0]["id"] != demo_rows()[0][0]["id"]
+
+
+def test_attaching_writes_four_weeks_to_the_existing_account(engine, session_schema):
+    add_account(engine)
+
+    seed(engine, reset=False, email=ACCOUNT_EMAIL)
+
+    assert count(engine, f"SELECT count(*) FROM session.week WHERE user_id = '{ACCOUNT_ID}'") == 4
+
+
+def test_attaching_adds_the_summaries_to_the_account(engine, session_schema):
+    add_account(engine)
+
+    seed(engine, reset=False, email=ACCOUNT_EMAIL)
+
+    assert (
+        count(engine, f"SELECT count(*) FROM insight.part_summary WHERE user_id = '{ACCOUNT_ID}'")
+        == 8
+    )
+
+
+def test_attaching_adds_the_tasks_to_the_account(engine, session_schema):
+    add_account(engine)
+
+    seed(engine, reset=False, email=ACCOUNT_EMAIL)
+
+    assert (
+        count(engine, f"SELECT count(*) FROM insight.week_task WHERE user_id = '{ACCOUNT_ID}'")
+        == 4
+    )
+
+
+def test_attaching_creates_no_user(engine, session_schema):
+    add_account(engine)
+
+    seed(engine, reset=False, email=ACCOUNT_EMAIL)
+
+    assert count(engine, 'SELECT count(*) FROM session."user"') == 1
+
+
+def test_attaching_leaves_the_accounts_own_week_alone(engine, session_schema):
+    add_account(engine)
+    own_week = uuid.UUID("00000000-0000-4000-8000-00000000a0a0")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO session.week (id, user_id, starts_on, seconds_used) "
+                "VALUES (:id, :user, '2026-12-07', 600)"
+            ),
+            {"id": own_week, "user": ACCOUNT_ID},
+        )
+
+    seed(engine, reset=True, email=ACCOUNT_EMAIL)
+
+    assert count(engine, f"SELECT count(*) FROM session.week WHERE id = '{own_week}'") == 1
+
+
+def test_an_address_outside_the_demo_domains_writes_nothing(engine, session_schema):
+    add_account(engine, email="noa@mail.invalid")
+
+    refuse(engine, "noa@mail.invalid")
+
+    assert count(engine, "SELECT count(*) FROM session.week") == 0
+
+
+def test_an_address_with_no_account_is_refused(engine, session_schema):
+    add_account(engine)
+
+    refuse(engine, "noa.missing@example.com")
+
+    assert count(engine, "SELECT count(*) FROM session.week") == 0
+
+
+def test_attaching_again_without_reset_refuses(engine, session_schema):
+    add_account(engine)
+    seed(engine, reset=False, email=ACCOUNT_EMAIL)
+
+    refuse(engine, ACCOUNT_EMAIL)
+
+    assert count(engine, "SELECT count(*) FROM session.week") == 4
+
+
+def test_attaching_with_reset_replaces_the_demo_rows(engine, session_schema):
+    add_account(engine)
+    seed(engine, reset=False, email=ACCOUNT_EMAIL)
+
+    seed(engine, reset=True, email=ACCOUNT_EMAIL)
+
+    assert count(engine, "SELECT count(*) FROM session.part") == 8
+
+
+def test_a_week_already_on_a_demo_date_is_refused_with_the_reason(engine, session_schema):
+    add_account(engine)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO session.week (id, user_id, starts_on, seconds_used) "
+                "VALUES (:id, :user, :starts, 0)"
+            ),
+            {"id": uuid.uuid4(), "user": ACCOUNT_ID, "starts": FIRST_WEEK_STARTS},
+        )
+
+    with pytest.raises(SystemExit, match="demo dates"):
+        seed(engine, reset=False, email=ACCOUNT_EMAIL)

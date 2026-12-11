@@ -39,10 +39,9 @@ export async function request<T>(
   }
 
   if (response.ok) {
-    if (response.status === 204) {
-      return undefined as T;
-    }
-    return (await response.json()) as T;
+    // An answer with no body (a 204, or the 202 of a request that is only queued) is not JSON.
+    const text = await response.text();
+    return (text === "" ? undefined : JSON.parse(text)) as T;
   }
 
   const payload = (await response.json().catch(() => undefined)) as ErrorBody | undefined;

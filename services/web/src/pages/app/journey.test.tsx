@@ -78,6 +78,9 @@ function journeyFetch(overrides: Overrides = {}) {
     if (call.method === "GET" && call.path === "/journey") {
       return { status: 200, json: overrides.journey ?? WEEKS };
     }
+    if (call.method === "GET" && call.path === "/me/progress-email") {
+      return { status: 200, json: { eligible: false, weeks_with_talks: 0, weeks_needed: 4 } };
+    }
     if (call.method === "GET" && call.path === "/questionnaire") {
       return { status: 200, json: overrides.questionnaire ?? { answered_count: 0, next_question: null, can_skip: false, answers: [] } };
     }
@@ -132,6 +135,22 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   resetDeletedWeeks();
+});
+
+describe("the progress email card", () => {
+  it("sits above the trail and leaves the trail's entries as they were", async () => {
+    journeyFetch();
+    await openTrail();
+    await screen.findByText(
+      "אחרי 4 שבועות של שיחות אשלח לך דוח על החוזקות שלך, השיחות והמשימות שקבענו יחד",
+      undefined,
+      { timeout: 3000 },
+    );
+    const card = document.querySelector(".progress-email") as Node;
+    const trail = document.querySelector(".trail") as Node;
+
+    expect(Boolean(card.compareDocumentPosition(trail) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  });
 });
 
 describe("the trail", () => {
