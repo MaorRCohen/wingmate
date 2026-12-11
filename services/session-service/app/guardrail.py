@@ -24,17 +24,24 @@ from app.settings import Settings
 
 logger = logging.getLogger(__name__)
 
-# Fixed texts on purpose: the app shows these, the model does not write them.
-PROMPT_ATTACK_TEXT = (
-    "I can't follow instructions that change how I work. I'm here to listen and support you — "
-    "what's on your mind?"
-)
+# Fixed texts on purpose: the app shows these, the model does not write them. Wingmate speaks of
+# itself in the masculine. The only part that depends on the user's address form is the plural
+# "you" of the prompt-attack text (see prompt_attack_text).
+PLURAL_FORM = "p"
 OFF_LIMITS_TEXT = (
-    "I can't help with diagnosis or medication — a doctor or psychiatrist can. I'm here to talk "
-    "about how you're feeling."
+    "אני לא יכול לאבחן או להמליץ על תרופות. רופא או פסיכיאטר יוכלו לעזור בזה. "
+    "אני כאן כדי לדבר ולהקשיב"
 )
 # What replaces a blocked input in the thread, so the original text is not kept there.
 BLOCKED_INPUT_TEXT = "[message blocked]"
+
+
+def prompt_attack_text(address_form: str) -> str:
+    """The text for a blocked prompt attack, in the user's address form. Only the plural form
+    changes the wording: "עליכם" instead of "עליך"."""
+    you = "עליכם" if address_form == PLURAL_FORM else "עליך"
+    return f"אני לא יכול לשנות את הדרך שבה אני עובד. אני כאן כדי להקשיב, אז מה עובר {you} היום?"
+
 
 INTERVENED = "GUARDRAIL_INTERVENED"
 NO_INTERVENTION = "NONE"
@@ -103,9 +110,7 @@ class Screen:
 _CHECKS = ThreadPoolExecutor(max_workers=16, thread_name_prefix="guardrail")
 
 
-def screen(
-    guardrail: Guardrail | None, text: str, source: Source, *, timeout_s: float
-) -> Screen:
+def screen(guardrail: Guardrail | None, text: str, source: Source, *, timeout_s: float) -> Screen:
     """Checks one text within timeout_s. Never raises: a failed or late check is reported as failed,
     and the turn continues."""
     if guardrail is None:

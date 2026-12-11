@@ -26,9 +26,9 @@ from app.depth import Depth, next_depth
 from app.guardrail import (
     BLOCKED_INPUT_TEXT,
     OFF_LIMITS_TEXT,
-    PROMPT_ATTACK_TEXT,
     Guardrail,
     Source,
+    prompt_attack_text,
     screen,
 )
 from app.knowledge_client import KnowledgeClient
@@ -334,7 +334,7 @@ def build_chat_graph(
         return {}  # a join: the routing after it reads the results of both branches
 
     def prompt_attack(state: ChatState) -> dict:
-        text = PROMPT_ATTACK_TEXT  # fixed text, and no model call
+        text = prompt_attack_text(state["address_form"])  # fixed text, and no model call
         message = AIMessage(content=text, additional_kwargs=stamp(state))
         return {
             "messages": [*blocked_input_update(state), message],

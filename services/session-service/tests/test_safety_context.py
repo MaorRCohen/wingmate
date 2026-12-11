@@ -7,13 +7,16 @@ from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, HumanMessage
 
 from app.agent.graph import classifier_context
-from app.guardrail import BLOCKED_INPUT_TEXT, OFF_LIMITS_TEXT, PROMPT_ATTACK_TEXT
+from app.guardrail import BLOCKED_INPUT_TEXT, OFF_LIMITS_TEXT, prompt_attack_text
 from app.safety.classifier import Level, Turn
 from app.safety.texts import HELP_THANKS, STOP_TEXT
 from fakes import FakeChatModel, FakeClassifier
 from helpers import check_in, send, signup, start_part
 
 WINDOW = 6
+
+
+PROMPT_ATTACK_TEXT = prompt_attack_text("p")  # the default address form, the plural
 
 
 def test_the_context_keeps_the_users_own_turns_in_order_and_drops_the_assistant_replies():

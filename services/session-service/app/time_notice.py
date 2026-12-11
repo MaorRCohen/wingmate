@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 NOTICE_MINUTES = 10
 PREMIUM_LINK = "/premium"
-NOTICE_TEXT = "נשארו לנו עוד 10 דקות השבוע 💙 אם תרצי יותר זמן, אפשר לעבור ל-Premium 😊"
+NOTICE_TEXT = "נשארו לנו עוד 10 דקות השבוע 💙 אם רוצים יותר זמן, אפשר לעבור ל-Premium 😊"
 NOTICE_TEXT_AFTER_ALERT = "נשארו לנו עוד 10 דקות השבוע 💙"
 
 

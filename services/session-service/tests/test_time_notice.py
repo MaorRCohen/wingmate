@@ -9,7 +9,7 @@ from app.safety.classifier import Level
 from fakes import FakeClassifier
 from helpers import FakeClock, check_in, make_premium, send, signup, start_part, talk_on
 
-NOTICE_TEXT = "נשארו לנו עוד 10 דקות השבוע 💙 אם תרצי יותר זמן, אפשר לעבור ל-Premium 😊"
+NOTICE_TEXT = "נשארו לנו עוד 10 דקות השבוע 💙 אם רוצים יותר זמן, אפשר לעבור ל-Premium 😊"
 NOTICE_AFTER_ALERT = "נשארו לנו עוד 10 דקות השבוע 💙"
 
 

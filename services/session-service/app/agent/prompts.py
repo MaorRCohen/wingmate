@@ -115,7 +115,7 @@ CITATION_RULES = (
 # who remembers would; its id never appears in the text, only in cited_ids.
 MEMORY_CITATION_RULES = (
     "Memories (M#): never write a memory's id in the text. Refer to the memory in words, the way a "
-    "friend who remembers would, such as \"כמו שסיפרת לי...\" or \"אמרת לי פעם ש...\". "
+    'friend who remembers would, such as "כמו שסיפרת לי..." or "אמרת לי פעם ש...". '
     "Still list its id in cited_ids, so the memory is cited."
 )
 
@@ -192,7 +192,7 @@ NO_SOURCES_RULES = (
 )
 
 # Shown to the user when the model still breaks the citation rules after one retry.
-FALLBACK_TEXT = "I hear you. Can you tell me a bit more about what that's been like?"
+FALLBACK_TEXT = "אני כאן ומקשיב. אפשר לספר לי עוד קצת?"
 
 # Evidence levels whose sources the reply may describe as "studies show". Others say "early research
 # suggests". Clinician-reviewed, like the evidence weights in settings.
