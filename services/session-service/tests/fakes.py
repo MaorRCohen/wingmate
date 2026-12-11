@@ -121,13 +121,15 @@ class FakeChatModel(BaseChatModel):
 
     The reply is structured, as with_structured_output asks for. `drafts` are scripted replies,
     used in order; once they run out, every reply is plain text: `reply`, with no citations.
-    Every call is recorded, so tests can check what the model was given. `gate`, when a test sets
-    it (a threading.Event), holds every structured reply until the event is set, or for 5 seconds:
-    that is how a test makes the model slow.
+    `failures` are used first, one per call: an exception is raised, and None is a call that gives
+    no answer (no tool result). Every call is recorded, so tests can check what the model was given.
+    `gate`, when a test sets it (a threading.Event), holds every structured reply until the event is
+    set, or for 5 seconds: that is how a test makes the model slow.
     """
 
     reply: str = "Synthetic reply from the fake model."
     drafts: list[dict[str, Any]] = Field(default_factory=list)
+    failures: list[Any] = Field(default_factory=list)
     calls: list[Any] = Field(default_factory=list)
     gate: Any = None
 
@@ -142,6 +144,11 @@ class FakeChatModel(BaseChatModel):
         if self.gate is not None:
             self.gate.wait(timeout=5)
         self.calls.append(list(messages))
+        if self.failures:
+            failure = self.failures.pop(0)
+            if failure is None:
+                return None
+            raise failure
         data = self.drafts.pop(0) if self.drafts else {"text": self.reply}
         return schema.model_validate({"cited_ids": [], "gives_advice": False, **data})
 

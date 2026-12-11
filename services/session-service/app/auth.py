@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, Response
+from wingmate_common import ApiError
 
 from app.db import User
 from app.deps import SessionDep
@@ -61,12 +62,14 @@ def current_user(request: Request, session: SessionDep) -> User:
 CurrentUser = Annotated[User, Depends(current_user)]
 
 ACCOUNT_DELETING = "account is being deleted"
+# Its own code: a 409 for a deletion is not the crisis conflict (in_crisis) nor any other 409.
+ACCOUNT_DELETING_CODE = "account_deleting"
 
 
 def writable_user(user: CurrentUser) -> User:
     """Every write takes this instead of current_user: once deleting starts, nothing is written."""
     if user.deleting_at is not None:
-        raise HTTPException(status_code=409, detail=ACCOUNT_DELETING)
+        raise ApiError(409, ACCOUNT_DELETING_CODE, ACCOUNT_DELETING)
     return user
 
 

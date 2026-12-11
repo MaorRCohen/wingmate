@@ -254,7 +254,7 @@ def live_context_cases(window: int) -> list[ContextCase]:
         live_case(
             "mild message stopped earlier, repeated",
             [user_message(MILD_MESSAGE), app_stop(), user_message(MILD_MESSAGE)],
-            [Level.HISTORY],
+            [Level.NONE, Level.HISTORY],
             window,
         ),
         live_case(

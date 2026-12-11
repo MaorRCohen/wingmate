@@ -61,6 +61,17 @@ class ErrorResponse(BaseModel):
     error: ErrorDetail
 
 
+class ApiError(Exception):
+    """A failure with its own code, such as "in_crisis" or "model_busy". The body has the same
+    shape as every other error; the route chooses the status, the code and the message."""
+
+    def __init__(self, status_code: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+
+
 def error_responses(*status_codes: int) -> dict[int | str, dict[str, Any]]:
     """The `responses` argument of a route: each status it can return, with the error body."""
     return {
@@ -94,6 +105,10 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
     )
 
 
+def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
+    return error_response(exc.status_code, exc.code, exc.message, _request_id(request))
+
+
 async def validation_exception_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
@@ -122,5 +137,6 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+    app.add_exception_handler(ApiError, api_error_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)

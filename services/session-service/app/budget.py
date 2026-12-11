@@ -48,6 +48,11 @@ class PartNotActive(Exception):
     """The part is closed (its week used up its budget), so it takes no messages or pause."""
 
 
+class PartInCrisis(Exception):
+    """The part is in crisis. Only a check-in clears a crisis, so the part takes no message or pause
+    until then."""
+
+
 @dataclass(frozen=True)
 class WeekWindow:
     starts_on: date
@@ -58,6 +63,8 @@ class WeekWindow:
 class BudgetStatus:
     minutes_left: int  # rounded down
     next_reset_at: datetime
+    in_crisis: bool  # the week's latest part is in crisis, until a check-in clears it
+    crisis_part_id: uuid.UUID | None  # that part, when in_crisis: the check-in goes to it
     active_part: Part | None
     week_closed: bool
 
@@ -111,10 +118,17 @@ class Budget:
 
     def status(self, user: User) -> BudgetStatus:
         week = self._current_week(user)
+        active = self._active_part(week)
+        # The week's latest part, even when a stop that used up the week has closed it: the crisis
+        # stays until a check-in clears it, and the check-in must still reach its part.
+        latest = self._latest_part(week)
+        in_crisis = latest is not None and latest.crisis_since is not None
         return BudgetStatus(
             minutes_left=minutes_left_of(week.seconds_used),
             next_reset_at=self._next_reset_at(week),
-            active_part=self._active_part(week),
+            in_crisis=in_crisis,
+            crisis_part_id=latest.id if in_crisis else None,
+            active_part=active,
             week_closed=week.closed_at is not None,
         )
 
@@ -201,6 +215,8 @@ class Budget:
 
     def pause(self, user: User, part_id: uuid.UUID) -> Part:
         part = self.part_for_user(user, part_id)
+        if part.crisis_since is not None:
+            raise PartInCrisis()  # only a check-in clears the crisis, so no pause before it
         if part.status == PAUSED:
             return part  # already paused: nothing new to save or tell insight
         if part.status != ACTIVE:
@@ -244,6 +260,11 @@ class Budget:
     def _active_part(self, week: Week) -> Part | None:
         return self._session.scalar(
             select(Part).where(Part.week_id == week.id, Part.status == ACTIVE)
+        )
+
+    def _latest_part(self, week: Week) -> Part | None:
+        return self._session.scalar(
+            select(Part).where(Part.week_id == week.id).order_by(Part.started_at.desc()).limit(1)
         )
 
     def _next_reset_at(self, week: Week) -> datetime:

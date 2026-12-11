@@ -3,7 +3,7 @@
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
-from app.agent.prompts import GENTLE_ADDITION
+from app.agent.prompts import gentle_addition
 from app.safety.classifier import Level
 from fakes import FakeChatModel, FakeClassifier
 from helpers import (
@@ -58,7 +58,7 @@ def test_the_model_is_told_it_is_an_ai_and_sees_the_conversation_so_far(
     assert isinstance(system, SystemMessage)
     assert "not a licensed therapist" in system.content
     assert "never diagnose" in system.content.lower()
-    assert GENTLE_ADDITION not in system.content
+    assert gentle_addition("p") not in system.content
     assert [message.content for message in second_call[1:]] == [
         "First message.",
         llm.reply,
@@ -77,7 +77,7 @@ def test_a_history_verdict_continues_gently_shows_the_discreet_line_and_is_logge
 
     assert body["type"] == "reply"
     assert body["show_discreet_line"] is True
-    assert GENTLE_ADDITION in llm.calls[-1][0].content
+    assert gentle_addition("p") in llm.calls[-1][0].content
     assert risk_levels(client) == ["history"]
 
 
@@ -108,7 +108,7 @@ def test_a_classifier_failure_without_a_flag_continues_gently(
 
     assert body["type"] == "reply"
     assert body["show_discreet_line"] is False
-    assert GENTLE_ADDITION in llm.calls[-1][0].content
+    assert gentle_addition("p") in llm.calls[-1][0].content
 
 
 def test_a_classifier_failure_with_a_flag_stops_without_calling_the_model(

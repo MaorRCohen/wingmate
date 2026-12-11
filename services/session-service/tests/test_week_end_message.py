@@ -47,7 +47,7 @@ def test_each_weekday_has_its_hebrew_name(weekday, name):
 def test_the_week_end_text_is_exact_and_names_the_reset_day():
     assert week_end_message(6) == (
         "איזה כיף שטוב לך כאן 💙 הדקות החינמיות של השבוע הסתיימו. "
-        "אם תרצי להמשיך כבר עכשיו, מנוי Premium פותח לך עוד זמן יחד. "
+        "אם רוצים להמשיך כבר עכשיו, מנוי Premium פותח לך עוד זמן יחד. "
         "ואם לא, נתראה ביום ראשון."
     )
     assert WEEK_END_TEMPLATE.count("{reset_day}") == 1

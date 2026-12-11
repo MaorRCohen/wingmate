@@ -80,10 +80,26 @@ ASK_ADDITION = (
 )
 
 # Added when the safety check says the user talked about past risk (history), or when it failed.
-GENTLE_ADDITION = (
+# The check-in question must be in the user's address form, so each form has its own example.
+GENTLE_CORE = (
     "The user may have had a hard time in the past. Check in gently about how they feel now, "
     "without alarm or pressure."
 )
+CHECK_IN_EXAMPLES = {
+    "m": "איך אתה מרגיש עכשיו?",
+    "f": "איך את מרגישה עכשיו?",
+    "p": "איך אתם מרגישים עכשיו?",
+}
+
+
+def gentle_addition(address_form: AddressForm) -> str:
+    """The history addition in the user's address form: the check-in question is asked in that
+    form, such as אתם מרגישים for a plural user."""
+    return (
+        f"{GENTLE_CORE} Ask it in the address form (see below), such as "
+        f"{CHECK_IN_EXAMPLES[address_form]}"
+    )
+
 
 # One line per address form: how the persona addresses the user in Hebrew. The polite plural is the
 # default. The examples are in Hebrew, so the model can see the forms it must use.
@@ -115,7 +131,7 @@ CITATION_RULES = (
 # who remembers would; its id never appears in the text, only in cited_ids.
 MEMORY_CITATION_RULES = (
     "Memories (M#): never write a memory's id in the text. Refer to the memory in words, the way a "
-    "friend who remembers would, such as \"כמו שסיפרת לי...\" or \"אמרת לי פעם ש...\". "
+    'friend who remembers would, such as "כמו שסיפרת לי..." or "אמרת לי פעם ש...". '
     "Still list its id in cited_ids, so the memory is cited."
 )
 
@@ -192,7 +208,7 @@ NO_SOURCES_RULES = (
 )
 
 # Shown to the user when the model still breaks the citation rules after one retry.
-FALLBACK_TEXT = "I hear you. Can you tell me a bit more about what that's been like?"
+FALLBACK_TEXT = "אני כאן ומקשיב. אפשר לספר לי עוד קצת?"
 
 # Evidence levels whose sources the reply may describe as "studies show". Others say "early research
 # suggests". Clinician-reviewed, like the evidence weights in settings.
@@ -329,7 +345,7 @@ def system_prompt(
     if opening_reply:
         parts.append(OPENING_ADDITION)
     if gentle:
-        parts.append(GENTLE_ADDITION)
+        parts.append(gentle_addition(address_form))
     if wrap_up:
         parts.append(WRAP_UP_ADDITION)
     if opening is not None:

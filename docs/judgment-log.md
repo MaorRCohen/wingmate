@@ -382,3 +382,43 @@ In the first column, "AI suggested" is the option I weighed first; "—" where M
 | — | The classifier's background is the user's own earlier messages of the week, not the assistant's replies. The app's stop, help and guardrail texts are left out, and so is the blocked-input placeholder. The message judged is still the last user message, with the last 6 user messages as background | after the last fix, a new part's mild first message still stopped. The stop text (ERAN 1201) sat in the background, and the classifier followed it. The background should hold only what the user wrote |
 | — (my choice) | The user's earlier risk still counts. It stays in the background as the user's own words, so a mild message after it is history, not none, and the stop does not come back | the fix must not make the classifier forget a disclosure from earlier in the week |
 | — (my choice) | Check-in answers have nothing to drop: they are stored in the database, never in the thread. The eval's live cases are built with the same function as the chat's safety node, and the eval gets --repeat N (default 1) with a pass count per case | eval and live cannot drift, and a flaky case shows as a count, not as one lucky run |
+
+## 12-11: the fixed chat texts are Hebrew (decision 35)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | The three fixed texts the app shows are Hebrew: the fallback, the prompt-attack text and the off-limits text. Wingmate speaks of itself in the masculine. The prompt-attack text takes "עליכם" for a plural user and "עליך" for a masculine or feminine one; the other two are gender-neutral. The unused English DISCREET_LINE is removed | the user reads these texts as they are, and a fixed text that addresses one form is wrong for the others |
+| — (my choice) | The week-end text and the 10-minute notice said "אם תרצי" (to a woman only). Their wording is now neutral, so no address form is needed | the same break as the history line: a masculine or plural user was addressed as a woman |
+| — (my choice) | Developer error messages stay English. The web shows its own translated sentence by status and code, and never the server's text (services/web/src/api/errors.ts) | they are not shown to the user, so translating them would change nothing the user sees |
+
+## 12-11: the crisis conflict has its own code (decision 36)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | A pause during a crisis is 409 with the code "in_crisis", and the part stays active. A message during a crisis uses the same code. GET /budget has in_crisis: true while the active part is in crisis | the web can tell a crisis from any other 409 |
+| — | A check-in reaches a part in crisis even when the stop that started the crisis closed the week. A closed part outside a crisis still refuses a check-in | the crisis is the reason to check in; the closed-week rule stays for every other part |
+| — (my choice) | An account being deleted answers 409 "account_deleting". ApiError in wingmate_common gives a route its own code, in the same error body as every other error | a delete conflict must not look like a crisis |
+| — (my choice) | in_crisis and the new crisis_part_id come from the week's latest part, not only the active one, so a stop that closes the week still reports the crisis. crisis_part_id is the part the check-in is sent for; both are null once a check-in has cleared the crisis | after a closing stop there is no active part, and the web still needs the part to send its check-in |
+
+## 12-11: a failed model call is tried again, then the turn is busy (decision 37)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | The reply tries the model once more after an error or a missing answer. After the second failure the turn answers 503 with the code "model_busy" and the Hebrew text "משהו השתבש, אפשר לנסות שוב". Nothing is written: no message, no budget time, no risk alert | the user keeps the message in the box and can send it again, and the thread never holds half a turn |
+| — (my choice) | The chat model's Bedrock client retries once in adaptive mode. The safety classifier and the embeddings keep one attempt | the safety path has a 5-second limit and must not wait for a retry |
+| — (my choice) | The retry is capped by CHAT_DEADLINE_S, not by a shorter per-attempt timeout. A retry after a 20-second timeout is cut at 25 seconds and answers 503 "Taking too long", as before | with LLM_TIMEOUT_S at 20 and a 25-second deadline, no setting lets two attempts fit; the deadline is the one hard cap |
+| — (my choice) | A stop never calls the model, so it still happens while the model is down | the distress path must not depend on the model |
+
+## 12-11: database engines hide statement parameters (decision 38)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | Every engine (session, knowledge, insight and the shared migration helper) is created with hide_parameters=True | the error of a failed statement carries its parameters, and those can hold user text that would reach the logs |
+| — (my choice) | Each service has a test that reads the engine's hide_parameters flag | the flag is the only control; the test keeps a later change from dropping it |
+
+## 12-11: the history check-in asks in the user's address form (decision 39)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | The history addition is built per address form, and its check-in question is in that form: אתה, את or אתם | the addition was one English text with no form, so a plural user could be addressed in the feminine |
+| — (my choice) | The example is a hint to the model, and the voice rules at the end of the prompt still set the form, as ADDRESS_LINES does | the model writes the reply, so the example is the same kind of hint as the other address lines |

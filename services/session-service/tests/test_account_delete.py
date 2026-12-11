@@ -232,7 +232,7 @@ def test_every_write_is_refused_while_the_account_is_being_deleted(
 
     assert response.status_code == 409
     assert_error_format(response.json())
-    assert response.json()["error"]["code"] == "conflict"
+    assert response.json()["error"]["code"] == "account_deleting"
     assert response.json()["error"]["message"] == DELETING_MESSAGE
 
 

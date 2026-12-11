@@ -63,14 +63,23 @@ def test_the_app_starts_when_the_chat_deadline_is_just_below_the_sweep_delay(
     assert app.state.graph_pool is not None
 
 
-def test_the_chat_model_and_the_embeddings_read_time_out_at_llm_timeout_with_no_retry():
+def test_the_chat_model_and_the_embeddings_read_time_out_at_llm_timeout():
     settings = Settings(llm_timeout_s=7.0)
 
     for model in (build_chat_model(settings), build_embeddings(settings)):
         config = model.client.meta.config
         assert config.read_timeout == 7.0
         assert config.connect_timeout == 7.0
-        assert config.retries["total_max_attempts"] == 1  # one attempt, no retry
+
+
+def test_the_chat_model_retries_once_and_the_embeddings_make_one_attempt():
+    settings = Settings(llm_timeout_s=7.0)
+
+    chat_config = build_chat_model(settings).client.meta.config
+    embed_config = build_embeddings(settings).client.meta.config
+
+    assert chat_config.retries["total_max_attempts"] == 2  # one try, one retry
+    assert embed_config.retries["total_max_attempts"] == 1  # one attempt, no retry
 
 
 def test_the_safety_classifier_keeps_its_own_short_timeout():

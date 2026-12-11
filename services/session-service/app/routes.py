@@ -9,17 +9,19 @@ from contextlib import contextmanager
 import httpx
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from sqlalchemy.orm import Session
-from wingmate_common import error_responses
+from wingmate_common import ApiError, error_responses
 
 from app.auth import CurrentUser, WritableUser, clear_session_cookie, set_session_cookie
 from app.budget import (
     WEEK_BUDGET_MINUTES,
     Budget,
+    PartInCrisis,
     PartNotActive,
     PartNotFound,
     WeekExhausted,
 )
-from app.chat import TOO_SLOW_MESSAGE, ChatService, ChatTooSlow, CheckInRequired
+from app.agent.graph import ModelBusy
+from app.chat import MODEL_BUSY_MESSAGE, TOO_SLOW_MESSAGE, ChatService, ChatTooSlow
 from app.clock import Clock
 from app.deletion import (
     RETRY_MESSAGE,
@@ -68,6 +70,11 @@ from app.terms import TERMS_TEXT, TERMS_VERSION
 router = APIRouter()
 
 PART_NOT_FOUND = "Part not found"
+# The crisis conflict: the part is in crisis, and only a check-in clears it. Its own code, so a
+# client can tell it from other 409s.
+IN_CRISIS = "in_crisis"
+CHECK_IN_REQUIRED = "check-in required"
+MODEL_BUSY = "model_busy"  # the model failed on every try; nothing was written for the message
 
 
 def _clock(request: Request) -> Clock:
@@ -300,6 +307,8 @@ def get_budget(request: Request, user: CurrentUser, session: SessionDep) -> Budg
         next_reset_at=status.next_reset_at,
         active_part_id=status.active_part.id if status.active_part else None,
         week_closed=status.week_closed,
+        in_crisis=status.in_crisis,
+        crisis_part_id=status.crisis_part_id,
     )
 
 
@@ -334,6 +343,8 @@ def pause_part(
         part = _budget(request, session).pause(user, part_id)
     except PartNotFound as exc:
         raise HTTPException(status_code=404, detail=PART_NOT_FOUND) from exc
+    except PartInCrisis as exc:
+        raise ApiError(409, IN_CRISIS, CHECK_IN_REQUIRED) from exc
     except PartNotActive as exc:
         raise HTTPException(status_code=409, detail="This part is already closed") from exc
     return PartOut.model_validate(part)
@@ -368,10 +379,12 @@ def chat(payload: ChatIn, request: Request, user: WritableUser, session: Session
         raise HTTPException(status_code=404, detail=PART_NOT_FOUND) from exc
     except PartNotActive as exc:
         raise HTTPException(status_code=409, detail="part is not active") from exc
-    except CheckInRequired as exc:
-        raise HTTPException(status_code=409, detail="check-in required") from exc
+    except PartInCrisis as exc:
+        raise ApiError(409, IN_CRISIS, CHECK_IN_REQUIRED) from exc
     except ChatTooSlow as exc:
         raise HTTPException(status_code=503, detail=TOO_SLOW_MESSAGE) from exc
+    except ModelBusy as exc:
+        raise ApiError(503, MODEL_BUSY, MODEL_BUSY_MESSAGE) from exc
     if result.kind == "stop":
         return ChatStopOut(text=result.text)
     return ChatReplyOut(
