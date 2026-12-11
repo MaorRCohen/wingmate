@@ -1,9 +1,9 @@
 # wingmate_common, from ../shared. pip resolves ../shared from the current directory, so
 # install from the service directory: cd services/<service> && pip install -r requirements-dev.txt
 ../shared[migrations]
-fastapi==0.165.0
+fastapi==0.165.1
 uvicorn==0.55.0
-pydantic-settings==2.16.3
+pydantic-settings==2.16.4
 sqlalchemy==2.1.9
 alembic==1.20.1
 psycopg[binary]==3.3.9
@@ -12,7 +12,7 @@ pwdlib[argon2]==0.4.2
 email-validator==2.4.0
 httpx==0.29.0
 tzdata==2026.6
-boto3==1.44.17
+boto3==1.44.18
 langchain-aws==1.10.0
 langgraph==1.2.25
 langgraph-checkpoint-postgres==3.2.1
