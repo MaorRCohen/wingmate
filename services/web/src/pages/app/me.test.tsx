@@ -300,3 +300,68 @@ describe("what the assistant knows", () => {
     expect(calls.filter((call) => call.method === "DELETE")).toEqual([]);
   });
 });
+
+/** A memory from one source, with its created and updated times (the updated time defaults to the created). */
+function sourced(key: string, text: string, source: string, created: string, updated = created) {
+  return { ...memory(key, text), source, created_at: created, updated_at: updated };
+}
+
+/** The chip text (or null when there is none) and the day, as the line shows them. */
+function metaOf(row: HTMLElement) {
+  return {
+    chip: row.querySelector(".memory__chip")?.textContent ?? null,
+    day: row.querySelector("time")?.textContent ?? null,
+  };
+}
+
+describe("where a memory came from, and its day", () => {
+  it("shows the chip for each source in the form the user chose, and the day in Israel time", async () => {
+    const SOURCES = [
+      sourced("s1", "נועה פתחה שיחה עם השכנה", "from a conversation", "2026-11-30T23:30:00Z"),
+      sourced("s2", "אוהבת ללכת לים בשקיעה", "from you", "2026-12-07T08:00:00Z"),
+    ];
+    stubFetch(handler((call) => (call.path === "/memories" ? { status: 200, json: SOURCES } : undefined)));
+    renderApp("/app/me?view=memories");
+    await screen.findByText("נועה פתחה שיחה עם השכנה");
+
+    const [conversation, tip] = memoryRows();
+    // 23:30 UTC on 30 November is already 1 December in Israel: the day is read there.
+    expect(metaOf(conversation as HTMLElement)).toEqual({ chip: "🧠 הבנתי מהשיחה", day: "1 בדצמבר" });
+    expect(metaOf(tip as HTMLElement)).toEqual({ chip: "💬 סיפרת לי בשיחה", day: "7 בדצמבר" });
+  });
+
+  it("uses the plural form of the chip for a user who is addressed in the plural", async () => {
+    const SOURCES = [sourced("s1", "אוהבת ללכת לים בשקיעה", "from you", "2026-12-07T08:00:00Z")];
+    stubFetch(
+      handler((call) => {
+        if (call.path === "/me") return { status: 200, json: noa({ address_form: "p" }) };
+        if (call.path === "/memories") return { status: 200, json: SOURCES };
+        return undefined;
+      }),
+    );
+    renderApp("/app/me?view=memories");
+    await screen.findByText("אוהבת ללכת לים בשקיעה");
+
+    expect(metaOf(memoryRows()[0] as HTMLElement).chip).toBe("💬 סיפרתם לי בשיחה");
+  });
+
+  it("an edited memory shows the correction and the day it was corrected, not the day it was saved", async () => {
+    const SOURCES = [
+      sourced("s1", "לשים לב לרגעים קטנים של חום", "edited by you", "2026-12-01T10:00:00Z", "2026-12-09T10:00:00Z"),
+    ];
+    stubFetch(handler((call) => (call.path === "/memories" ? { status: 200, json: SOURCES } : undefined)));
+    renderApp("/app/me?view=memories");
+    await screen.findByText("לשים לב לרגעים קטנים של חום");
+
+    expect(metaOf(memoryRows()[0] as HTMLElement)).toEqual({ chip: "✏️ תיקנת", day: "9 בדצמבר" });
+  });
+
+  it("a source the app does not know gets no chip, only the day", async () => {
+    const SOURCES = [sourced("s1", "זיכרון ממקור לא ידוע", "from somewhere new", "2026-12-05T10:00:00Z")];
+    stubFetch(handler((call) => (call.path === "/memories" ? { status: 200, json: SOURCES } : undefined)));
+    renderApp("/app/me?view=memories");
+    await screen.findByText("זיכרון ממקור לא ידוע");
+
+    expect(metaOf(memoryRows()[0] as HTMLElement)).toEqual({ chip: null, day: "5 בדצמבר" });
+  });
+});

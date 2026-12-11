@@ -353,6 +353,18 @@ export const he = {
   deleteMemory: same("למחוק"),
   memoryEditLabel: same("עריכת הזיכרון"),
   memoryDeleted: same("נמחק"),
+  // The source chip of a memory, by where the server says it came from (see memorySource.ts)
+  memorySourceConversation: same("🧠 הבנתי מהשיחה"),
+  memorySourceUser: {
+    f: "💬 סיפרת לי בשיחה",
+    m: "💬 סיפרת לי בשיחה",
+    p: "💬 סיפרתם לי בשיחה",
+  },
+  memorySourceEdited: {
+    f: "✏️ תיקנת",
+    m: "✏️ תיקנת",
+    p: "✏️ תיקנתם",
+  },
 
   // Journey (המסע שלי): the trail, and one week
   journeyLead: {

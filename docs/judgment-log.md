@@ -258,3 +258,47 @@ In the first column, "AI suggested" is the option I weighed first.
 |---|---|---|
 | A dedicated Gmail sender now, plus our own domain with DKIM and DMARC (decision 20: SES) | SES sending to backlog. Emails stay built and stored in the outbox (`MAIL_MODE=log`) | not critical for the demo; everything runs locally; the emails are already built and stored in the outbox |
 | Backlog, or a minimal LangGraph web-search tool (decision 21: web search) | Backlog | privacy: no distressed user's text goes to an external service; the run is local only; the AI feature is already covered by RAG and LangGraph |
+
+## 12-11: agent self-reference (decision 22)
+
+In the first column, "AI suggested" is the option I weighed first; "—" where Maor's plan already set the choice.
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | Wingmate always refers to itself in Hebrew in the masculine form (such as שמח, מקשיב), matching the app | the app already speaks of Wingmate in the masculine in every form ("הוא AI", "אני עוצר"), so the agent's voice matches the screens |
+| — | The rule is separate from the address form: the user is still addressed in masculine, feminine or plural | a masculine Wingmate can address a feminine user; the two choices are different things |
+| — (my choice) | The rule is in the persona text, so it reaches every reply and every address form; a test checks the text, with no model call | the persona is fixed text; a text test is what can be checked without Bedrock |
+
+## 12-11: AI disclosure (decision 23)
+
+In the first column, "AI suggested" is the option I weighed first; "—" where Maor's plan already set the choice.
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | The agent says it is an AI, not a licensed therapist, only when the user asks, or when they treat it as a human or a real therapist | the app shows "Wingmate הוא AI, לא מטפל מוסמך" on every screen; repeating it in a hard talk added nothing and broke the friend's voice |
+| — | "Say so early in a hard talk" is removed; "If the user asks, say so plainly" stays | the notice on every screen is the disclosure; the talk is where the friend listens |
+| — (my choice) | The persona names the app's notice in its text, so the model knows the disclosure is already on screen | the model cannot see the screen; the words tell it where the disclosure is |
+| — (my choice) | The distress protocol and the ERAN line are unchanged; spec FR4 now states the disclosure rule | a person at risk is still pointed to human help; the disclosure rule does not touch that |
+
+## 12-11: memory source and date (decision 24)
+
+In the first column, "AI suggested" is the option I weighed first; "—" where Maor's plan already set the choice.
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | Each line shows a chip for its source and its day, in Israel time (such as "7 בדצמבר") | FR10 requires source and date |
+| — (my choice) | Three source values, all the backend has: "from a conversation" (🧠 הבנתי מהשיחה), "from you" (💬 סיפרת לי בשיחה, plural 💬 סיפרתם לי בשיחה), "edited by you" (✏️ תיקנת, plural ✏️ תיקנתם). No questionnaire chip | no memory has a questionnaire source: the answers are background and never a memory, so a chip would show something that never happens |
+| "If updated_at differs from created_at, show ✏️ and the updated day" | The ✏️ chip only when the source is "edited by you"; its day is the updated one, otherwise the day is created_at | insight-service's replacement of a memory also moves updated_at, so the plan's rule would show a correction the person never made |
+| — (my choice) | "from a conversation" reads "הבנתי מהשיחה" (I understood from the talk): the assistant worked it out, not the person | insight-service infers those lines from the talk (what helped or did not); "סיפרת לי" would claim the person said it |
+| — (my choice) | The day comes from the browser's Intl (he-IL, long month) in the app's week zone, Asia/Jerusalem | no new dependency; the same zone as the week |
+
+## 12-11: one rounding rule for minutes (decision 25)
+
+In the first column, "AI suggested" is the option I weighed first; "—" where Maor's plan already set the choice.
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | Minutes left = the seconds left, rounded down to whole minutes, never below 0. Minutes used = 50 minus minutes left, on the budget, the journey and the week history | the two numbers must add up to 50 on every screen. The bug: /budget rounded the minutes left down, /journey rounded the minutes used down, so they did not add up |
+| — | So minutes used is rounded up: 40 seconds shows 1 used and 49 left | rounding left down never promises time that is not there |
+| — (my choice) | One pair of functions in app/budget.py (minutes_left_of, minutes_used_of), used by the budget, the journey, the week history and the reminder check | one rule in one place, so the screens cannot drift apart again |
+| — (my choice) | No data migration: the stored seconds are unchanged, so past weeks show the same rule on the next read | the rule is applied when a number is read; the stored seconds are the truth |

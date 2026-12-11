@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.graph import text_of
 from app.agent.verify import strip_memory_markers
+from app.budget import minutes_used_of
 from app.db import Citation, Part, User, Week
 from app.insight_client import InsightClient, InsightUnavailable
 
@@ -36,7 +37,7 @@ class HistoryUnavailable(Exception):
 class WeekSummary:
     week_id: uuid.UUID
     starts_on: date
-    minutes_used: int  # rounded down
+    minutes_used: int  # the budget less the minutes left (app.budget.minutes_used_of)
     parts: int
 
 
@@ -76,7 +77,7 @@ class HistoryService:
             WeekSummary(
                 week_id=week.id,
                 starts_on=week.starts_on,
-                minutes_used=week.seconds_used // 60,
+                minutes_used=minutes_used_of(week.seconds_used),
                 parts=parts,
             )
             for week, parts in rows

@@ -2282,11 +2282,34 @@
   border-radius: 16px;
 }
 
-.memory__text {
+.memory__body {
   flex: 1 1 160px;
+  min-width: 0;
+}
+
+.memory__text {
   margin: 0;
   font-size: 17.5px;
   line-height: 1.5;
+}
+
+.memory__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--world-muted);
+}
+
+.memory__chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-line);
+  background: var(--glass-fill);
+  color: var(--world-fg);
 }
 
 .memory__edit-actions {

@@ -17,7 +17,7 @@ from sqlalchemy import func, select
 from wingmate_common import create_internal_router
 
 from app.agent.graph import text_of
-from app.budget import WEEK_BUDGET_SECONDS, week_window
+from app.budget import minutes_left_of, week_window
 from app.db import Part, User, Week
 from app.deps import SessionDep
 from app.memories import SOURCE_CONVERSATION, SOURCE_USER, MemoryUnavailable, NewFact
@@ -173,7 +173,7 @@ def reminder_candidates(request: Request, session: SessionDep) -> list[ReminderC
                 user_id=user.id,
                 registered_at=user.created_at,
                 last_conversation_at=last_message,
-                minutes_left=max(0, WEEK_BUDGET_SECONDS - (seconds_used or 0)) // 60,
+                minutes_left=minutes_left_of(seconds_used or 0),
                 next_reset_at=window.next_reset_at,
             )
         )
