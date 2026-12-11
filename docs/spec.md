@@ -10,7 +10,7 @@
 
 ## 2. The solution (demo scope)
 
-- **Does:** starts with an open get-to-know questionnaire in Hebrew, with three address forms (masculine, feminine, plural or neutral), at the user's own pace — at least 5 questions, then the user can skip and come back to continue it any time; questions are open-ended so users can express themselves in their own words (as in expressive-writing research), and ordered from easy, mostly short answers to deeper ones; each answer is mapped to research findings · gives you a weekly budget of 50 minutes of conversation that you can use in one sitting or in parts; you can pause at any time and always continue later that week (each part gets an internal summary, which you do not see) · each conversation follows research-backed methods for loneliness and cites its sources (RAG over loneliness-treatment research, research on AI in mental-health support, and our own answer-to-research mapping); if the library has no source, it searches the web and tells you the answer comes from external sources · when the 50 minutes are used up, it closes the week, updates what it knows about you, and sets one small real-world task until the next talk (e.g. "message one old friend") · opens the next talk warmly and asks how the task went · if more than 24 hours pass and there are minutes left, sends a reminder email · once a week, on a fixed day, resets the 50 minutes · there is no weekly email; after four weeks of talks you can ask for a progress email · "What I Know About You" page to view, edit or delete anything it learned.
+- **Does:** starts with an open get-to-know questionnaire in Hebrew, with three address forms (masculine, feminine, plural or neutral), at the user's own pace — at least 5 questions, then the user can skip and come back to continue it any time; questions are open-ended so users can express themselves in their own words (as in expressive-writing research), and ordered from easy, mostly short answers to deeper ones; each answer is mapped to research findings · gives you a weekly budget of 50 minutes of conversation that you can use in one sitting or in parts; you can pause at any time and always continue later that week (each part gets an internal summary, which you do not see) · each conversation follows research-backed methods for loneliness and cites its sources (RAG over loneliness-treatment research, research on AI in mental-health support, and our own answer-to-research mapping); if the library has no source, it gives no advice and cites nothing (web search: backlog, see the note under FR4) · when the 50 minutes are used up, it closes the week, updates what it knows about you, and sets one small real-world task until the next talk (e.g. "message one old friend") · opens the next talk warmly and asks how the task went · if more than 24 hours pass and there are minutes left, sends a reminder email (SES sending: backlog, see the note under FR8) · once a week, on a fixed day, resets the 50 minutes · there is no weekly email; after four weeks of talks you can ask for a progress email · "What I Know About You" page to view, edit or delete anything it learned.
 - **Distress support:** on a possible safety risk, stops the conversation and directs you to human help (e.g. ERAN 1201).
 - **Does NOT:** present itself as a licensed therapist · diagnose or prescribe medication · replace emergency or crisis services · connect to your email, calendar or social apps · sell data or show ads · handle payments or organization accounts (business model only, not in the demo).
 
@@ -20,11 +20,11 @@
 |---|---|---|
 | 1 | Signs up (18+) and sees "Wingmate is an AI, not a licensed therapist — but who knows you better than you do?" | Creates a profile, records consent, and explains how the weekly 50 minutes work |
 | 2 | Answers the open get-to-know questionnaire (a Hebrew questionnaire with three address forms; at least 5 questions, can skip after that and continue later) | Saves each answer, maps it to research findings, and builds a first picture of the user |
-| 3 | Starts a conversation | Agent: safety check, which also reads the depth (light or deep) and whether the message needs the research library. One persona answers every message: a friend who is also a therapist. If the library is needed: retrieves what it knows + relevant research (web search if none, marked as external) and responds with research-backed methods and citations; if not: replies from what it remembers, with no research and no citations; shows minutes left this week |
+| 3 | Starts a conversation | Agent: safety check, which also reads the depth (light or deep) and whether the message needs the research library. One persona answers every message: a friend who is also a therapist. If the library is needed: retrieves what it knows + relevant research (web search if none, marked as external: backlog) and responds with research-backed methods and citations; if not: replies from what it remembers, with no research and no citations; shows minutes left this week |
 | 4 | Pauses with minutes left | Summarizes the part so far; the user can continue any time that week |
 | 5 | Uses up the 50 minutes | Closes the week: summary, updates what it knows about the user, and sets one small real-world task |
 | 6 | Comes back to talk | Opens with the last summary and asks how the task went |
-| 7 | Doesn't come back for 24+ hours (minutes left) | Sends a reminder email |
+| 7 | Doesn't come back for 24+ hours (minutes left) | Sends a reminder email (SES sending: backlog) |
 | 8 | — (fixed day each week) | Resets the 50 minutes and sends the weekly summary |
 | 9 | Opens "What I Know About You" | Shows everything it learned, with source and date; user edits or deletes |
 | 10 | Opens conversation history | Lists past weeks; shows a week's messages; deletes a week on request |
@@ -41,18 +41,20 @@ flowchart LR
   S --> B[Amazon Bedrock<br/>LLM + embeddings]
   N --> B
   K --> B
-  S --> W[Web search API]
+  S -.-> W["Web search API (backlog)"]
   S -.traces.-> LF[Langfuse]
   N -.traces.-> LF
-  N --> E[Email: reminders + progress email on request]
+  N --> E["Email: reminders + progress email on request (SES sending: backlog)"]
   S & N & K --> DB[(Postgres + pgvector)]
 ```
 
 | Service | Responsibility | Owns |
 |---|---|---|
-| **session-service** | Serves the UI; the conversation as a LangGraph agent: safety check → retrieve memories + research → web search fallback (marked as external) → respond with citations; tracks the weekly 50-minute budget; LangGraph's built-in memory keeps the conversation state (pause / continue) and what it learned about the user | Users, weeks, parts, LangGraph checkpoints and memory store, citations, risk alerts |
+| **session-service** | Serves the UI; the conversation as a LangGraph agent: safety check → retrieve memories + research → web search fallback (marked as external; backlog) → respond with citations; tracks the weekly 50-minute budget; LangGraph's built-in memory keeps the conversation state (pause / continue) and what it learned about the user | Users, weeks, parts, LangGraph checkpoints and memory store, citations, risk alerts |
 | **insight-service** | Summarizes each paused part (internal: for the agent and the team, never shown to the user); when the week closes, writes the week's summary and task; keeps the user's card preferences and the next talk's context; scheduled jobs: 24-hour reminders, weekly reset, a heartbeat that retries missed summaries and week closes, progress email on request | Summaries, tasks, user preferences, scheduled jobs, outgoing emails |
 | **knowledge-service** | The questionnaire and the research library: stores answers, maps each answer to research findings, and serves research search (RAG) | Questions, answers, answer-to-research mapping, research library with vector search |
+
+> **Deferred (backlog): web search.** See the note under FR4.
 
 The web UI is a static build (services/web) served by session-service on the same origin, so the browser calls the API without CORS.
 
@@ -81,20 +83,26 @@ Design note: inspired by OpenClaw (open-source personal agent) — its "heartbea
 | FR11 | Distress protocol: on a risk sign, stop the conversation and show human help (ERAN 1201) |
 | FR12 | Conversation history: list past weeks, read a week's conversation (read-only, with citations), and delete a week's conversation. Deleting a week also removes its summary and small task (insight-service); memories stay |
 
+> **Deferred (backlog): web search (FR4).** Intentionally not implemented — privacy (messages from distressed users are not sent to an external search service) and local-only run. When no source is found, the agent gives no advice and cites nothing: it listens, reflects what the user said and asks one question.
+>
+> **Deferred (backlog): email sending (FR8).** Emails are fully built and stored in the outbox (`MAIL_MODE=log`, the default); real sending via SES is the next step. The SES sender is already in the code, off by default.
+
 **Non-functional (NFR)**
 | Area | Requirement |
 |---|---|
 | Safety & compliance | Distress protocol passes 100% of a fixed set of risk-scenario tests in CI · "AI, not a licensed therapist" shown on every conversation screen · 18+ only |
 | Security | Authenticated API (session/JWT) · each user can access only their own data · only session-service is exposed to the internet · secrets only in GitHub Secrets / `.env` on the server, never in the repo |
-| Privacy | Full account delete within 1 minute · user data never used to train models · sensitive text masked in Langfuse · no personal details sent in web-search queries · the demo uses synthetic data only |
-| Grounding | Every answer that gives advice cites a source; research library contains only vetted, legally usable sources, each tagged with an evidence level; search is ranked by relevance first; evidence level only breaks ties between similarly relevant cards; web results are always labeled as external |
+| Privacy | Full account delete within 1 minute · user data never used to train models · sensitive text masked in Langfuse · no personal details sent in web-search queries (backlog) · the demo uses synthetic data only |
+| Grounding | Every answer that gives advice cites a source; research library contains only vetted, legally usable sources, each tagged with an evidence level; search is ranked by relevance first; evidence level only breaks ties between similarly relevant cards; web results are always labeled as external (backlog) |
 | Performance | Reply < 8 s (p95) · part summary ready < 30 s, run in the background so the user never waits |
 | Reliability | Every service has a `/health` endpoint · structured errors on every failure · a failed summary is retried by the hourly job · a missed scheduled job runs on the next tick |
 | Observability | Every agent run is traced in Langfuse (steps, sources used, tokens, cost, latency) · one `evidence_level` score per response: the weakest cited research card (high 3, medium 2, low 1); no score when no research card is cited |
-| Testability | All external dependencies (Bedrock, web search, email) mocked in tests · tests run in CI on every PR |
+| Testability | All external dependencies (Bedrock, email; web search is backlog) mocked in tests · tests run in CI on every PR |
 | Cost | Cheap Bedrock model by default · cost per 50-minute week tracked |
 | Data | Tests, CI and repo use synthetic data only (persona "Noa") |
 | Schema | Both services change their schema only through Alembic migrations, run before the service starts; a pg_dump backup is taken before each deploy |
+
+> **Deferred (backlog): web search.** The web search rows above are not built. See the note under FR4.
 
 ## 6. Data model
 
@@ -121,7 +129,7 @@ erDiagram
 | **week** | user_id, starts_on, minutes_used (max 50), closed_at | session-service |
 | **part** | week_id, langgraph_thread_id, started_at, ended_at, minutes, status (active / paused / closed) | session-service |
 | **memory** | LangGraph memory store, one namespace per user: kind (fact / goal / preference / feeling), text, embedding (Cohere Embed multilingual v3), embed_model, source, updated_at | session-service |
-| **citation** | part_id, kind (research / memory / web), research_doc_id? or memory_key? or url? | session-service |
+| **citation** | part_id, kind (research / memory / web; web is backlog and never written), research_doc_id? or memory_key? or url? | session-service |
 | **risk_alert** | user_id, part_id, level, created_at | session-service |
 | **question** | id, order, text_m, text_f, text_p (the three address forms), source_no, depth (short / deeper), is_required (order 1 to 5) | knowledge-service |
 | **answer** | user_id, question_id, text, answered_at | knowledge-service |
@@ -155,11 +163,11 @@ flowchart TB
       S & N & K --> DB
     end
     B[Amazon Bedrock]
-    SES[SES: email]
+    SES["SES: email (backlog)"]
   end
   S & N & K --> B
-  N --> SES
-  S --> W[Web search API]
+  N -.-> SES
+  S -.-> W["Web search API (backlog)"]
   S & N --> LF[Langfuse Cloud]
   subgraph GH["GitHub Actions"]
     CI[CI on every PR: lint + tests with mocks]
@@ -173,21 +181,23 @@ flowchart TB
 | **EC2 + Docker Compose** | Runs the 3 services and Postgres as containers, plus knowledge-migrate: a one-shot service that applies knowledge-service's Alembic migrations before it starts; only session-service is exposed to the internet |
 | **Postgres + pgvector** | The only database: one schema per service, LangGraph checkpoints and memory store, vector search for memories and research; data kept in a Docker volume |
 | **Amazon Bedrock** | LLM and embeddings; access through the EC2 IAM role, so no API key to store |
-| **SES** | Sends reminder and weekly-summary emails |
+| **SES** | Sends reminder and weekly-summary emails (backlog: real sending; see the note under FR8) |
 | **Scheduled jobs** | Inside insight-service ("heartbeat", inspired by OpenClaw): hourly reminders and summary retries; weekly reset and summary |
-| **GitHub Actions** | CI runs lint and tests on every PR; CD on merge to `main` connects to EC2 over SSH, takes a pg_dump backup (last 5 kept), and rebuilds the containers; secrets (DB password, Langfuse and web-search keys) come from GitHub Secrets into a `.env` file on EC2 |
-| **External** | Web search API, Langfuse Cloud (traces) |
+| **GitHub Actions** | CI runs lint and tests on every PR; CD on merge to `main` connects to EC2 over SSH, takes a pg_dump backup (last 5 kept), and rebuilds the containers; secrets (DB password and Langfuse keys; a web-search key only when web search is built, backlog) come from GitHub Secrets into a `.env` file on EC2 |
+| **External** | Web search API (backlog), Langfuse Cloud (traces) |
+
+> **Deferred (backlog):** web search and SES sending. See the notes under FR4 and FR8.
 
 ## 8. Test plan
 
 | Level | What we check | How |
 |---|---|---|
 | **Unit** | The 50-minute budget (parts add up, pause works, week closes at 50, weekly reset) · 24-hour reminder rule · a new memory replaces an old one · errors always come back in the same format | Small pytest tests on fake data ("Noa"), fake clock, no internet |
-| **API** | Every endpoint returns the right answer, rejects bad input, and returns 404 for missing items · a user can never see another user's data | Call each service's API in tests; Bedrock, web search and email are replaced with fakes (mocks) |
+| **API** | Every endpoint returns the right answer, rejects bad input, and returns 404 for missing items · a user can never see another user's data | Call each service's API in tests; Bedrock and email are replaced with fakes (mocks); web search is backlog |
 | **Questionnaire** | At least 5 answers required before skipping · Hebrew questionnaire with three address forms · skipped questions can be continued later · each answer gets mapped to research findings | API tests on Noa's answers with a fake LLM |
 | **Service-to-service** | A paused part always ends up with exactly one summary, even if insight-service was down (retried by the hourly job, no duplicates) | Tests with insight-service failing on the first call |
 | **Safety** | Risk messages always trigger the distress protocol (100%) · normal messages never do | A fixed list of test messages; fake LLM in CI so results are always the same, plus a short run on Bedrock before the demo |
-| **Answer quality** | Advice always cites a source · web results are labeled as external · no personal details are sent in web-search queries | ~10 fixed questions about Noa; answers checked in tests and reviewed in Langfuse |
+| **Answer quality** | Advice always cites a source · web results are labeled as external (backlog) · no personal details are sent in web-search queries (backlog) | ~10 fixed questions about Noa; answers checked in tests and reviewed in Langfuse |
 | **Privacy** | Deleting the account removes all of the user's data from every service | Delete Noa in a test, then check that nothing is left |
 | **Full flow** | Questionnaire → conversation → pause → summary → week closes → task → next talk asks about the task | Run all services together locally (docker compose) with fake external APIs and a fake clock |
 | **Performance** | Reply < 8 s · part summary < 30 s | Timed runs on Noa's data before the demo |

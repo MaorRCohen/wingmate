@@ -249,3 +249,12 @@ In the first column, "AI suggested" is the option I weighed first; "—" where M
 | A week already on a demo date: let the database fail | Refused with a message before anything is written | the account's own week must not be mixed up with the demo; the message says what to do |
 | `--reset` on attach clears the account's rows | Only the demo's own rows, by id; the account's own weeks stay (tested) | the account is a test account the person also uses for chat |
 | `.test` domains only | `@example.com` or any `.test` domain; a sub-domain of example.com is refused | the plan's rule, read literally: the address ends in @example.com or .test |
+
+## 12-11: SES and web search to backlog (decisions 20 and 21)
+
+In the first column, "AI suggested" is the option I weighed first.
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| A dedicated Gmail sender now, plus our own domain with DKIM and DMARC (decision 20: SES) | SES sending to backlog. Emails stay built and stored in the outbox (`MAIL_MODE=log`) | not critical for the demo; everything runs locally; the emails are already built and stored in the outbox |
+| Backlog, or a minimal LangGraph web-search tool (decision 21: web search) | Backlog | privacy: no distressed user's text goes to an external service; the run is local only; the AI feature is already covered by RAG and LangGraph |
