@@ -32,7 +32,7 @@ describe("the help button", () => {
 
     renderApp("/signup");
 
-    await screen.findByRole("button", { name: "המשך" });
+    await screen.findByRole("button", { name: "המשיכו" });
     expect(screen.queryByRole("button", { name: HELP_NAMES })).toBeNull();
   });
 
@@ -41,7 +41,7 @@ describe("the help button", () => {
 
     renderApp("/welcome");
 
-    await screen.findByRole("button", { name: "דלג" });
+    await screen.findByRole("button", { name: "דלגי" });
     expect(screen.queryByRole("button", { name: HELP_NAMES })).toBeNull();
   });
 

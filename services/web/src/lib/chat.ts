@@ -7,6 +7,9 @@ import { WEEKDAY_NAMES, type Key } from "../i18n/he";
 /** The time zone the week runs in (the server's WEEK_TIMEZONE). */
 export const WEEK_TIME_ZONE = "Asia/Jerusalem";
 
+/** The week's talk budget in minutes: the full amount a week starts with (the server's 3000 seconds). */
+export const WEEKLY_MINUTES = 50;
+
 /**
  * A piece of a reply: plain text, or a citation marker such as R1 or M2. `start` is where the piece
  * begins in the reply, so it can serve as a stable key.

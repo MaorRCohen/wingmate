@@ -422,3 +422,28 @@ In the first column, "AI suggested" is the option I weighed first; "—" where M
 |---|---|---|
 | — | The history addition is built per address form, and its check-in question is in that form: אתה, את or אתם | the addition was one English text with no form, so a plural user could be addressed in the feminine |
 | — (my choice) | The example is a hint to the model, and the voice rules at the end of the prompt still set the form, as ADDRESS_LINES does | the model writes the reply, so the example is the same kind of hint as the other address lines |
+
+## 12-11: forms for every user-facing string (decision 40)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | Every string that changes by address form has its own f, m and p text: the signup, login, tutorial, errors, the chat's pause and goodbye, the stop and help-thanks texts, the name row. Plural is the default, as before | a string that said "נסו" to everyone was wrong for the feminine and the masculine user |
+| — (my choice) | Impersonal and infinitive texts stay as one text ("נדרש תאריך לידה", "אפשר לחזור לשיחה"). Imperatives get three forms: "דלגי / דלג / דלגו" and "המשיכי / המשך / המשיכו" | an impersonal text names no one, so it reads the same in every form; an imperative names the user |
+| — (my choice) | Wingmate speaks in the masculine, so "שמח לראות" and "מקשיב" stay as they are. Only the words that address the user change | the persona's own voice is fixed; the rule covers the user's form only |
+| — (my choice) | The tutorial's chat line takes its minutes from WEEKLY_MINUTES (50, in lib/chat.ts), not from a number in the dictionary. The line said 45 | one constant for the budget in the web; a test checks the line says 50 |
+
+## 12-11: the crisis screen is restored on load (decision 41)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | When GET /budget says in_crisis, the talk tab opens the stop screen for crisis_part_id, before the chat, the start screen or the week-end card. A refresh does the same | a crisis does not end when the page reloads; the check-in is the way out |
+| — (my choice) | After the check-in clears the crisis, the tab reloads and goes on as today: the chat, or the week-end card when the week is used up | the stop screen needs no second route; the reload gives the same answer as opening the tab |
+| — (my choice) | A pause or a message refused with in_crisis opens the stop screen as well. Only that code does | the same crisis, reached from another action, leads to the same screen |
+
+## 12-11: a busy model keeps the text, a deleting account says so (decision 42)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | 503 "model_busy" keeps the text in the box and shows "משהו השתבש, אפשר לנסות שוב" as an alert. No stop screen. The sentence is copied into the web dictionary, because the web never reads the server's text (errors.ts) | the user keeps the message and can send it again; the wording matches the server's |
+| — (my choice) | A deletion is recognised by its code, "account_deleting", on chat, pause, check-in and settings. A bare 409 is no longer read as a deletion | one 409 means different things; the code says which one |
+| — (my choice) | The goodbye screen shows its start error under "להמשיך לדבר", as the start screen does | the same failure gets the same place for its message |

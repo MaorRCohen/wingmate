@@ -71,8 +71,9 @@ export function TalkStart({
 export function TalkBye({
   minutes,
   starting,
+  startError,
   onBegin,
-}: Readonly<{ minutes: number; starting: boolean; onBegin: () => void }>) {
+}: Readonly<{ minutes: number; starting: boolean; startError: Key | null; onBegin: () => void }>) {
   const t = useT();
   const avatar = useMyAvatar();
   return (
@@ -83,6 +84,11 @@ export function TalkBye({
       <button type="button" className="cta" disabled={starting} onClick={onBegin}>
         {t("continueCta")}
       </button>
+      {startError !== null ? (
+        <p role="alert" className="talk-notice">
+          {t(startError)}
+        </p>
+      ) : null}
     </section>
   );
 }

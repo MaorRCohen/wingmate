@@ -2,7 +2,9 @@
 //   start  the greeting, a first-time or a returning sentence, and the button that starts a part
 //          (or the week-end card when the week's minutes are used up);
 //   chat   the conversation, when a part is open (GET /budget says so; the week's messages load);
-//   bye    the goodbye after a pause, with the button that opens a new part.
+//   bye    the goodbye after a pause, with the button that opens a new part;
+//   stop   a part in crisis (GET /budget says so, also after a refresh): the stop screen, until the
+//          check-in clears it, before anything else.
 // The reset day comes from the budget.
 
 import { useEffect, useState } from "react";
@@ -12,6 +14,7 @@ import { ApiError } from "@/api/client";
 import { errorKey } from "@/api/errors";
 import type { Budget, HistoryMessage, WeekSummary } from "@/api/types";
 import { ChatScreen } from "@/components/chat/ChatScreen";
+import { StopScreen } from "@/components/chat/StopScreen";
 import { useT } from "@/i18n/form";
 import type { Key } from "@/i18n/he";
 import { currentWeek, todayInWeekZone } from "@/lib/chat";
@@ -30,7 +33,8 @@ type View =
       weekClosed: boolean;
     }
   | { name: "chat"; partId: string; budget: Budget; history: HistoryMessage[] }
-  | { name: "bye"; minutes: number };
+  | { name: "bye"; minutes: number }
+  | { name: "stop"; partId: string };
 
 /** The clock's time of day, greeting by hour (the phone's own clock, which is Israel time). */
 function greetingFor(hour: number): Key {
@@ -53,9 +57,15 @@ async function chatFor(partId: string): Promise<View> {
   return { name: "chat", partId, budget, history: await thisWeekMessages(weeks) };
 }
 
-/** Where the tab starts: the open chat when a part is active, otherwise the start screen. */
+/**
+ * Where the tab starts: the stop screen when a part is in crisis (before anything else, the week's
+ * end included), the open chat when a part is active, otherwise the start screen.
+ */
 async function loadView(): Promise<View> {
   const [budget, weeks] = await Promise.all([api.budget(), api.historyWeeks()]);
+  if (budget.in_crisis && budget.crisis_part_id !== null) {
+    return { name: "stop", partId: budget.crisis_part_id };
+  }
   if (budget.active_part_id !== null && !budget.week_closed) {
     return {
       name: "chat",
@@ -148,8 +158,19 @@ export function TalkPage() {
       />
     );
   }
+  if (view.name === "stop") {
+    // Once the check-in clears the crisis, reloading the tab goes on as it does today: the chat, or the
+    // week-end card when the week is used up.
+    return (
+      <section className="talk-chat">
+        <StopScreen partId={view.partId} onBack={reload} onEnded={reload} />
+      </section>
+    );
+  }
   if (view.name === "bye") {
-    return <TalkBye minutes={view.minutes} starting={starting} onBegin={begin} />;
+    return (
+      <TalkBye minutes={view.minutes} starting={starting} startError={startError} onBegin={begin} />
+    );
   }
   if (view.name === "start") {
     return (

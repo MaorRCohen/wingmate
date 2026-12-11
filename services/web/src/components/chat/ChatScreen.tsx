@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 
 import { api } from "@/api/endpoints";
 import { ApiError } from "@/api/client";
-import { errorKey } from "@/api/errors";
+import { ACCOUNT_DELETING, errorKey, IN_CRISIS } from "@/api/errors";
 import type { Budget, ChatReply, HistoryMessage } from "@/api/types";
 import { Avatar } from "@/components/avatar/Avatar";
 import { useMyAvatar } from "@/components/avatar/useMyAvatar";
@@ -150,7 +150,7 @@ export function ChatScreen({
       setEntries((list) => list.filter((entry) => entry.key !== userKey));
       setDraft(text);
       setPhase("idle");
-      showFailure(await failureOutcome(error, partId));
+      showFailure(await failureOutcome(error));
     } finally {
       window.clearTimeout(slow);
       setLongWait(false);
@@ -163,11 +163,15 @@ export function ChatScreen({
       await api.pausePart(partId);
       onPaused(minutes);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
+      setPauseOpen(false);
+      if (error instanceof ApiError && error.code === IN_CRISIS) {
+        setPhase("stop"); // a check-in is due first
+        return;
+      }
+      if (error instanceof ApiError && error.status === 409 && error.code !== ACCOUNT_DELETING) {
         onPaused(minutes); // already over: the same goodbye
         return;
       }
-      setPauseOpen(false);
       setNotice(errorKey(error, "other"));
     } finally {
       setPausing(false);

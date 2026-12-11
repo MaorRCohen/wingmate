@@ -46,7 +46,7 @@ describe("where an account goes (GET /me decides)", () => {
     });
     renderApp("/welcome");
 
-    fireEvent.click(await screen.findByRole("button", { name: "דלג" }));
+    fireEvent.click(await screen.findByRole("button", { name: "דלגי" }));
 
     await waitFor(() => expect(currentPath()).toBe("/app/talk"));
     const save = calls.find((call) => call.method === "PATCH");

@@ -43,11 +43,17 @@ export type Me = {
   onboarding_done: boolean;
 };
 
+/**
+ * The week's budget (GET /budget). in_crisis: the week's latest part is in crisis, and only a check-in
+ * clears it; crisis_part_id is that part, the one the check-in goes to.
+ */
 export type Budget = {
   minutes_left: number;
   next_reset_at: string;
   active_part_id: string | null;
   week_closed: boolean;
+  in_crisis: boolean;
+  crisis_part_id: string | null;
 };
 
 export type Question = {

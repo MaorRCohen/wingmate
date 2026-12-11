@@ -290,7 +290,7 @@ describe("a week's page", () => {
     journeyFetch({ journey: WEEKS.map((week) => ({ ...week, feelings: null, topics: null, task: null })) });
     renderApp(`/app/journey/weeks/${W_3}`);
 
-    expect(await screen.findByText("השירות לא זמין כרגע, נסו שוב בעוד רגע")).toBeTruthy();
+    expect(await screen.findByText("השירות לא זמין כרגע, נסי שוב בעוד רגע")).toBeTruthy();
     expect(screen.queryByText("על מה דיברנו")).toBeNull();
   });
 
@@ -353,7 +353,7 @@ describe("a week's page", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "למחוק את השיחות" }));
 
     expect(await within(dialog).findByRole("alert")).toBeTruthy();
-    expect(within(dialog).getByRole("alert").textContent).toBe("השירות לא זמין כרגע, נסו שוב בעוד רגע");
+    expect(within(dialog).getByRole("alert").textContent).toBe("השירות לא זמין כרגע, נסי שוב בעוד רגע");
     expect(screen.getByRole("heading", { name: "סיכום השבוע" })).toBeTruthy();
     expect(screen.queryByText("השיחות של השבוע הזה נמחקו")).toBeNull();
   });

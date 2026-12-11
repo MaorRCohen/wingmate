@@ -3,7 +3,7 @@
 
 import { api } from "@/api/endpoints";
 import { ApiError } from "@/api/client";
-import { errorKey } from "@/api/errors";
+import { ACCOUNT_DELETING, errorKey, IN_CRISIS, MODEL_BUSY } from "@/api/errors";
 import type { Key } from "@/i18n/he";
 
 export type FailureOutcome =
@@ -12,26 +12,34 @@ export type FailureOutcome =
   | { kind: "stop" } // a check-in is due: the stop screen
   | { kind: "ended" }; // the part is no longer active: back to the start
 
-/** The outcome for an error from POST /chat. */
-export async function failureOutcome(error: unknown, partId: string): Promise<FailureOutcome> {
+/**
+ * The outcome for an error from POST /chat. Only the crisis code opens the stop screen; a busy model
+ * or a deleting account keeps the text in the box and says so.
+ */
+export async function failureOutcome(error: unknown): Promise<FailureOutcome> {
+  if (error instanceof ApiError && error.code === MODEL_BUSY) {
+    return { kind: "notice", key: "chatModelBusy" };
+  }
   if (error instanceof ApiError && error.status === 503) {
     return { kind: "notice", key: "chatTooSlow" };
   }
-  if (error instanceof ApiError && error.status === 409) {
-    return conflictOutcome(partId);
+  if (error instanceof ApiError && error.code === IN_CRISIS) {
+    return { kind: "stop" };
+  }
+  if (error instanceof ApiError && error.status === 409 && error.code !== ACCOUNT_DELETING) {
+    return conflictOutcome();
   }
   return { kind: "notice", key: errorKey(error, "other") };
 }
 
 /**
- * 409 is three things: the week is used up, the part is in crisis (a check-in is due), or the part
- * is no longer active. The budget tells them apart, so the server's message text is never read.
+ * A 409 that is not the crisis: the week is used up, or the part is no longer active. The budget
+ * tells them apart, so the server's message text is never read.
  */
-async function conflictOutcome(partId: string): Promise<FailureOutcome> {
+async function conflictOutcome(): Promise<FailureOutcome> {
   try {
     const budget = await api.budget();
     if (budget.week_closed) return { kind: "weekEnd" };
-    if (budget.active_part_id === partId) return { kind: "stop" };
     return { kind: "ended" };
   } catch {
     return { kind: "notice", key: "errorGeneric" };

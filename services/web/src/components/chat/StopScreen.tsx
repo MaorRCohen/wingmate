@@ -6,11 +6,13 @@ import { useState } from "react";
 
 import { api } from "@/api/endpoints";
 import { ApiError } from "@/api/client";
+import { ACCOUNT_DELETING, errorKey } from "@/api/errors";
 import type { CheckInBand } from "@/api/types";
 import { ERAN_ONLINE_HELP_URL } from "@/components/HelpButton";
 import { Avatar } from "@/components/avatar/Avatar";
 import { useMyAvatar } from "@/components/avatar/useMyAvatar";
 import { useT } from "@/i18n/form";
+import type { Key } from "@/i18n/he";
 
 type Stage = { name: "stop" } | { name: "scale" } | { name: "result"; band: CheckInBand };
 const SCORES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
@@ -24,20 +26,20 @@ export function StopScreen({
   const avatar = useMyAvatar();
   const [stage, setStage] = useState<Stage>({ name: "stop" });
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<Key | null>(null);
 
   async function checkIn(score: number) {
     setBusy(true);
-    setFailed(false);
+    setFailure(null);
     try {
       const result = await api.checkIn(partId, score);
       setStage({ name: "result", band: result.band });
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
+      if (error instanceof ApiError && error.status === 409 && error.code !== ACCOUNT_DELETING) {
         onEnded(); // the part is no longer active: back to the start
         return;
       }
-      setFailed(true);
+      setFailure(errorKey(error, "other"));
     } finally {
       setBusy(false);
     }
@@ -79,9 +81,9 @@ export function StopScreen({
             <span>{t("scaleLow")}</span>
             <span>{t("scaleHigh")}</span>
           </div>
-          {failed ? (
+          {failure !== null ? (
             <p role="alert" className="talk-notice">
-              {t("errorGeneric")}
+              {t(failure)}
             </p>
           ) : null}
         </>
