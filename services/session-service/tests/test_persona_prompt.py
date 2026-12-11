@@ -1,20 +1,26 @@
-"""The persona's rules for the safe space and for money talk. The persona is fixed text, so these
-check its wording: the model's replies are not run here.
+"""The persona's rules for the safe space, the voice and money talk. The persona is fixed text, so
+these check its wording: the model's replies are not run here.
 
 Synthetic data only (persona "Noa")."""
 
 import pytest
 
-from app.agent.prompts import ADDRESS_LINES, PERSONA, system_prompt
+from app.agent.prompts import ADDRESS_LINES, PERSONA, VOICE_HEADER, system_prompt, voice_block
 from app.agent.retrieval import MemorySource, Source
 from app.depth import Depth
 
+SELF_REFERENCE = "always refers to itself in Hebrew in the masculine form"
 
-def test_the_persona_asks_for_a_safe_space_in_every_reply_worded_freely():
-    # The break it would catch: replies that never tell the user this is a safe space, or a single
-    # fixed phrase repeated in every reply.
-    assert "In every reply where it fits naturally, convey that this is a safe space" in PERSONA
-    assert "never use one fixed phrase" in PERSONA
+
+def test_the_persona_says_the_safe_space_only_at_the_end_or_in_a_heavy_moment():
+    # The break it would catch: the safe-space line in every reply, or never at all.
+    assert "Say it only at the end of a part or in a heavy moment" in PERSONA
+    assert "never twice in the same part" in PERSONA
+
+
+def test_the_persona_has_no_fixed_feminine_safe_space_line():
+    # The break it would catch: the old feminine example coming back into the persona.
+    assert "תרצי" not in PERSONA
 
 
 def test_the_persona_never_mentions_minutes_budget_payment_or_premium():
@@ -23,19 +29,60 @@ def test_the_persona_never_mentions_minutes_budget_payment_or_premium():
     assert "Never mention minutes, the budget, payment or Premium" in PERSONA
 
 
-# --- the agent's own voice and the AI disclosure ----------------------------------------------
-
-SELF_REFERENCE = "always refers to itself in Hebrew in the masculine form"
+# --- the voice: last in the prompt, and never in the persona's top part ---------------------------
 
 
-def test_the_persona_has_wingmate_refer_to_itself_in_the_masculine_form():
+@pytest.mark.parametrize("form", ["m", "f", "p"])
+def test_the_voice_block_is_the_last_block_of_the_system_prompt(form: str):
+    # The break it would catch: a rule added after the voice, or the voice moved back to the top.
+    prompt = system_prompt(depth=Depth.DEEP, gentle=True, sources=[], address_form=form)
+
+    assert prompt.split("\n\n")[-1] == voice_block(form)
+
+
+def test_the_voice_block_is_last_even_with_memories_and_sources():
+    memory = MemorySource(
+        id="M1",
+        kind="memory",
+        text="Noa's sister lives in Haifa",
+        date="2026-12-03",
+        memory_key="k",
+    )
+    research = Source(
+        id="R1",
+        kind="research",
+        title="Synthetic card",
+        url=None,
+        evidence_level="high",
+        excerpt="Synthetic excerpt.",
+        research_doc_id=1,
+    )
+
+    prompt = system_prompt(
+        depth=Depth.DEEP, gentle=False, sources=[memory, research], memories=[memory]
+    )
+
+    assert prompt.split("\n\n")[-1] == voice_block("p")
+
+
+@pytest.mark.parametrize("form", ["m", "f", "p"])
+def test_the_address_form_is_stated_once_and_in_the_voice_block(form: str):
+    # The break it would catch: the address form repeated or moved above the rules, where a later
+    # rule could read as the user's form being chosen again.
+    prompt = system_prompt(depth=Depth.LIGHT, gentle=False, sources=[], address_form=form)
+
+    assert prompt.count(ADDRESS_LINES[form]) == 1
+    assert ADDRESS_LINES[form] in voice_block(form)
+
+
+def test_the_voice_block_has_wingmate_refer_to_itself_in_the_masculine_form():
     # The break it would catch: Wingmate speaking of itself in the feminine, unlike the app's UI.
-    assert SELF_REFERENCE in PERSONA
+    assert SELF_REFERENCE in voice_block("p")
 
 
 def test_the_self_reference_is_kept_apart_from_the_address_form():
     # The break it would catch: the masculine self-reference read as the way the user is addressed.
-    assert "This is separate from how it addresses the user" in PERSONA
+    assert "This is separate from how it addresses the user" in voice_block("p")
 
 
 @pytest.mark.parametrize("form", ["m", "f", "p"])
@@ -45,19 +92,35 @@ def test_every_address_form_gets_the_same_self_reference_rule(form: str):
     assert SELF_REFERENCE in prompt
 
 
-def test_the_persona_says_it_is_an_ai_only_when_asked_or_treated_as_human():
+def test_the_voice_block_says_it_is_an_ai_only_when_asked_or_treated_as_human():
     # The break it would catch: the persona announcing "I am an AI" in every hard talk again.
-    assert "Say so only when the user asks" in PERSONA
-    assert "treat you as a human or a real therapist" in PERSONA
+    assert "Say so only when the user asks" in voice_block("p")
+    assert "treat you as a human or a real therapist" in voice_block("p")
+
+
+def test_the_voice_block_never_adds_the_ai_notice_as_a_ps():
+    assert "Never add it as a P.S." in voice_block("p")
+
+
+def test_the_voice_block_points_to_the_notice_the_app_already_shows():
+    # The app shows this line on every screen, so the persona does not repeat it.
+    assert 'The app already shows "Wingmate הוא AI, לא מטפל מוסמך" on every screen' in voice_block(
+        "p"
+    )
 
 
 def test_the_persona_no_longer_says_so_early_in_a_hard_talk():
     assert "Say so early in a hard talk" not in PERSONA
 
 
-def test_the_persona_points_to_the_notice_the_app_already_shows():
-    # The app shows this line on every screen, so the persona does not repeat it.
-    assert 'The app already shows "Wingmate הוא AI, לא מטפל מוסמך" on every screen' in PERSONA
+def test_the_persona_does_not_repeat_the_voice_rules():
+    # The voice rules live in one block at the end, so the top of the prompt does not repeat them.
+    assert SELF_REFERENCE not in PERSONA
+    assert "Say so only when the user asks" not in PERSONA
+
+
+def test_the_voice_block_has_its_own_heading():
+    assert voice_block("p").startswith(VOICE_HEADER)
 
 
 # --- the address form ------------------------------------------------------------------------

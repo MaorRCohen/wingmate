@@ -17,7 +17,7 @@ from langgraph.graph.message import add_messages
 from langgraph.graph.state import CompiledStateGraph
 from wingmate_common.feelings import feeling
 
-from app.agent.prompts import FALLBACK_TEXT, Opening, system_prompt
+from app.agent.prompts import FALLBACK_TEXT, OPENING_REPLIES, Opening, system_prompt
 from app.agent.retrieval import SOURCE_ADAPTER, Background, MemorySource, gather, recall
 from app.agent.verify import ReplyDraft, check, strip_memory_markers
 from app.clock import Clock
@@ -159,6 +159,17 @@ def part_message_count(state: ChatState) -> int:
         1
         for message in state["messages"]
         if isinstance(message, HumanMessage) and message.additional_kwargs.get("part_id") == part_id
+    )
+
+
+def part_reply_count(state: ChatState) -> int:
+    """How many assistant replies this message's part already has, before this turn's reply. Only
+    this part counts: the week's earlier parts share the thread and are skipped."""
+    part_id = state.get("part_id")
+    return sum(
+        1
+        for message in state["messages"]
+        if isinstance(message, AIMessage) and message.additional_kwargs.get("part_id") == part_id
     )
 
 
@@ -367,6 +378,7 @@ def build_chat_graph(
         wrap_up = state.get("wrap_up", False) and state["action"] == Action.CONTINUE.value
         opening = opening_of(state)
         first_turn = opening is not None and part_message_count(state) == 1
+        opening_reply = part_reply_count(state) < OPENING_REPLIES
         messages = [
             SystemMessage(
                 content=system_prompt(
@@ -380,6 +392,7 @@ def build_chat_graph(
                     missing=[Slot(value) for value in state.get("missing_slots", [])],
                     opening=opening,
                     first_turn=first_turn,
+                    opening_reply=opening_reply,
                     address_form=state["address_form"],
                 )
             ),
