@@ -5,11 +5,14 @@ account is marked is_synthetic (the only place that flag is set).
     DATABASE_URL=postgresql+psycopg://... python scripts/seed_progress_demo.py [--reset]
     DATABASE_URL=postgresql+psycopg://... python scripts/seed_progress_demo.py --email ADDRESS
 
-It writes the session schema's user, week and part rows and insight's summaries and tasks, in one
-transaction. The account has an unusable password hash, so it cannot log in: the demo runs the
-email through the internal endpoint instead (the script prints the command). Card titles are not
-in the seed (they come from transcripts, which the seed does not write): the email shows the
-texts without them.
+It writes the session schema's user, week and part rows, insight's summaries and tasks, and six
+memories of Noa in the session store (one row each, as the memory store keeps them), in one
+transaction. The store tables exist once session-service has started. The memories have no vector
+yet, so the memory page shows them at once, and the chat finds them after session-service's
+scripts/reembed_memories.py has run. The account has an unusable password hash, so it cannot log
+in: the demo runs the email through the internal endpoint instead (the script prints the command).
+Card titles are not in the seed (they come from transcripts, which the seed does not write): the
+email shows the texts without them.
 
 Running it again replaces the demo user's rows. It refuses to touch any account that is not
 marked synthetic.
@@ -35,7 +38,7 @@ import os
 import sys
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -124,6 +127,70 @@ def demo_rows(
     return weeks, talks, tasks
 
 
+# The session store's namespace stem for a user's memories (app/memories.py).
+MEMORY_NAMESPACE = "memories"
+
+
+@dataclass(frozen=True)
+class DemoMemory:
+    key: str
+    kind: str  # fact, goal, preference or feeling: the memory store's kinds
+    text: str
+    source: str  # "from you", "from a conversation" or "edited by you": the memory store's sources
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True)
+class _MemorySpec:
+    kind: str
+    source: str
+    text: str
+    written_day: int  # days from the demo's first day
+    hour: int  # UTC
+    edited_day: int | None = None  # set only for a memory that was corrected afterwards
+
+
+# The memory store's source for a memory the assistant worked out from a talk.
+FROM_CONVERSATION = "from a conversation"
+
+# Six invented memories of Noa, in the words the assistant keeps (synthetic only).
+MEMORY_SPECS = (
+    _MemorySpec("fact", FROM_CONVERSATION, "נועה גרה לבד, והערבים בבית שקטים מאוד", 1, 10),
+    _MemorySpec("feeling", FROM_CONVERSATION, "נועה מתגעגעת לחברה מהצבא ורוצה לשמוע ממנה", 8, 10),
+    _MemorySpec("preference", "from you", "הליכה בערב מרגיעה אותי", 7, 20),
+    _MemorySpec("fact", FROM_CONVERSATION, "נועה אוהבת לצלם שקיעות", 15, 10),
+    _MemorySpec(
+        "fact", "edited by you", "עובדת בחנות ספרים בשכונה, בעיקר בבוקר", 0, 10, edited_day=24
+    ),
+    _MemorySpec("goal", FROM_CONVERSATION, "רוצה להירשם לחוג ציור בשכונה", 22, 10),
+)
+
+
+def demo_memories(owner: uuid.UUID = SEED_USER_ID) -> list[DemoMemory]:
+    """The demo's memories. Pure: the same every run for the same owner (the keys are fixed by
+    position), so a reset can find exactly these and no other memory of the account."""
+    memories: list[DemoMemory] = []
+    for index, spec in enumerate(MEMORY_SPECS):
+        created = _moment(spec.written_day, spec.hour)
+        updated = created if spec.edited_day is None else _moment(spec.edited_day, spec.hour)
+        memories.append(
+            DemoMemory(
+                key=uuid.uuid5(owner, f"memory-{index}").hex,
+                kind=spec.kind,
+                text=spec.text,
+                source=spec.source,
+                created_at=created,
+                updated_at=updated,
+            )
+        )
+    return memories
+
+
+def _moment(day: int, hour: int) -> datetime:
+    return datetime.combine(FIRST_WEEK_STARTS + timedelta(days=day), time(hour), tzinfo=UTC)
+
+
 TASKS = (
     ("לחזור לשיחה עם חברה מהצבא", "done"),
     ("לשאול שכנה על חוג בשכונה", "done"),
@@ -181,6 +248,7 @@ def seed(engine: Engine, *, reset: bool, email: str | None = None) -> None:
         _write_user(connection)
         _write_weeks_and_parts(connection, weeks, talks, SEED_USER_ID)
         _write_insight(connection, talks, tasks, SEED_USER_ID)
+        _write_memories(connection, demo_memories(SEED_USER_ID), SEED_USER_ID)
 
 
 def attach(engine: Engine, email: str, *, reset: bool) -> None:
@@ -195,9 +263,11 @@ def attach(engine: Engine, email: str, *, reset: bool) -> None:
         _check_attach(connection, weeks, reset=reset)
         if reset:
             _clear_demo(connection, weeks, talks)
+            _clear_demo_memories(connection, user_id)
         _check_no_clash(connection, user_id, weeks)
         _write_weeks_and_parts(connection, weeks, talks, user_id)
         _write_insight(connection, talks, tasks, user_id)
+        _write_memories(connection, demo_memories(user_id), user_id)
 
 
 def _account_id(connection, address: str) -> uuid.UUID:
@@ -277,6 +347,7 @@ def _check_and_clear(connection, *, reset: bool) -> None:
     connection.execute(text('DELETE FROM session."user" WHERE id = :id'), params)
     for table in ("insight.part_summary", "insight.week_task", "insight.email_outbox"):
         connection.execute(text(f"DELETE FROM {table} WHERE user_id = :id"), params)
+    _clear_demo_memories(connection, SEED_USER_ID)
 
 
 def _write_user(connection) -> None:
@@ -363,6 +434,48 @@ def _write_insight(
                 "text": task.text,
                 "status": task.status,
                 "created": TALK_START,
+            },
+        )
+
+
+def _clear_demo_memories(connection, owner: uuid.UUID) -> None:
+    """Removes the demo's memories by their own keys, with their vectors if the store made any. The
+    account's other memories keep their keys and stay."""
+    prefix = f"{MEMORY_NAMESPACE}.{owner}"
+    keys = [memory.key for memory in demo_memories(owner)]
+    for table in ("session.store_vectors", "session.store"):
+        connection.execute(
+            text(f"DELETE FROM {table} WHERE prefix = :prefix AND key = ANY(:keys)"),
+            {"prefix": prefix, "keys": keys},
+        )
+
+
+def _write_memories(connection, memories: list[DemoMemory], user_id: uuid.UUID) -> None:
+    """One row per memory in the user's namespace, with the value the memory store writes. No
+    embed_model is set: scripts/reembed_memories.py then gives each one a vector, and only then does
+    the chat's similarity search find it."""
+    prefix = f"{MEMORY_NAMESPACE}.{user_id}"
+    for memory in memories:
+        value = {
+            "kind": memory.kind,
+            "text": memory.text,
+            "source": memory.source,
+            "created_at": memory.created_at.isoformat(),
+            "updated_at": memory.updated_at.isoformat(),
+        }
+        connection.execute(
+            text(
+                "INSERT INTO session.store (prefix, key, value, created_at, updated_at) "
+                "VALUES (:prefix, :key, CAST(:value AS jsonb), :created, :updated) "
+                "ON CONFLICT (prefix, key) DO UPDATE SET value = EXCLUDED.value, "
+                "updated_at = EXCLUDED.updated_at"
+            ),
+            {
+                "prefix": prefix,
+                "key": memory.key,
+                "value": json.dumps(value),
+                "created": memory.created_at,
+                "updated": memory.updated_at,
             },
         )
 

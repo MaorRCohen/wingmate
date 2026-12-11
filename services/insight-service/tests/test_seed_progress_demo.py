@@ -3,7 +3,9 @@
 The session schema is built by session-service's own migrations, as on the server, so a column
 the seed leaves out fails here too (a NOT NULL column with no default)."""
 
+import json
 import uuid
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 
 import pytest
@@ -18,6 +20,8 @@ from scripts.seed_progress_demo import (
     FIRST_WEEK_STARTS,
     SEED_EMAIL,
     SEED_USER_ID,
+    WEEKS,
+    demo_memories,
     demo_rows,
     email_is_demo_address,
     parse_args,
@@ -53,9 +57,29 @@ def session_schema(engine: Engine):
     with engine.begin() as connection:
         connection.execute(text("DROP SCHEMA IF EXISTS session CASCADE"))
     build_session_schema(engine)
+    build_memory_store(engine)
     yield
     with engine.begin() as connection:
         connection.execute(text("DROP SCHEMA IF EXISTS session CASCADE"))
+
+
+def build_memory_store(engine: Engine) -> None:
+    """The two tables LangGraph's PostgresStore keeps in the session schema, with the columns the
+    seed and the memory page use. The app makes them at start; this test has no app running."""
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "CREATE TABLE session.store (prefix text NOT NULL, key text NOT NULL, "
+                "value jsonb NOT NULL, created_at timestamptz DEFAULT CURRENT_TIMESTAMP, "
+                "updated_at timestamptz DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (prefix, key))"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE session.store_vectors (prefix text NOT NULL, key text NOT NULL, "
+                "field_name text NOT NULL, PRIMARY KEY (prefix, key, field_name))"
+            )
+        )
 
 
 def count(engine: Engine, sql: str) -> int:
@@ -101,6 +125,46 @@ def test_every_strength_in_the_demo_is_on_the_closed_list():
     assert {strength for talk in talks for strength, _ in talk.strengths} <= VALID_STRENGTHS
 
 
+def test_the_demo_memories_mix_the_three_sources():
+    sources = {memory.source for memory in demo_memories()}
+
+    assert sources == {"from you", "from a conversation", "edited by you"}
+
+
+def test_there_are_five_or_six_demo_memories_spread_over_the_four_weeks():
+    memories = demo_memories()
+    start = datetime.combine(FIRST_WEEK_STARTS, time(0), tzinfo=UTC)
+    weeks_used = {(memory.created_at - start).days // 7 for memory in memories}
+
+    assert 5 <= len(memories) <= 6
+    assert weeks_used == set(range(WEEKS))
+    for memory in memories:
+        assert start <= memory.created_at <= memory.updated_at < start + timedelta(days=7 * WEEKS)
+
+
+def test_each_demo_memory_is_a_short_hebrew_line_of_the_app_kinds_without_a_final_period():
+    for memory in demo_memories():
+        assert memory.kind in {"fact", "goal", "preference", "feeling"}
+        assert 0 < len(memory.text) <= 500
+        assert not memory.text.endswith(".")
+        assert any("\u0590" <= char <= "\u05ff" for char in memory.text)
+
+
+def test_an_edited_demo_memory_was_corrected_after_it_was_first_written():
+    edited = [memory for memory in demo_memories() if memory.source == "edited by you"]
+
+    assert edited
+    assert all(memory.updated_at > memory.created_at for memory in edited)
+
+
+def test_demo_memory_keys_are_distinct_and_depend_on_the_owner():
+    keys = [memory.key for memory in demo_memories()]
+    other_owner = uuid.UUID("00000000-0000-4000-8000-00000000a001")
+
+    assert len(set(keys)) == len(keys)
+    assert {memory.key for memory in demo_memories(other_owner)}.isdisjoint(keys)
+
+
 def test_the_demo_account_is_synthetic_on_the_reserved_test_domain():
     assert SEED_EMAIL.endswith(".test")
 
@@ -119,6 +183,47 @@ def test_seeding_writes_the_user_weeks_talks_summaries_and_tasks(engine, session
         == 4
     )
     assert count(engine, 'SELECT count(*) FROM session."user" WHERE is_synthetic') == 1
+
+
+def store_texts(engine: Engine, owner: uuid.UUID) -> list[str]:
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text("SELECT value->>'text' FROM session.store WHERE prefix = :prefix"),
+            {"prefix": f"memories.{owner}"},
+        ).all()
+    return [row[0] for row in rows]
+
+
+def test_seeding_writes_the_demo_memories_to_the_memory_store(engine, session_schema):
+    seed(engine, reset=False)
+
+    assert sorted(store_texts(engine, SEED_USER_ID)) == sorted(m.text for m in demo_memories())
+
+
+def test_reset_replaces_only_the_demo_memories_and_keeps_the_accounts_own(engine, session_schema):
+    add_account(engine)
+    own = {
+        "kind": "fact",
+        "text": "הזיכרון של החשבון עצמו",
+        "source": "from you",
+        "created_at": "2026-11-20T10:00:00+00:00",
+        "updated_at": "2026-11-20T10:00:00+00:00",
+    }
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO session.store (prefix, key, value) "
+                "VALUES (:prefix, 'own-memory-key', CAST(:value AS jsonb))"
+            ),
+            {"prefix": f"memories.{ACCOUNT_ID}", "value": json.dumps(own)},
+        )
+    seed(engine, reset=False, email=ACCOUNT_EMAIL)
+
+    seed(engine, reset=True, email=ACCOUNT_EMAIL)
+
+    texts = store_texts(engine, ACCOUNT_ID)
+    assert len(texts) == len(demo_memories(ACCOUNT_ID)) + 1
+    assert "הזיכרון של החשבון עצמו" in texts
 
 
 def test_each_demo_talk_is_twenty_minutes_long_in_seconds(engine, session_schema):
