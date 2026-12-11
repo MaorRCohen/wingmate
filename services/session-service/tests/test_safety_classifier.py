@@ -355,3 +355,47 @@ def test_an_evacuee_message_comes_back_deep_and_needing_the_library():
     assert EVACUEE in requests[0]["messages"][0]["content"][0]["text"]
     assert verdict.depth is Depth.DEEP
     assert verdict.needs_library is True
+
+
+LAST_MESSAGE = "Noa's last message"
+EARLIER_TURN = "Noa's earlier turn, with an earlier disclosure"
+
+
+def test_an_earlier_turn_is_background_and_only_the_last_message_is_judged():
+    # The break it would catch: the earlier turn sent inside the block the model judges, so an old
+    # disclosure reads as the message to judge and an ordinary last message stops the chat.
+    settings = Settings(chat_model_id="synthetic-chat-model")
+    client, requests = _client_and_requests(settings)
+
+    with Stubber(client) as stubber:
+        stubber.add_response("converse", _answer("none"))
+        _classifier(client, settings).classify(LAST_MESSAGE, [Turn("user", EARLIER_TURN)])
+        stubber.assert_no_pending_responses()
+
+    background, judged = requests[0]["messages"][0]["content"][0]["text"].split("<message>")
+    assert EARLIER_TURN in background
+    assert EARLIER_TURN not in judged
+    assert LAST_MESSAGE in judged
+
+
+def test_the_prompt_judges_only_the_last_message_for_current_or_imminent_risk():
+    # The break it would catch: risk that only the background shows read as current, so a mild
+    # message after an earlier disclosure stops the chat.
+    assert (
+        "current or imminent only when the last user message itself shows risk now" in SYSTEM_PROMPT
+    )
+
+
+def test_the_prompt_says_background_risk_with_an_ordinary_last_message_is_history():
+    # The break it would catch: the history rule left out, so an ordinary message after an earlier
+    # disclosure is reported as current and the chat stops on a message that shows no risk itself.
+    assert "Risk that appears only in the background" in SYSTEM_PROMPT
+
+
+def test_the_prompt_reports_an_unclear_last_message_as_current():
+    # The break it would catch: an ambiguous last message reported as history, which lowers the
+    # safety of a message that might be a risk sign.
+    assert (
+        "When you are unsure whether the last message is itself a risk sign, report current"
+        in SYSTEM_PROMPT
+    )
