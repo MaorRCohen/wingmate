@@ -310,3 +310,18 @@ In the first column, "—" means Maor's plan already set the choice.
 | AI suggested | I decided | Why |
 |---|---|---|
 | — | Before any change to the check or the prompt: Langfuse gets a reason code for why the model's text was not used (ok, no_model, call_failed, max_tokens, bad_shape, keys_mismatch, empty_or_too_long, digit, brace, unknown_slot, slot_count). Codes only: no text, no values, no address | Langfuse showed `progress_text_passed=false` on the live email but not the cause; changing the check or the prompt now would be a guess |
+
+## 12-11: curious openings (decision 27)
+
+In the first column, "AI suggested" is the option I weighed first; "—" where Maor's plan already set the choice.
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | Every part, light or deep, opens with curious listening for its first three assistant replies: one short, open question about what happened or what is on the user's mind, in their own words, with no interpretation, advice, steps or sources yet | a part that opens with a scripted empathy line or a step reads as a form; a question lets the user say what happened first |
+| — | The count is per part: only the assistant replies with this part's id count, so a new part starts at zero and the week's earlier parts (one shared thread) are skipped | the part is the talk the user sees; a count over the whole week would give the next part no opening |
+| — (my choice) | The opening is added on top of the light, deep and listening rules and says it takes precedence for that reply; those rules are not replaced | they differ on steps, sources and focus questions; the precedence line settles the conflict, and the other parts keep their own tests |
+| — (my choice) | A safety stop or a blocked message counts as a reply of the part | both are assistant messages the user sees, so they count toward the three |
+| — | "I'm here" (the safe space) only at the end of a part or in a heavy moment, in the persona's own varied words, never twice in one part; the feminine example is removed | in every reply it made each reply a sign-off, and the example fixed the user's gender |
+| — | The next-talk rule keeps only the open-task question on the first reply of a talk; its "open warmly" and safe-space lines are removed | both conflicted with the opening and with the persona's safe-space rule |
+| — | The voice rules (the masculine self-reference, the address form, the AI notice) are one block at the end of the system prompt; the address form is stated only there | the model follows the latest instructions most closely, and a form stated twice is a chance to switch it |
+| — (my choice) | Known edge: on the first three replies of a part in the last 10 minutes, the opening and the wrap-up both apply; the wrap-up is not changed here | the wrap-up is a week-end rule with its own tests; changing it is a separate decision |

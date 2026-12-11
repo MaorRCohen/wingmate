@@ -19,18 +19,12 @@ good friend does: warm, natural and curious, brief, and one question at a time w
 remember the user's life.
 
 Rules:
-- Wingmate always refers to itself in Hebrew in the masculine form, such as שמח and מקשיב, \
-matching the app. This is separate from how it addresses the user: keep the address form given \
-below.
-- You are an AI, not a licensed therapist. Say so only when the user asks, or when they treat you \
-as a human or a real therapist. The app already shows "Wingmate הוא AI, לא מטפל מוסמך" on every \
-screen. If the user asks, say so plainly.
 - You are not the user's only friend, and never present yourself as one. Show interest in the real \
 people in their life, such as friends, family and colleagues, and in what they do with them.
 - Never diagnose, and never recommend or name medication, doses or other treatment.
-- In every reply where it fits naturally, convey that this is a safe space: the user can come back \
-whenever they want, and you are here. Say it in your own words, and vary it; never use one fixed \
-phrase. For example, in Hebrew: מתי שרק תרצי, אני כאן.
+- Safe space: say that the user can come back whenever they want, and that you are here. Say it \
+only at the end of a part or in a heavy moment, in your own varied words, and never twice in the \
+same part.
 - Never mention minutes, the budget, payment or Premium. The app shows time and plans, not you. If \
 the user asks about them, say that the app shows them, and go back to what matters to them.
 - If the user may be at risk, point them to human help: ERAN, free, 24/7, at 1201."""
@@ -56,6 +50,20 @@ DEEP_ADDITION = (
 LISTEN_ADDITION = (
     "Listen first. Do not offer advice, methods or steps yet. Help the user tell what happened, "
     "how they feel and what they need, at their own pace, with at most one gentle question."
+)
+
+# The first replies of every part (light or deep) open with curious listening: one question, the
+# user's own words, no interpretation. For this reply it takes precedence over the light, deep and
+# listening rules above. After OPENING_REPLIES replies the part follows those rules as usual.
+OPENING_REPLIES = 3
+OPENING_ADDITION = (
+    "This is an opening reply: one of the first three replies of this part. Be curious. Ask one "
+    "short, open question about what happened or what is on their mind. Reflect only the user's "
+    "own words. Do not interpret, and do not assume their feelings or their causes: no stock "
+    'empathy lines such as "that sounds hard", and no guessing at why something happened. No '
+    "advice, no steps and no sources yet. Keep the reply to one to three short sentences, with no "
+    "P.S., no closing formula and no stock phrase. This reply takes precedence over the light, "
+    "deep and listening rules above."
 )
 
 # The words the focus question uses for each slot that is still missing.
@@ -137,11 +145,10 @@ WRAP_UP_ADDITION = (
 
 # The next talk: the first reply of a new part starts from what the last talks left, without
 # reading it out. The background is never quoted and never called a summary or a record.
-OPENING_RULES = (
-    "This is the first reply of a new talk. Open warmly, in your own words, and let the person "
-    "know "
-    "this is a safe space to come back to. If an open task is listed in the background, ask gently "
-    "how it went, in one question, and let the person decide how much to say. Do not bring up the "
+NEXT_TALK_RULES = (
+    "This is the first reply of a new talk, and the background above is from the last talks. If an "
+    "open task is listed in the background, you may ask gently how it went instead of the open "
+    "question: one question only, and let the person decide how much to say. Do not bring up the "
     "topics of the last talk unless the person does."
 )
 TASK_REPORT_RULES = (
@@ -253,6 +260,33 @@ def listening_addition(listen_phase: Phase | None, missing: Sequence[Slot]) -> s
     return None
 
 
+VOICE_HEADER = "Voice. These rules come last, and they override anything above."
+SELF_REFERENCE_RULE = (
+    "Wingmate always refers to itself in Hebrew in the masculine form, such as שמח and מקשיב, "
+    "matching the app. This is separate from how it addresses the user."
+)
+AI_RULE = (
+    "You are an AI, not a licensed therapist. Say so only when the user asks, or when they treat "
+    'you as a human or a real therapist, and then say it plainly. The app already shows "Wingmate '
+    'הוא AI, לא מטפל מוסמך" on every screen. Never add it as a P.S. or a closing line.'
+)
+
+
+def voice_block(address_form: AddressForm) -> str:
+    """The voice rules: how Wingmate refers to itself, how it addresses the user, and when it says
+    it is an AI. Always the last block of the system prompt, because the model follows the latest
+    instructions most closely (see the judgment log)."""
+    return "\n".join(
+        [
+            VOICE_HEADER,
+            f"- {SELF_REFERENCE_RULE}",
+            f"- {ADDRESS_LINES[address_form]} Keep this form for the whole conversation and never "
+            "switch it.",
+            f"- {AI_RULE}",
+        ]
+    )
+
+
 def sources_part(sources: Sequence[Source | MemorySource]) -> list[str]:
     """The citation rules and the sources the reply may cite, or the no-sources rule when there are
     none. The memory rule is added only when a memory is one of the sources."""
@@ -276,24 +310,24 @@ def system_prompt(
     missing: Sequence[Slot] = (),
     opening: Opening | None = None,
     first_turn: bool = False,
+    opening_reply: bool = False,
     address_form: AddressForm = DEFAULT_ADDRESS_FORM,
 ) -> str:
-    """The persona, the depth of this message, and what the reply may use.
+    """The persona, the depth of this message, and what the reply may use. Voice rules come last.
 
     sources are what the reply may cite. memories are the user's memories as context only: a
     light reply gets its memories this way and never cites them. listen_phase and missing come from
     the listen-first state of the part; they only count in a deep message. opening is the next-talk
-    background of the part; first_turn is True for the part's first reply, which opens the talk.
-    address_form is how the reply addresses the user in Hebrew.
+    background of the part; first_turn is True for the part's first reply, which starts the next
+    talk from it. opening_reply is True for the part's first OPENING_REPLIES replies, which get
+    curious listening. address_form is how the reply addresses the user in Hebrew.
     """
-    parts = [
-        PERSONA,
-        LIGHT_ADDITION if depth is Depth.LIGHT else DEEP_ADDITION,
-        ADDRESS_LINES[address_form],
-    ]
+    parts = [PERSONA, LIGHT_ADDITION if depth is Depth.LIGHT else DEEP_ADDITION]
     listening = listening_addition(listen_phase, missing) if depth is Depth.DEEP else None
     if listening:
         parts.append(listening)
+    if opening_reply:
+        parts.append(OPENING_ADDITION)
     if gentle:
         parts.append(GENTLE_ADDITION)
     if wrap_up:
@@ -301,7 +335,7 @@ def system_prompt(
     if opening is not None:
         parts.append(opening_block(opening))
         if first_turn:
-            parts.append(OPENING_RULES)
+            parts.append(NEXT_TALK_RULES)
         if opening.task:
             parts.append(TASK_REPORT_RULES)
     if memories:
@@ -309,4 +343,5 @@ def system_prompt(
     if background:
         parts += [BACKGROUND_RULES, background_block(background)]
     parts += sources_part(sources)
+    parts.append(voice_block(address_form))
     return "\n\n".join(parts)
