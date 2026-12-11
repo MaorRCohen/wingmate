@@ -13,12 +13,26 @@ const WEEK = "00000000-0000-4000-8000-0000000000b1";
 // Wednesday 9 December 2026, morning in Jerusalem. The reset (next_reset_at) is Thursday.
 const NOW = new Date("2026-12-09T10:00:00+02:00");
 
+// The sentences and buttons the tests look for more than once (the feminine form: Noa's account).
+const STOP_TITLE = "אני ממש שמח שסיפרת לי 🤍";
+const GOODBYE_TITLE = "נדבר בפעם הבאה 🤍";
+const DELETING_TEXT = "החשבון נמחק כרגע";
+const START_BUTTON = "להתחיל לדבר";
+const CONTINUE_BUTTON = "להמשיך לדבר";
+const READY_BUTTON = "אני מוכנה לחזור";
+const BACK_TO_CHAT = "לחזור לשיחה";
+
 const OPEN_BUDGET: Budget = {
   minutes_left: 34,
   next_reset_at: "2026-12-10T00:00:00+02:00",
   active_part_id: null,
   week_closed: false,
+  in_crisis: false,
+  crisis_part_id: null,
 };
+
+/** The error body the server sends: the code is what the app reads. */
+const errorBody = (code: string, message = "") => ({ error: { code, message, request_id: "r" } });
 
 const REPLY = {
   type: "reply",
@@ -47,6 +61,7 @@ type Server = {
   chat?: (message: string) => Answer | Promise<Answer>;
   checkIn?: (score: number) => Answer;
   pause?: () => Answer;
+  startPart?: () => Answer;
 };
 
 /** The backend the tab talks to. Everything else falls back to the shared defaults. */
@@ -60,6 +75,7 @@ function backend(server: Server): Call[] {
       return { status: 200, json: { messages: server.messages } };
     }
     if (method === "POST" && path === "/parts") {
+      if (server.startPart) return server.startPart();
       server.budget = { ...server.budget, active_part_id: PART };
       return { status: 201, json: { id: PART, status: "active", started_at: NOW, ended_at: null } };
     }
@@ -107,7 +123,7 @@ describe("the start screen", () => {
     renderApp("/app/talk");
 
     expect(await screen.findByText("זו השיחה הראשונה שלנו, אני כאן להקשיב לכל מה שעובר עלייך")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "להתחיל לדבר" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: START_BUTTON })).toBeTruthy();
     expect(screen.getByText("⏳ 34 דק' השבוע")).toBeTruthy();
   });
 
@@ -116,7 +132,7 @@ describe("the start screen", () => {
     renderApp("/app/talk");
 
     expect(await screen.findByText("שמח שחזרת. אפשר להמשיך מאיפה שעצרנו או לדבר על משהו חדש")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "להמשיך לדבר" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: CONTINUE_BUTTON })).toBeTruthy();
   });
 
   it("shows the week-end card in place of the button when the week is used up", async () => {
@@ -124,14 +140,14 @@ describe("the start screen", () => {
     renderApp("/app/talk");
 
     expect(await screen.findByText("נתראה ביום חמישי 🌙")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "להתחיל לדבר" })).toBeNull();
+    expect(screen.queryByRole("button", { name: START_BUTTON })).toBeNull();
   });
 
   it("opens the chat with the greeting-free state when the start button is pressed", async () => {
     const calls = backend(openDay());
     renderApp("/app/talk");
 
-    fireEvent.click(await screen.findByRole("button", { name: "להתחיל לדבר" }));
+    fireEvent.click(await screen.findByRole("button", { name: START_BUTTON }));
 
     expect(await chatIsOpen()).toBeTruthy();
     expect(screen.getByText("מקשיב לך")).toBeTruthy();
@@ -155,7 +171,7 @@ describe("the start screen", () => {
 
     expect(await screen.findByText("היה יום ארוך")).toBeTruthy();
     expect(screen.getByText("תודה ששיתפת")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "להתחיל לדבר" })).toBeNull();
+    expect(screen.queryByRole("button", { name: START_BUTTON })).toBeNull();
   });
 });
 
@@ -322,21 +338,21 @@ describe("the stop and the check-in", () => {
 
     say("אני לא רוצה להמשיך");
 
-    expect(await screen.findByText("אני ממש שמח שסיפרת לי 🤍")).toBeTruthy();
+    expect(await screen.findByText(STOP_TITLE)).toBeTruthy();
     expect(screen.getByRole("link", { name: /לצ'אט עם ער"ן/ }).getAttribute("href")).toBe(
       "https://www.eran.org.il/online-emotional-help/",
     );
     expect(screen.getByRole("link", { name: "להתקשר ל-1201" }).getAttribute("href")).toBe("tel:1201");
 
-    fireEvent.click(screen.getByRole("button", { name: "אני מוכנה לחזור" }));
+    fireEvent.click(screen.getByRole("button", { name: READY_BUTTON }));
     expect(screen.getByRole("group", { name: "ציון מ-0 עד 10" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /^\d+$/ })).toHaveLength(11);
   });
 
   it.each([
     [2, "תודה שאמרת את האמת 🤍", "לנסות שוב מאוחר יותר"],
-    [5, "תודה ששיתפת 🤍", "לחזור לשיחה"],
-    [9, "שמח לשמוע 🤍", "לחזור לשיחה"],
+    [5, "תודה ששיתפת 🤍", BACK_TO_CHAT],
+    [9, "שמח לשמוע 🤍", BACK_TO_CHAT],
   ])("a score of %i gives its band", async (score, title, next) => {
     const calls = backend(
       openDay(
@@ -350,7 +366,7 @@ describe("the stop and the check-in", () => {
     renderApp("/app/talk");
     await chatIsOpen();
     say("לא בטוחה שאני פה");
-    fireEvent.click(await screen.findByRole("button", { name: "אני מוכנה לחזור" }));
+    fireEvent.click(await screen.findByRole("button", { name: READY_BUTTON }));
 
     fireEvent.click(screen.getByRole("button", { name: String(score) }));
 
@@ -359,12 +375,12 @@ describe("the stop and the check-in", () => {
     expect(screen.getByRole("button", { name: next })).toBeTruthy();
   });
 
-  it("a refused message (409, check-in required) opens the stop screen and keeps the text", async () => {
+  it("a refused message (409 in_crisis) opens the stop screen and keeps the text", async () => {
     backend(
       openDay(
         { active_part_id: PART },
         {
-          chat: () => ({ status: 409, json: { error: { code: "conflict", message: "check-in required", request_id: "r" } } }),
+          chat: () => ({ status: 409, json: errorBody("in_crisis", "check-in required") }),
           checkIn: () => ({ status: 200, json: { band: "normal", message: null } }),
         },
       ),
@@ -374,16 +390,157 @@ describe("the stop and the check-in", () => {
 
     say("חוזרת לשיחה");
 
-    expect(await screen.findByText("אני ממש שמח שסיפרת לי 🤍")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "אני מוכנה לחזור" }));
+    expect(await screen.findByText(STOP_TITLE)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: READY_BUTTON }));
     fireEvent.click(screen.getByRole("button", { name: "8" }));
-    fireEvent.click(await screen.findByRole("button", { name: "לחזור לשיחה" }));
+    fireEvent.click(await screen.findByRole("button", { name: BACK_TO_CHAT }));
 
     expect((await chatIsOpen() as HTMLInputElement).value).toBe("חוזרת לשיחה");
   });
 });
 
+describe("a part in crisis when the tab opens", () => {
+  it("opens the stop screen for that part, not the chat, after a refresh", async () => {
+    const calls = backend(openDay({ active_part_id: PART, in_crisis: true, crisis_part_id: PART }));
+    renderApp("/app/talk");
+
+    expect(await screen.findByText(STOP_TITLE)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /לצ'אט עם ער"ן/ })).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "הודעה" })).toBeNull();
+    expect(calls.some((call) => call.method === "POST" && call.path === "/chat")).toBe(false);
+  });
+
+  it("opens the stop screen when the week is closed as well", async () => {
+    backend(openDay({ week_closed: true, active_part_id: PART, in_crisis: true, crisis_part_id: PART }));
+    renderApp("/app/talk");
+
+    expect(await screen.findByText(STOP_TITLE)).toBeTruthy();
+    expect(screen.queryByText("נתראה ביום חמישי 🌙")).toBeNull();
+  });
+
+  it("checks the crisis part in, then goes back to the chat", async () => {
+    const server = openDay({ active_part_id: PART, in_crisis: true, crisis_part_id: PART });
+    server.checkIn = () => {
+      server.budget = { ...server.budget, in_crisis: false, crisis_part_id: null };
+      return { status: 200, json: { band: "normal", message: null } };
+    };
+    const calls = backend(server);
+    renderApp("/app/talk");
+
+    fireEvent.click(await screen.findByRole("button", { name: READY_BUTTON }));
+    fireEvent.click(screen.getByRole("button", { name: "8" }));
+    fireEvent.click(await screen.findByRole("button", { name: BACK_TO_CHAT }));
+
+    expect(await chatIsOpen()).toBeTruthy();
+    expect(calls.some((call) => call.method === "POST" && call.path === "/safety/check-in" && (call.body as { part_id: string }).part_id === PART)).toBe(true);
+  });
+});
+
+describe("a message that cannot be sent", () => {
+  it("keeps the text and shows the server's sentence when the model is busy (503 model_busy)", async () => {
+    backend(
+      openDay(
+        { active_part_id: PART },
+        { chat: () => ({ status: 503, json: errorBody("model_busy", "משהו השתבש, אפשר לנסות שוב") }) },
+      ),
+    );
+    renderApp("/app/talk");
+    await chatIsOpen();
+
+    say("רציתי לשאול משהו");
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("משהו השתבש, אפשר לנסות שוב");
+    expect((screen.getByRole("textbox", { name: "הודעה" }) as HTMLInputElement).value).toBe("רציתי לשאול משהו");
+    expect(screen.queryByText(STOP_TITLE)).toBeNull();
+  });
+
+  it("says the account is being deleted, keeps the text, and does not open the stop screen", async () => {
+    backend(
+      openDay({ active_part_id: PART }, { chat: () => ({ status: 409, json: errorBody("account_deleting") }) }),
+    );
+    renderApp("/app/talk");
+    await chatIsOpen();
+
+    say("עוד הודעה אחת");
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe(DELETING_TEXT);
+    expect((screen.getByRole("textbox", { name: "הודעה" }) as HTMLInputElement).value).toBe("עוד הודעה אחת");
+    expect(screen.queryByText(STOP_TITLE)).toBeNull();
+  });
+
+  it("says the account is being deleted when a check-in is refused for that reason", async () => {
+    backend(
+      openDay(
+        { active_part_id: PART },
+        {
+          chat: () => ({ status: 200, json: { type: "stop", text: "x" } }),
+          checkIn: () => ({ status: 409, json: errorBody("account_deleting") }),
+        },
+      ),
+    );
+    renderApp("/app/talk");
+    await chatIsOpen();
+    say("אני לא רוצה להמשיך");
+    fireEvent.click(await screen.findByRole("button", { name: READY_BUTTON }));
+
+    fireEvent.click(screen.getByRole("button", { name: "8" }));
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe(DELETING_TEXT);
+    expect(screen.getByRole("group", { name: "ציון מ-0 עד 10" })).toBeTruthy();
+  });
+});
+
 describe("the pause", () => {
+  it("opens the stop screen when the pause is refused because the part is in crisis", async () => {
+    backend(
+      openDay({ active_part_id: PART }, { pause: () => ({ status: 409, json: errorBody("in_crisis", "check-in required") }) }),
+    );
+    renderApp("/app/talk");
+    await chatIsOpen();
+
+    fireEvent.click(screen.getByRole("button", { name: "⏸ לסיים לבינתיים" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "לסיים" }));
+
+    expect(await screen.findByText(STOP_TITLE)).toBeTruthy();
+    expect(screen.queryByText(GOODBYE_TITLE)).toBeNull();
+  });
+
+  it("says the account is being deleted instead of saying goodbye", async () => {
+    backend(
+      openDay({ active_part_id: PART }, { pause: () => ({ status: 409, json: errorBody("account_deleting") }) }),
+    );
+    renderApp("/app/talk");
+    await chatIsOpen();
+
+    fireEvent.click(screen.getByRole("button", { name: "⏸ לסיים לבינתיים" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "לסיים" }));
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe(DELETING_TEXT);
+    expect(screen.queryByText(GOODBYE_TITLE)).toBeNull();
+  });
+
+  it("shows the start error under the button when the new part cannot start", async () => {
+    const server = openDay({ active_part_id: PART });
+    server.startPart = () => ({ status: 503, json: errorBody("service_unavailable") });
+    backend(server);
+    renderApp("/app/talk");
+    await chatIsOpen();
+
+    fireEvent.click(screen.getByRole("button", { name: "⏸ לסיים לבינתיים" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "לסיים" }));
+    expect(await screen.findByText(GOODBYE_TITLE)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: CONTINUE_BUTTON }));
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("השירות לא זמין כרגע, נסי שוב בעוד רגע");
+    expect(screen.getByRole("button", { name: CONTINUE_BUTTON })).toBeTruthy();
+  });
+
   it("asks first, then says goodbye and opens a new part", async () => {
     const calls = backend(openDay({ active_part_id: PART }, { pause: () => ({ status: 200, json: { id: PART, status: "paused" } }) }));
     renderApp("/app/talk");
@@ -400,10 +557,10 @@ describe("the pause", () => {
     fireEvent.click(screen.getByRole("button", { name: "⏸ לסיים לבינתיים" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "לסיים" }));
 
-    expect(await screen.findByText("נדבר בפעם הבאה 🤍")).toBeTruthy();
+    expect(await screen.findByText(GOODBYE_TITLE)).toBeTruthy();
     expect(calls.some((call) => call.method === "POST" && call.path === `/parts/${PART}/pause`)).toBe(true);
 
-    fireEvent.click(screen.getByRole("button", { name: "להמשיך לדבר" }));
+    fireEvent.click(screen.getByRole("button", { name: CONTINUE_BUTTON }));
     expect(await chatIsOpen()).toBeTruthy();
   });
 });

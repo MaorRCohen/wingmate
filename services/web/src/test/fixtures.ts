@@ -33,6 +33,8 @@ export const BUDGET: Budget = {
   next_reset_at: "2026-12-10T00:00:00+02:00",
   active_part_id: null,
   week_closed: false,
+  in_crisis: false,
+  crisis_part_id: null,
 };
 
 export const TERMS: Terms = { version: "2026-12", text: "תנאים לדוגמה" };

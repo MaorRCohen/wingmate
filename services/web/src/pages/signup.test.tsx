@@ -22,8 +22,8 @@ describe("signup, step 1", () => {
     stubFetch((call) => defaultAnswer(call, null));
     renderApp("/signup");
 
-    const name = await screen.findByLabelText("איך לקרוא לך? (רשות)");
-    const group = screen.getByRole("group", { name: "איך נוח לך שאפנה אלייך?" });
+    const name = await screen.findByLabelText("איך לקרוא לכם? (רשות)");
+    const group = screen.getByRole("group", { name: "איך נוח לכם שאפנה אליכם?" });
     expect(name.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
@@ -38,11 +38,11 @@ describe("signup, step 2", () => {
     });
     renderApp("/signup");
 
-    fireEvent.change(await screen.findByLabelText("איך לקרוא לך? (רשות)"), {
+    fireEvent.change(await screen.findByLabelText("איך לקרוא לכם? (רשות)"), {
       target: { value: "  נועה  " },
     });
     fireEvent.click(screen.getByRole("button", { name: "נקבה" }));
-    fireEvent.click(screen.getByRole("button", { name: "המשך" }));
+    fireEvent.click(screen.getByRole("button", { name: "המשיכי" }));
 
     fireEvent.change(screen.getByLabelText("אימייל"), { target: { value: "noa@example.com" } });
     fireEvent.change(screen.getByLabelText("סיסמה (לפחות 8 תווים)"), {
@@ -85,7 +85,7 @@ describe("signup, step 2", () => {
     });
     renderApp("/signup");
 
-    fireEvent.click(await screen.findByRole("button", { name: "המשך" }));
+    fireEvent.click(await screen.findByRole("button", { name: "המשיכו" }));
     fireEvent.change(screen.getByLabelText("אימייל"), { target: { value: "noa@example.com" } });
     fireEvent.change(screen.getByLabelText("סיסמה (לפחות 8 תווים)"), {
       target: { value: "noa-synthetic-password" },

@@ -5,6 +5,7 @@ import type { CSSProperties } from "react";
 
 import { useT } from "@/i18n/form";
 import type { Key } from "@/i18n/he";
+import { minutesPhrase, WEEKLY_MINUTES } from "@/lib/chat";
 
 const TABS: readonly { name: Key; sub: Key; cta: Key; tip: Key }[] = [
   { name: "tabChat", sub: "chatSub", cta: "chatCta", tip: "chatTip" },
@@ -28,7 +29,7 @@ export function TourTabs({ tab, onNext }: Readonly<{ tab: number; onNext: () => 
       </h1>
       <div className="glass win">
         <p className="win__title">{t(current.name)}</p>
-        <p className="subtitle">{t(current.sub)}</p>
+        <p className="subtitle">{t(current.sub, { minutes: minutesPhrase(t, WEEKLY_MINUTES) })}</p>
         <span className="cta cta--small">{t(current.cta)}</span>
       </div>
       <ol className="tabs">

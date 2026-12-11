@@ -16,7 +16,11 @@ export const he = {
   // Shared
   brand: same("WINGMATE"),
   aiNotice: same("Wingmate הוא AI, לא מטפל מוסמך"),
-  skip: same("דלג"),
+  skip: {
+    f: "דלגי",
+    m: "דלג",
+    p: "דלגו",
+  },
   back: same("→ חזרה"),
   next: same("הבא"),
   gotIt: same("הבנתי, ממשיכים"),
@@ -53,12 +57,24 @@ export const he = {
     m: "ברוך הבא",
     p: "ברוכים הבאים",
   },
-  signupAskForm: same("איך נוח לך שאפנה אלייך?"),
-  nameLabel: same("איך לקרוא לך? (רשות)"),
+  signupAskForm: {
+    f: "איך נוח לך שאפנה אלייך?",
+    m: "איך נוח לך שאפנה אליך?",
+    p: "איך נוח לכם שאפנה אליכם?",
+  },
+  nameLabel: {
+    f: "איך לקרוא לך? (רשות)",
+    m: "איך לקרוא לך? (רשות)",
+    p: "איך לקרוא לכם? (רשות)",
+  },
   formFeminine: same("נקבה"),
   formMasculine: same("זכר"),
   formPlural: same("בלי מגדר"),
-  continue: same("המשך"),
+  continue: {
+    f: "המשיכי",
+    m: "המשך",
+    p: "המשיכו",
+  },
   haveAccount: same("כבר יש לי חשבון"),
   goLogin: same("להתחבר"),
 
@@ -87,28 +103,60 @@ export const he = {
   signupCaution: same("חשוב לזכור! Wingmate הוא AI, לא מטפל מוסמך"),
 
   // Login
-  loginTitle: same("שמח לראות\nאותך שוב"),
+  loginTitle: {
+    f: "שמח לראות\nאותך שוב",
+    m: "שמח לראות\nאותך שוב",
+    p: "שמח לראות\nאתכם שוב",
+  },
   loginSubmit: same("להתחבר"),
-  newHere: same("חדשים כאן?"),
+  newHere: {
+    f: "חדשה כאן?",
+    m: "חדש כאן?",
+    p: "חדשים כאן?",
+  },
   signUpLink: same("להירשם"),
   passwordPlain: same("סיסמה"),
 
   // Validation and server errors (shown in Hebrew)
-  errorGeneric: same("משהו השתבש, נסו שוב"),
-  errorNetwork: same("אין חיבור לשרת, נסו שוב"),
+  errorGeneric: {
+    f: "משהו השתבש, נסי שוב",
+    m: "משהו השתבש, נסה שוב",
+    p: "משהו השתבש, נסו שוב",
+  },
+  errorNetwork: {
+    f: "אין חיבור לשרת, נסי שוב",
+    m: "אין חיבור לשרת, נסה שוב",
+    p: "אין חיבור לשרת, נסו שוב",
+  },
   errorInvalidLogin: same("האימייל או הסיסמה לא נכונים"),
   errorEmailTaken: same("כבר יש חשבון עם האימייל הזה"),
   errorTooYoung: same("Wingmate מיועד למי שמעל גיל 18"),
   errorIncorrectEntry: same("הסיסמה לא נכונה"),
-  errorUnavailable: same("השירות לא זמין כרגע, נסו שוב בעוד רגע"),
+  errorUnavailable: {
+    f: "השירות לא זמין כרגע, נסי שוב בעוד רגע",
+    m: "השירות לא זמין כרגע, נסה שוב בעוד רגע",
+    p: "השירות לא זמין כרגע, נסו שוב בעוד רגע",
+  },
   errorDeleting: same("החשבון נמחק כרגע"),
   errorPremium: same("האפשרות הזו לא זמינה כאן"),
-  errorSession: same("צריך להתחבר שוב"),
-  errorValidation: same("בדקו את הפרטים ונסו שוב"),
+  errorSession: {
+    f: "צריכה להתחבר שוב",
+    m: "צריך להתחבר שוב",
+    p: "צריכים להתחבר שוב",
+  },
+  errorValidation: {
+    f: "בדקי את הפרטים ונסי שוב",
+    m: "בדוק את הפרטים ונסה שוב",
+    p: "בדקו את הפרטים ונסו שוב",
+  },
   errorEmail: same("נא להזין אימייל תקין"),
   errorPasswordShort: same("הסיסמה צריכה להיות לפחות 8 תווים"),
   errorBirthDate: same("נדרש תאריך לידה"),
-  errorAge: same("נדרש לאשר שאתם מעל גיל 18"),
+  errorAge: {
+    f: "נדרש לאשר שאת מעל גיל 18",
+    m: "נדרש לאשר שאתה מעל גיל 18",
+    p: "נדרש לאשר שאתם מעל גיל 18",
+  },
   errorTerms: same("נדרש לאשר את התנאים"),
 
   // Tutorial (after signup, skippable on every card)
@@ -124,7 +172,11 @@ export const he = {
   tabJourney: same("המסע שלי"),
   tabSettings: same("הגדרות"),
   mainNav: same("ניווט ראשי"),
-  chatSub: same("נשארו לך 45 דקות השבוע"),
+  chatSub: {
+    f: "נשארו לך {minutes} השבוע",
+    m: "נשארו לך {minutes} השבוע",
+    p: "נשארו לכם {minutes} השבוע",
+  },
   chatCta: same("להתחיל לדבר"),
   chatTip: {
     f: 'כאן מדברים איתי, לוחצים "להתחיל לדבר" ותמיד רואים כמה דקות נשארו לך השבוע',
@@ -191,7 +243,11 @@ export const he = {
   minutesMany: same("{minutes} דקות"),
 
   // Chat
-  listening: same("מקשיב לך"),
+  listening: {
+    f: "מקשיב לך",
+    m: "מקשיב לך",
+    p: "מקשיב לכם",
+  },
   chatEmpty: {
     f: "אפשר לכתוב כל מה שעובר עלייך, אני מקשיב",
     m: "אפשר לכתוב כל מה שעובר עליך, אני מקשיב",
@@ -201,6 +257,7 @@ export const he = {
   messageLabel: same("הודעה"),
   send: same("שליחה"),
   chatTooSlow: same("לקח לי יותר מדי זמן לענות, אפשר לשלוח שוב"),
+  chatModelBusy: same("משהו השתבש, אפשר לנסות שוב"),
   thinking: same("חושב…"),
   thinkingLong: same("עוד רגע, אני חושב על זה לעומק"),
   thinkingLabel: same("Wingmate חושב"),
@@ -210,17 +267,29 @@ export const he = {
   // Chat: pause
   pauseCorner: same("⏸ לסיים לבינתיים"),
   pauseTitle: same("לסיים את השיחה לבינתיים?"),
-  pauseText: same("הדקות שנשארו שמורות לך, ואפשר להמשיך מאיפה שעצרנו מתי שנוח לך"),
+  pauseText: {
+    f: "הדקות שנשארו שמורות לך, ואפשר להמשיך מאיפה שעצרנו מתי שנוח לך",
+    m: "הדקות שנשארו שמורות לך, ואפשר להמשיך מאיפה שעצרנו מתי שנוח לך",
+    p: "הדקות שנשארו שמורות לכם, ואפשר להמשיך מאיפה שעצרנו מתי שנוח לכם",
+  },
   pauseConfirm: same("לסיים"),
   pauseStay: same("להישאר"),
   byeTitle: same("נדבר בפעם הבאה 🤍"),
-  byeText: same("שמרתי את מה שדיברנו. נשארו לך {minutes} השבוע, ואפשר לחזור מתי שנוח לך"),
+  byeText: {
+    f: "שמרתי את מה שדיברנו. נשארו לך {minutes} השבוע, ואפשר לחזור מתי שנוח לך",
+    m: "שמרתי את מה שדיברנו. נשארו לך {minutes} השבוע, ואפשר לחזור מתי שנוח לך",
+    p: "שמרתי את מה שדיברנו. נשארו לכם {minutes} השבוע, ואפשר לחזור מתי שנוח לכם",
+  },
 
   // Chat: the 10-minute notice (once a week) and the week's end
   timeNotice: same("עוד {minutes} השבוע 💙 אם יש צורך בעוד זמן, אפשר לעבור ל"),
   timeNoticeShort: same("עוד {minutes} השבוע 💙"),
   premiumLink: same("Premium"),
-  weekEndTitle: same("איזה כיף שטוב לך כאן 💙"),
+  weekEndTitle: {
+    f: "איזה כיף שטוב לך כאן 💙",
+    m: "איזה כיף שטוב לך כאן 💙",
+    p: "איזה כיף שטוב לכם כאן 💙",
+  },
   weekEndBody: same("הדקות החינמיות של השבוע הסתיימו. אם רוצים להמשיך כבר עכשיו, אפשר לקבל עוד זמן עם"),
   weekEndWhen: same("נתראה ביום {day} 🌙"),
 
@@ -232,7 +301,11 @@ export const he = {
   evidenceLow: same("ראיות מוגבלות"),
 
   // Chat: the stop screen (a risk sign) and the 0-10 check-in
-  stopTitle: same("אני ממש שמח שסיפרת לי 🤍"),
+  stopTitle: {
+    f: "אני ממש שמח שסיפרת לי 🤍",
+    m: "אני ממש שמח שסיפרת לי 🤍",
+    p: "אני ממש שמח שסיפרתם לי 🤍",
+  },
   stopBody: {
     f: "מה שעובר עלייך נשמע כבד מאוד, ותמיכה מאדם אמיתי זמינה עכשיו. אני AI, ולכן אני עוצר את השיחה שלנו לרגע",
     m: "מה שעובר עליך נשמע כבד מאוד, ותמיכה מאדם אמיתי זמינה עכשיו. אני AI, ולכן אני עוצר את השיחה שלנו לרגע",
@@ -255,10 +328,22 @@ export const he = {
   scaleLabel: same("ציון מ-0 עד 10"),
   scaleLow: same("0 · בכלל לא"),
   scaleHigh: same("10 · לגמרי"),
-  helpThanksTitle: same("תודה שאמרת את האמת 🤍"),
-  helpThanksBody: same("עכשיו אדם אמיתי יכול לעזור לך יותר ממני"),
+  helpThanksTitle: {
+    f: "תודה שאמרת את האמת 🤍",
+    m: "תודה שאמרת את האמת 🤍",
+    p: "תודה שאמרתם את האמת 🤍",
+  },
+  helpThanksBody: {
+    f: "עכשיו אדם אמיתי יכול לעזור לך יותר ממני",
+    m: "עכשיו אדם אמיתי יכול לעזור לך יותר ממני",
+    p: "עכשיו אדם אמיתי יכול לעזור לכם יותר ממני",
+  },
   retryLater: same("לנסות שוב מאוחר יותר"),
-  carefulTitle: same("תודה ששיתפת 🤍"),
+  carefulTitle: {
+    f: "תודה ששיתפת 🤍",
+    m: "תודה ששיתפת 🤍",
+    p: "תודה ששיתפתם 🤍",
+  },
   carefulBody: same('נחזור לדבר, לאט ובעדינות. ער"ן תמיד זמין אם יהיה צורך'),
   normalTitle: same("שמח לשמוע 🤍"),
   normalBody: same("אפשר לחזור לשיחה"),
@@ -297,9 +382,17 @@ export const he = {
   avatarTouchTurtle: same("לגעת בצב"),
   avatarTouchHorse: same("לגעת בסוס"),
   avatarTouchPenguin: same("לגעת בפינגווין"),
-  nameRow: same("איך לקרוא לך"),
+  nameRow: {
+    f: "איך לקרוא לך",
+    m: "איך לקרוא לך",
+    p: "איך לקרוא לכם",
+  },
   nameEmpty: same("להוסיף שם"),
-  nameInput: same("השם שלך"),
+  nameInput: {
+    f: "השם שלך",
+    m: "השם שלך",
+    p: "השם שלכם",
+  },
   addressRow: same("לשון פנייה"),
   remindersRow: same("תזכורות במייל"),
   premiumRow: same("Premium ✨"),

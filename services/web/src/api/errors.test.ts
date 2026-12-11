@@ -13,11 +13,22 @@ describe("errorKey: the sentence follows the action and the status", () => {
     ["an email already taken at signup", "signup", 409, "errorEmailTaken"],
     ["a wrong password when deleting", "deleteAccount", 401, "errorIncorrectEntry"],
     ["a missing password when deleting", "deleteAccount", 422, "errorIncorrectEntry"],
-    ["a deletion already under way", "deleteAccount", 409, "errorDeleting"],
-    ["a deletion already under way while saving settings", "saveSettings", 409, "errorDeleting"],
     ["Premium refused in settings", "saveSettings", 403, "errorPremium"],
   ])("%s", (_case, action, status, expected) => {
     expect(errorKey(failure(status), action)).toBe(expected);
+  });
+
+  it.each<[string, FailedAction]>([
+    ["a deletion already under way", "deleteAccount"],
+    ["a deletion already under way while saving settings", "saveSettings"],
+    ["a deletion already under way on another action", "other"],
+  ])("%s says the account is being deleted, by its own code", (_case, action) => {
+    expect(errorKey(failure(409, "account_deleting"), action)).toBe("errorDeleting");
+  });
+
+  it("does not call any other 409 a deletion", () => {
+    expect(errorKey(failure(409, "conflict"), "deleteAccount")).toBe("errorGeneric");
+    expect(errorKey(failure(409, "conflict"), "saveSettings")).toBe("errorGeneric");
   });
 
   it("gives the same sentence whatever the server's wording is", () => {

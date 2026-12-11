@@ -180,7 +180,7 @@ describe("the questionnaire", () => {
     fireEvent.click(screen.getByRole("button", { name: "לשמור" }));
 
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toBe("השירות לא זמין כרגע, נסו שוב בעוד רגע");
+    expect(screen.getByRole("alert").textContent).toBe("השירות לא זמין כרגע, נסי שוב בעוד רגע");
     expect(screen.getByText("שאלה 2 מתוך 6")).toBeTruthy();
   });
 });
@@ -301,7 +301,7 @@ describe("editing an answer", () => {
     fireEvent.change(field, { target: { value: "ניסיון" } });
     fireEvent.click(within(itemOf(field)).getByRole("button", { name: "לשמור" }));
 
-    expect(await screen.findByText("השירות לא זמין כרגע, נסו שוב בעוד רגע")).toBeTruthy();
+    expect(await screen.findByText("השירות לא זמין כרגע, נסי שוב בעוד רגע")).toBeTruthy();
     expect((screen.getByRole("textbox", { name: "עריכת התשובה" }) as HTMLTextAreaElement).value).toBe("ניסיון");
   });
 });
