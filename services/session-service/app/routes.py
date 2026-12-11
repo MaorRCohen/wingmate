@@ -20,7 +20,8 @@ from app.budget import (
     PartNotFound,
     WeekExhausted,
 )
-from app.chat import TOO_SLOW_MESSAGE, ChatService, ChatTooSlow
+from app.agent.graph import ModelBusy
+from app.chat import MODEL_BUSY_MESSAGE, TOO_SLOW_MESSAGE, ChatService, ChatTooSlow
 from app.clock import Clock
 from app.deletion import (
     RETRY_MESSAGE,
@@ -73,6 +74,7 @@ PART_NOT_FOUND = "Part not found"
 # client can tell it from other 409s.
 IN_CRISIS = "in_crisis"
 CHECK_IN_REQUIRED = "check-in required"
+MODEL_BUSY = "model_busy"  # the model failed on every try; nothing was written for the message
 
 
 def _clock(request: Request) -> Clock:
@@ -380,6 +382,8 @@ def chat(payload: ChatIn, request: Request, user: WritableUser, session: Session
         raise ApiError(409, IN_CRISIS, CHECK_IN_REQUIRED) from exc
     except ChatTooSlow as exc:
         raise HTTPException(status_code=503, detail=TOO_SLOW_MESSAGE) from exc
+    except ModelBusy as exc:
+        raise ApiError(503, MODEL_BUSY, MODEL_BUSY_MESSAGE) from exc
     if result.kind == "stop":
         return ChatStopOut(text=result.text)
     return ChatReplyOut(

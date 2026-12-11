@@ -7,6 +7,7 @@ keeps the whole conversation under the week's thread id. A stop or a blocked mes
 the model or the knowledge service.
 """
 
+import logging
 from collections.abc import Sequence
 from typing import Annotated, TypedDict
 
@@ -48,6 +49,37 @@ from app.safety.classifier import Classifier, Turn
 from app.safety.decision import Action, assess
 from app.safety.texts import STOP_TEXT
 from app.settings import Settings
+
+
+logger = logging.getLogger(__name__)
+
+# The model gets one try and one retry for a model error or a missing answer. After that the turn is
+# busy: nothing is written for it (see ModelBusy).
+MODEL_ATTEMPTS = 2
+
+
+class ModelBusy(Exception):
+    """The model failed on every attempt. The turn writes nothing; the user's message stays in the
+    app's box so they can send it again."""
+
+
+def ask(llm: BaseChatModel, messages: list[BaseMessage]) -> ReplyDraft:
+    """One structured reply from the model. A model or validation error, or no answer at all (no
+    tool result), gets one more try. After the last failed try, ModelBusy.
+
+    Only the exception's type is logged: its message could contain user text.
+    """
+    structured = llm.with_structured_output(ReplyDraft)
+    for _ in range(MODEL_ATTEMPTS):
+        try:
+            draft = structured.invoke(messages)
+        except Exception as exc:  # a model or validation error: the next try, or ModelBusy
+            logger.warning("model call failed (%s): the reply is tried again", type(exc).__name__)
+            continue
+        if draft is not None:
+            return draft
+        logger.warning("model gave no reply: the reply is tried again")
+    raise ModelBusy()
 
 
 class ChatState(TypedDict):
@@ -410,8 +442,7 @@ def build_chat_graph(
             ),
             *state["messages"],
         ]
-        model = llm.with_structured_output(ReplyDraft)
-        draft = model.invoke(messages)
+        draft = ask(llm, messages)
         verdict = check(draft, sources)
         if verdict.feedback is not None:
             # One retry. The model sees its own reply and exactly what was wrong with it.
@@ -420,7 +451,7 @@ def build_chat_graph(
                 AIMessage(content=draft.text or "(no reply)"),
                 HumanMessage(content=verdict.feedback),
             ]
-            draft = model.invoke(retry)
+            draft = ask(llm, retry)
             verdict = check(draft, sources)
 
         cited: list[str] = []

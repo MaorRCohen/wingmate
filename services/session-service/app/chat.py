@@ -46,6 +46,8 @@ GRAPH_WORKERS = 16
 
 
 TOO_SLOW_MESSAGE = "Taking too long, please try again"
+# Shown when the model failed twice. Hebrew: the app shows it as it is.
+MODEL_BUSY_MESSAGE = "משהו השתבש, אפשר לנסות שוב"
 
 
 class ChatTooSlow(Exception):
@@ -124,7 +126,8 @@ class ChatService:
         self._tracing = tracing
 
     def send(self, user: User, part_id: uuid.UUID, text: str) -> ChatResult:
-        """Raises PartNotFound or PartNotActive, PartInCrisis while in crisis, or ChatTooSlow."""
+        """Raises PartNotFound or PartNotActive, PartInCrisis while in crisis, ChatTooSlow, or
+        ModelBusy when the model failed. A turn that raises writes nothing."""
         started = time.monotonic()
         part = self._budget.part_for_user(user, part_id)
         if part.status != ACTIVE:

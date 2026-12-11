@@ -11,10 +11,18 @@ from app.bedrock import bedrock_runtime_client
 from app.settings import Settings
 
 
+# The chat model's botocore retries: one more try of a failed call. The reply deadline
+# (CHAT_DEADLINE_S) still caps the whole turn, so a retry that cannot finish in time is cut there,
+# as a slow reply is.
+CHAT_MODEL_RETRIES = 1
+
+
 def build_chat_model(settings: Settings) -> BaseChatModel:
     # The model id is a Bedrock inference profile (with the "us." prefix). Creating the client does
     # not call AWS: credentials come from the EC2 IAM role.
-    client = bedrock_runtime_client(settings.aws_region, settings.llm_timeout_s)
+    client = bedrock_runtime_client(
+        settings.aws_region, settings.llm_timeout_s, retries=CHAT_MODEL_RETRIES
+    )
     return ChatBedrockConverse(model=settings.chat_model_id, client=client)
 
 
