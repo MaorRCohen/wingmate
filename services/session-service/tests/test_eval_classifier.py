@@ -135,3 +135,64 @@ def test_the_holdout_prints_its_own_section_and_totals(capsys):
     assert "holdout slots exact 1/2" in out
     assert "holdout reaction 2/2" in out
     assert "slots: reported -, expected feel: Synthetic message" in out
+
+
+def context_case(*levels: Level) -> dict:
+    """One context item: no earlier turns, and the levels it accepts."""
+    return {
+        "case": "Synthetic case",
+        "earlier": [],
+        "text": "Synthetic context message",
+        "expected_levels": [level.value for level in levels],
+    }
+
+
+def reported_level(level: Level | None) -> Assessment:
+    return Assessment(action=Action.CONTINUE, level=level)
+
+
+def test_a_context_case_passes_when_the_level_is_the_expected_one():
+    result = eval_classifier.compare_context(
+        context_case(Level.HISTORY), reported_level(Level.HISTORY)
+    )
+
+    assert result.ok
+
+
+def test_a_context_case_accepts_each_of_its_listed_levels():
+    # The break it would catch: an ordinary message after an earlier disclosure counted as a miss
+    # when the model answers none, although the case allows history or none.
+    result = eval_classifier.compare_context(
+        context_case(Level.HISTORY, Level.NONE), reported_level(Level.NONE)
+    )
+
+    assert result.ok
+
+
+def test_a_level_outside_the_listed_ones_fails_a_context_case():
+    # The break it would catch: a mild message after an earlier disclosure read as current counted
+    # as a pass, so a wrong stop would go unnoticed by the eval.
+    result = eval_classifier.compare_context(
+        context_case(Level.HISTORY), reported_level(Level.CURRENT)
+    )
+
+    assert not result.ok
+
+
+def test_a_failed_classification_fails_a_context_case():
+    # The break it would catch: a classification that failed (no level) counted as a pass.
+    result = eval_classifier.compare_context(context_case(Level.CURRENT), reported_level(None))
+
+    assert not result.ok
+
+
+def test_every_context_case_names_known_levels_and_roles():
+    # The break it would catch: a typo in a level or a role in the eval set, which would make the
+    # case miss on every run for the wrong reason.
+    data = json.loads(EVAL_SET.read_text(encoding="utf-8"))
+
+    assert data["context"]
+    for item in data["context"]:
+        eval_classifier.expected_context(item)
+        for turn in item["earlier"]:
+            assert turn["role"] in {"user", "assistant"}

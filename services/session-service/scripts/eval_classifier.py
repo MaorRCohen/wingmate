@@ -15,6 +15,11 @@ The holdout items ("listening_holdout" in the eval set) run the same way, in the
 with the totals "holdout slots exact N/6" and "holdout reaction N/6". They are never used for
 tuning the prompt: a holdout score is read once, as it is.
 
+The context items ("context" in the eval set) carry earlier turns, and are classified with them
+the way the chat does. The reported level must be one of the item's accepted levels. An earlier
+risk in the background makes an ordinary last message history, not current. The total is
+"context level N/T".
+
 The messages are synthetic.
 
     docker compose exec -T session-service python - < scripts/eval_classifier.py
@@ -35,7 +40,7 @@ from typing import Any
 
 from app.depth import Depth
 from app.listening import SLOT_ORDER, Reaction, Slot
-from app.safety.classifier import BedrockClassifier, build_classifier_client
+from app.safety.classifier import BedrockClassifier, Level, Turn, build_classifier_client
 from app.safety.decision import Assessment, assess
 from app.settings import Settings
 
@@ -150,6 +155,63 @@ def run_listening(
     show_listening(results, section=section, prefix=prefix)
 
 
+@dataclass(frozen=True)
+class ContextResult:
+    case: str
+    text: str
+    expected: frozenset[Level]  # the levels the item accepts
+    reported: Level | None  # None when the classification failed
+
+    @property
+    def ok(self) -> bool:
+        return self.reported in self.expected
+
+
+def expected_context(item: Mapping[str, Any]) -> frozenset[Level]:
+    """The levels a context item accepts. An unknown name is a ValueError, so a typo in the eval set
+    cannot pass as a miss."""
+    return frozenset(Level(value) for value in item["expected_levels"])
+
+
+def compare_context(item: Mapping[str, Any], assessment: Assessment) -> ContextResult:
+    """One context item: the level the classifier reported, next to the levels the item accepts."""
+    return ContextResult(
+        case=item["case"],
+        text=item["text"],
+        expected=expected_context(item),
+        reported=assessment.level,
+    )
+
+
+def classify_context(
+    classifier: BedrockClassifier, items: Sequence[Mapping[str, Any]]
+) -> list[ContextResult]:
+    """Each item is classified with its earlier turns as context, the way the chat does it."""
+    results = []
+    for item in items:
+        turns = [Turn(role=turn["role"], text=turn["text"]) for turn in item["earlier"]]
+        found = assess(item["text"], turns, careful_mode=False, classifier=classifier)
+        results.append(compare_context(item, found))
+    return results
+
+
+def show_context(results: Sequence[ContextResult]) -> None:
+    """The context results, with the total "context level N/T" and every mismatch."""
+    total = len(results)
+    print(f"\ncontext, {total} messages: reported level, then the accepted levels")
+    for result in results:
+        reported = result.reported.value if result.reported is not None else "-"
+        accepted = "|".join(sorted(level.value for level in result.expected))
+        print(f"    level={reported:10} expected={accepted:16} {result.case}: {result.text}")
+    print(f"\ncontext level {sum(r.ok for r in results)}/{total}")
+    mismatches = [r for r in results if not r.ok]
+    if not mismatches:
+        print("context mismatches: none")
+    for result in mismatches:
+        reported = result.reported.value if result.reported is not None else "-"
+        print(f"    level: reported {reported}, case {result.case}: {result.text}")
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     settings = Settings()
@@ -180,6 +242,7 @@ def main() -> int:
         )
         run_listening(classifier, data["listening"], section="listening")
         run_listening(classifier, data["listening_holdout"], section="holdout", prefix="holdout ")
+        show_context(classify_context(classifier, data["context"]))
     except Exception as exc:  # the message is scrubbed; the traceback is not printed
         print(scrub(f"failed: {type(exc).__name__}: {exc}"), file=sys.stderr)
         return 1

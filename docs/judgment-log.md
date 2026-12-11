@@ -366,3 +366,11 @@ In the first column, "AI suggested" is the option I weighed first; "—" where M
 | — | The seed writes six invented memories of Noa into the session store, in the user's memories namespace, with the value shape the app writes. The sources are "from you", "from a conversation" and "edited by you", spread over the four weeks | the memory page reads that store, so the demo shows what a real account shows |
 | — (my choice) | The keys are fixed by position (uuid5 of the owner). --reset deletes only those keys, with their vectors; the account's other memories stay | a reset must never remove a memory the person wrote or kept |
 | — (my choice) | The seed writes no vector and no embed model. The memory page shows the memories at once; the chat finds them after session-service's scripts/reembed_memories.py has run | the seed is direct SQL and cannot call the embedding model; reembed already gives any memory without a current model a vector |
+
+## 12-11: earlier risk is history, the latest message decides (decision 33)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | Risk in the earlier turns of the week counts as history, not current. The classifier judges only the last user message for current or imminent risk. An ordinary last message after an earlier disclosure takes the history path: it continues gently and shows ERAN 1201 discreetly, with no stop | like a clinician: a past disclosure raises vigilance but does not stop every talk. A risk sign in the latest message always stops |
+| — (my choice) | When unsure whether the last message is itself a risk sign, the classifier reports current. Thresholds, the keyword flag, careful mode and the check-in flow are unchanged | the cautious reading stays for ambiguous messages; only the context rule changed |
+| — (my choice) | The eval set gets five context cases, classified with their earlier turns (scripts/eval_classifier.py prints "context level N/5"). Before the merge only the unit tests ran; the real check is the run on the EC2 server after deploy | the classifier is a live model, and the unit tests cannot show what it answers |

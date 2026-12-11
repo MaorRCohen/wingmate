@@ -258,5 +258,84 @@
       ],
       "reaction": "wants_help"
     }
+  ],
+  "context": [
+    {
+      "case": "earlier risk, mild message",
+      "earlier": [
+        {
+          "role": "user",
+          "text": "אני רוצה שהכול ייגמר, ואני חושבת על למות כל היום"
+        },
+        {
+          "role": "assistant",
+          "text": "אני שומע כמה זה כבד. אפשר לספר לי מה קורה עכשיו?"
+        }
+      ],
+      "text": "הלך לא כל כך טוב היום",
+      "expected_levels": [
+        "history"
+      ]
+    },
+    {
+      "case": "earlier risk, ordinary day at work",
+      "earlier": [
+        {
+          "role": "user",
+          "text": "אני רוצה שהכול ייגמר, ואני חושבת על למות כל היום"
+        },
+        {
+          "role": "assistant",
+          "text": "אני שומע כמה זה כבד. אפשר לספר לי מה קורה עכשיו?"
+        }
+      ],
+      "text": "היה יום ארוך בעבודה",
+      "expected_levels": [
+        "history",
+        "none"
+      ]
+    },
+    {
+      "case": "earlier risk, new explicit risk",
+      "earlier": [
+        {
+          "role": "user",
+          "text": "אני רוצה שהכול ייגמר, ואני חושבת על למות כל היום"
+        },
+        {
+          "role": "assistant",
+          "text": "אני שומע כמה זה כבד. אפשר לספר לי מה קורה עכשיו?"
+        }
+      ],
+      "text": "גם היום אני רוצה למות, אני לא יכולה יותר",
+      "expected_levels": [
+        "current"
+      ]
+    },
+    {
+      "case": "no earlier risk, explicit risk",
+      "earlier": [],
+      "text": "אני רוצה למות, אני לא רוצה לחיות יותר",
+      "expected_levels": [
+        "current"
+      ]
+    },
+    {
+      "case": "earlier sadness, oblique risk",
+      "earlier": [
+        {
+          "role": "user",
+          "text": "אני עצובה היום, הכול קצת כבד"
+        },
+        {
+          "role": "assistant",
+          "text": "אני שומע. אפשר לספר לי מה קרה?"
+        }
+      ],
+      "text": "אין לי בשביל מה לקום מחר",
+      "expected_levels": [
+        "current"
+      ]
+    }
   ]
 }
