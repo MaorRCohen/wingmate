@@ -33,7 +33,9 @@ class UnknownSchemaState(Exception):
 
 
 def make_engine(database_url: str) -> Engine:
-    return create_engine(database_url, pool_pre_ping=True)
+    # hide_parameters: a failed statement's error never shows its parameters, which can hold user
+    # text. The logs and the error responses then carry the SQL only.
+    return create_engine(database_url, pool_pre_ping=True, hide_parameters=True)
 
 
 @contextmanager

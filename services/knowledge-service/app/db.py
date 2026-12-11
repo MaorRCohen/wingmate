@@ -153,7 +153,9 @@ def database_url_from_env() -> str:
 
 def make_engine(database_url: str) -> Engine:
     # Lazy: creating the engine does not connect, so importing the app needs no database.
-    return create_engine(database_url, pool_pre_ping=True)
+    # hide_parameters: a failed statement's error never shows its parameters, which can hold user
+    # text. The logs and the error responses then carry the SQL only.
+    return create_engine(database_url, pool_pre_ping=True, hide_parameters=True)
 
 
 # Autogenerate looks at the knowledge schema only (see wingmate_common.migrations).
