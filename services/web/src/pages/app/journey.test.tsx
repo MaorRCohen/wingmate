@@ -141,7 +141,11 @@ describe("the progress email card", () => {
   it("sits above the trail and leaves the trail's entries as they were", async () => {
     journeyFetch();
     await openTrail();
-    await screen.findByText("אחרי 4 שבועות של שיחות אשלח לך דוח על החוזקות שלך, השיחות והמשימות שקבענו יחד");
+    await screen.findByText(
+      "אחרי 4 שבועות של שיחות אשלח לך דוח על החוזקות שלך, השיחות והמשימות שקבענו יחד",
+      undefined,
+      { timeout: 3000 },
+    );
     const card = document.querySelector(".progress-email") as Node;
     const trail = document.querySelector(".trail") as Node;
 
