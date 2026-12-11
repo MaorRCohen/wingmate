@@ -12,7 +12,7 @@ from app.heartbeat import Heartbeat
 from app.mailer import MailError
 from app.progress_email import MAX_ATTEMPTS, Outcome, ProgressEmails
 from app.progress_report import TaskFacts, build_report
-from app.progress_text import ProgressTextError, plan_for
+from app.progress_text import REASON_CALL_FAILED, ProgressTextError, plan_for
 from app.session_client import SessionUnavailable
 from app.tombstone import forget_user
 from fakes import FakeProgressTracer
@@ -134,7 +134,9 @@ def test_a_model_failure_still_sends_the_fallback(engine, progress, mailer, sess
     assert "MODEL" not in mailer.sent[0].body_text
 
 
-def test_the_tracer_gets_the_pass_flag_and_nothing_else(engine, sessions, mailer, text_model):
+def test_the_tracer_gets_the_pass_flag_and_the_reason_code_and_nothing_else(
+    engine, sessions, mailer, text_model
+):
     tracer = FakeProgressTracer()
     service = ProgressEmails(
         engine=engine,
@@ -150,7 +152,7 @@ def test_the_tracer_gets_the_pass_flag_and_nothing_else(engine, sessions, mailer
 
     service.request(USER_ID)
 
-    assert tracer.calls == [{"text_passed": False}]
+    assert tracer.calls == [{"text_passed": False, "reason": REASON_CALL_FAILED}]
 
 
 def test_a_how_note_never_reaches_the_email_or_its_row(engine, progress, mailer, sessions):
