@@ -28,6 +28,7 @@ VALID_STRENGTHS = {item.id for item in STRENGTHS}
 # An existing test account, made by the test itself (the persona is Noa).
 ACCOUNT_ID = uuid.UUID("00000000-0000-4000-8000-00000000a001")
 ACCOUNT_EMAIL = "noa.attached@example.com"
+WEEK_BUDGET_SECONDS = 3000  # 50 minutes a week, as session-service counts it
 SESSION_MIGRATIONS = Path(__file__).resolve().parents[2] / "session-service" / "migrations"
 
 
@@ -60,6 +61,29 @@ def session_schema(engine: Engine):
 def count(engine: Engine, sql: str) -> int:
     with engine.connect() as connection:
         return connection.execute(text(sql)).scalar_one()
+
+
+def week_totals(engine: Engine, user_id: uuid.UUID) -> list[tuple[int, int]]:
+    """Each of the user's weeks as (seconds_used, the sum of its parts' seconds)."""
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "SELECT w.seconds_used, coalesce(sum(p.seconds), 0) FROM session.week w "
+                "LEFT JOIN session.part p ON p.week_id = w.id "
+                "WHERE w.user_id = :user GROUP BY w.id, w.seconds_used"
+            ),
+            {"user": user_id},
+        ).all()
+    return [(used, parts) for used, parts in rows]
+
+
+def check_week_totals(engine: Engine, user_id: uuid.UUID) -> None:
+    """Four weeks, each within the weekly budget, each with seconds_used = the sum of its parts."""
+    totals = week_totals(engine, user_id)
+    assert len(totals) == 4
+    for used, parts in totals:
+        assert used == parts
+        assert used <= WEEK_BUDGET_SECONDS
 
 
 def test_the_demo_has_four_weeks_of_two_talks_and_a_task_each():
@@ -97,10 +121,31 @@ def test_seeding_writes_the_user_weeks_talks_summaries_and_tasks(engine, session
     assert count(engine, 'SELECT count(*) FROM session."user" WHERE is_synthetic') == 1
 
 
-def test_each_demo_talk_is_thirty_minutes_long_in_seconds(engine, session_schema):
+def test_each_demo_talk_is_twenty_minutes_long_in_seconds(engine, session_schema):
     seed(engine, reset=False)
 
-    assert count(engine, "SELECT count(*) FROM session.part WHERE seconds = 1800") == 8
+    assert (
+        count(
+            engine,
+            "SELECT count(*) FROM session.part "
+            "WHERE seconds = 1200 AND last_activity_at - started_at = interval '20 minutes'",
+        )
+        == 8
+    )
+
+
+def test_the_seed_weeks_are_within_the_budget_and_add_up(engine, session_schema):
+    seed(engine, reset=False)
+
+    check_week_totals(engine, SEED_USER_ID)
+
+
+def test_the_email_seed_weeks_are_within_the_budget_and_add_up(engine, session_schema):
+    add_account(engine)
+
+    seed(engine, reset=False, email=ACCOUNT_EMAIL)
+
+    check_week_totals(engine, ACCOUNT_ID)
 
 
 def test_running_again_without_reset_refuses(engine, session_schema):

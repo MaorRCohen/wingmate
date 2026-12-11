@@ -53,7 +53,7 @@ FIRST_WEEK_STARTS = date(2026, 11, 1)  # a Sunday; each week is seven days later
 TALK_START = datetime(2026, 11, 1, 10, 0, tzinfo=UTC)
 WEEKS = 4
 TALKS_PER_WEEK = 2
-TALK_LENGTH = timedelta(minutes=30)  # each synthetic talk lasts this long
+TALK_LENGTH = timedelta(minutes=20)  # each synthetic talk lasts this long
 TALK_SECONDS = int(TALK_LENGTH.total_seconds())  # session.part.seconds stores the length in seconds
 
 
@@ -62,6 +62,7 @@ class DemoTalk:
     part_id: uuid.UUID
     week_id: uuid.UUID
     starts_at: datetime
+    seconds: int  # the part's length, as session.part stores it
     feelings: tuple[str, ...]
     strengths: tuple[tuple[str, str], ...]  # (strength id, the internal note on how it showed)
     helped_cards: tuple[int, ...]
@@ -162,6 +163,7 @@ def _talk(week_index: int, slot: int, week_id: uuid.UUID, owner: uuid.UUID) -> D
         part_id=uuid.uuid5(owner, f"part-{number}"),
         week_id=week_id,
         starts_at=starts,
+        seconds=TALK_SECONDS,
         feelings=FEELINGS_BY_TALK[number],
         strengths=STRENGTHS_BY_TALK[number],
         helped_cards=(7,) if number < 3 else (),
@@ -297,12 +299,14 @@ def _write_weeks_and_parts(
     connection, weeks: list[dict], talks: list[DemoTalk], user_id: uuid.UUID
 ) -> None:
     for week in weeks:
+        # A week's seconds_used is the sum of its parts' seconds, as the app counts them.
+        used = sum(talk.seconds for talk in talks if talk.week_id == week["id"])
         connection.execute(
             text(
                 "INSERT INTO session.week (id, user_id, starts_on, seconds_used) "
-                "VALUES (:id, :user, :starts, 0)"
+                "VALUES (:id, :user, :starts, :used)"
             ),
-            {"id": week["id"], "user": user_id, "starts": week["starts_on"]},
+            {"id": week["id"], "user": user_id, "starts": week["starts_on"], "used": used},
         )
     for talk in talks:
         connection.execute(
