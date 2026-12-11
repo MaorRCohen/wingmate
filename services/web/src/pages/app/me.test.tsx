@@ -185,6 +185,127 @@ describe("the questionnaire", () => {
   });
 });
 
+const SECOND_ANSWER = {
+  id: 103,
+  question_id: 3,
+  question_text: "שאלה שלישית לדוגמה?",
+  text: "תשובה שלישית",
+  answered_at: "2026-12-03T10:00:00Z",
+};
+
+/** The answer's own line in the folded list, for the text the test is about. */
+function itemOf(element: HTMLElement): HTMLElement {
+  const item = element.closest<HTMLElement>(".answers-folded__item");
+  if (item === null) throw new Error("not inside an answer");
+  return item;
+}
+
+describe("editing an answer", () => {
+  it("gives each answer a pencil that opens its text for editing, with save and cancel", async () => {
+    stubFetch(
+      handler((call) =>
+        call.path === "/questionnaire" ? { status: 200, json: questionnaire([FIRST_ANSWER, SECOND_ANSWER]) } : undefined,
+      ),
+    );
+    renderApp("/app/me");
+    await screen.findByText("שאלה 2 מתוך 6");
+    fireEvent.click(screen.getByText("התשובות שלי (2)"));
+
+    const pencils = screen.getAllByRole("button", { name: "לערוך את התשובה" });
+    expect(pencils).toHaveLength(2);
+    fireEvent.click(pencils[0] as HTMLElement);
+
+    const field = screen.getByRole("textbox", { name: "עריכת התשובה" }) as HTMLTextAreaElement;
+    expect(field.value).toBe("תשובה קיימת");
+    expect(within(itemOf(field)).getByRole("button", { name: "לשמור" })).toBeTruthy();
+    expect(within(itemOf(field)).getByRole("button", { name: "ביטול" })).toBeTruthy();
+  });
+
+  it("has one answer in edit at a time: opening another closes the first", async () => {
+    stubFetch(
+      handler((call) =>
+        call.path === "/questionnaire" ? { status: 200, json: questionnaire([FIRST_ANSWER, SECOND_ANSWER]) } : undefined,
+      ),
+    );
+    renderApp("/app/me");
+    await screen.findByText("שאלה 2 מתוך 6");
+    fireEvent.click(screen.getByText("התשובות שלי (2)"));
+
+    const pencils = screen.getAllByRole("button", { name: "לערוך את התשובה" });
+    fireEvent.click(pencils[0] as HTMLElement);
+    fireEvent.click(pencils[1] as HTMLElement);
+
+    const fields = screen.getAllByRole("textbox", { name: "עריכת התשובה" });
+    expect(fields).toHaveLength(1);
+    expect((fields[0] as HTMLTextAreaElement).value).toBe("תשובה שלישית");
+    expect(itemOf(fields[0] as HTMLElement).textContent).toContain("שאלה שלישית לדוגמה?");
+  });
+
+  it("saves the new text, shows the saved note under that answer, and sends the question and the text", async () => {
+    const calls = stubFetch(
+      handler((call) =>
+        call.method === "POST" && call.path === "/questionnaire/answers"
+          ? {
+              status: 201,
+              json: { id: 101, question_id: 1, text: "תשובה מעודכנת", answered_at: "2026-12-10T10:00:00Z" },
+            }
+          : undefined,
+      ),
+    );
+    renderApp("/app/me");
+    await screen.findByText("שאלה 2 מתוך 6");
+    fireEvent.click(screen.getByText("התשובות שלי (1)"));
+
+    fireEvent.click(screen.getByRole("button", { name: "לערוך את התשובה" }));
+    const field = screen.getByRole("textbox", { name: "עריכת התשובה" });
+    fireEvent.change(field, { target: { value: "  תשובה מעודכנת  " } });
+    fireEvent.click(within(itemOf(field)).getByRole("button", { name: "לשמור" }));
+
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "עריכת התשובה" })).toBeNull());
+    const item = itemOf(screen.getByText("תשובה מעודכנת"));
+    expect(within(item).getByText("✓ נשמר")).toBeTruthy();
+    expect(calls.filter((call) => call.method === "POST").at(-1)?.body).toEqual({
+      question_id: 1,
+      text: "תשובה מעודכנת",
+    });
+  });
+
+  it("cancel drops the change and sends nothing", async () => {
+    const calls = stubFetch(handler());
+    renderApp("/app/me");
+    await screen.findByText("שאלה 2 מתוך 6");
+    fireEvent.click(screen.getByText("התשובות שלי (1)"));
+
+    fireEvent.click(screen.getByRole("button", { name: "לערוך את התשובה" }));
+    const field = screen.getByRole("textbox", { name: "עריכת התשובה" });
+    fireEvent.change(field, { target: { value: "משהו אחר" } });
+    fireEvent.click(within(itemOf(field)).getByRole("button", { name: "ביטול" }));
+
+    expect(screen.queryByRole("textbox", { name: "עריכת התשובה" })).toBeNull();
+    expect(screen.getByText("תשובה קיימת")).toBeTruthy();
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
+  });
+
+  it("keeps the edit open with its text when the save is refused", async () => {
+    stubFetch(
+      handler((call) =>
+        call.method === "POST" ? { status: 503, json: { error: { code: "service_unavailable", message: "x", request_id: "r" } } } : undefined,
+      ),
+    );
+    renderApp("/app/me");
+    await screen.findByText("שאלה 2 מתוך 6");
+    fireEvent.click(screen.getByText("התשובות שלי (1)"));
+
+    fireEvent.click(screen.getByRole("button", { name: "לערוך את התשובה" }));
+    const field = screen.getByRole("textbox", { name: "עריכת התשובה" });
+    fireEvent.change(field, { target: { value: "ניסיון" } });
+    fireEvent.click(within(itemOf(field)).getByRole("button", { name: "לשמור" }));
+
+    expect(await screen.findByText("השירות לא זמין כרגע, נסו שוב בעוד רגע")).toBeTruthy();
+    expect((screen.getByRole("textbox", { name: "עריכת התשובה" }) as HTMLTextAreaElement).value).toBe("ניסיון");
+  });
+});
+
 describe("the inner switch", () => {
   it("switches between the questionnaire and what the assistant knows", async () => {
     stubFetch(handler((call) => (call.path === "/memories" ? { status: 200, json: MEMORIES } : undefined)));

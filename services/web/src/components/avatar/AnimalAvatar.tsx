@@ -2,9 +2,10 @@
 // draws the model (loaded on demand, so three.js stays out of the main bundle) and the poster shows
 // until it is ready. Everywhere else, and while the model loads, the poster is the animal.
 //
-// The stage is a button named for the animal: a drag turns it freely and it eases back when let go;
-// a tap, or Enter or Space, hops it in place; the arrow keys turn it. Reduced motion keeps the drag
-// and the keys, and stops the breathing, the thinking turn and the hop.
+// The stage is a button named for the animal: a drag turns it, it coasts a moment and then stays
+// where it was left; a tap, or Enter or Space, hops it in place; the arrow keys turn it, and it stays
+// too. Its tilt stays within a gentle range (motion.ts). Reduced motion keeps the drag and the keys,
+// and stops the coast, the breathing, the thinking turn and the hop.
 
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 

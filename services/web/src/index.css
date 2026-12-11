@@ -323,6 +323,17 @@
   margin: 0;
 }
 
+/* The brand on the login and signup pages: centred above the bubble and the card, as in the mockup. */
+.wordmark--centre {
+  text-align: center;
+  font-size: 26px;
+  letter-spacing: 0.32em;
+}
+
+.topbar--end {
+  justify-content: flex-end;
+}
+
 .title {
   font-family: var(--font-display);
   font-weight: 700;
@@ -1405,12 +1416,6 @@
   text-align: start;
 }
 
-.terms__credit {
-  margin: 0;
-  font-size: 13px;
-  color: var(--world-faint);
-}
-
 .terms__paragraph {
   margin: 0;
   font-size: 17px;
@@ -2191,7 +2196,8 @@
 }
 
 .qcard__answer,
-.memory__edit {
+.memory__edit,
+.answers-folded__edit {
   width: 100%;
   min-height: 120px;
   box-sizing: border-box;
@@ -2218,7 +2224,8 @@
   font-size: 15px;
 }
 
-.qcard__saved {
+.qcard__saved,
+.answers-folded__saved {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 600;
@@ -2262,6 +2269,40 @@
 .answers-folded__item span {
   font-size: 16.5px;
   line-height: 1.5;
+}
+
+.answers-folded__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.answers-folded__row > span {
+  flex: 1;
+}
+
+.answers-folded__pencil {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.answers-folded__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.answers-folded__actions .cta {
+  width: auto;
+}
+
+.answers-folded__actions .ghost-button {
+  flex: 1;
 }
 
 .memory-list {

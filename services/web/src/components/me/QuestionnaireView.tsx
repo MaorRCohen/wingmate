@@ -5,7 +5,7 @@ import { useT } from "@/i18n/form";
 import type { Answer } from "@/api/types";
 
 import { QuestionCard } from "./QuestionCard";
-import { useQuestionnaire } from "./useQuestionnaire";
+import { useQuestionnaire, type AnswerEdit } from "./useQuestionnaire";
 
 export function QuestionnaireView() {
   const t = useT();
@@ -50,22 +50,73 @@ export function QuestionnaireView() {
           onSave={() => void q.save()}
         />
       )}
-      <AnswersFolded answers={oldestFirst} />
+      <AnswersFolded answers={oldestFirst} edit={q.edit} />
     </>
   );
 }
 
-function AnswersFolded({ answers }: Readonly<{ answers: Answer[] }>) {
+function AnswersFolded({ answers, edit }: Readonly<{ answers: Answer[]; edit: AnswerEdit }>) {
   const t = useT();
   return (
     <details className="answers-folded glass">
       <summary>{t("answersToggle", { count: answers.length })}</summary>
-      {answers.map((answer) => (
-        <div key={answer.id} className="answers-folded__item">
-          <b>{answer.question_text}</b>
-          <span>{answer.text}</span>
-        </div>
-      ))}
+      {answers.map((answer) =>
+        edit.editingId === answer.id ? (
+          <AnswerEditor key={answer.id} answer={answer} edit={edit} />
+        ) : (
+          <div key={answer.id} className="answers-folded__item">
+            <b>{answer.question_text}</b>
+            <div className="answers-folded__row">
+              <span>{answer.text}</span>
+              <button
+                type="button"
+                className="answers-folded__pencil"
+                aria-label={t("editAnswerLabel")}
+                onClick={() => edit.start(answer)}
+              >
+                ✏️
+              </button>
+            </div>
+            {edit.savedId === answer.id ? (
+              <output className="answers-folded__saved">{t("answerSaved")}</output>
+            ) : null}
+          </div>
+        ),
+      )}
     </details>
+  );
+}
+
+/** One answer open for editing: its text in a box, with save and cancel. */
+function AnswerEditor({ answer, edit }: Readonly<{ answer: Answer; edit: AnswerEdit }>) {
+  const t = useT();
+  return (
+    <div className="answers-folded__item">
+      <b>{answer.question_text}</b>
+      <textarea
+        className="answers-folded__edit"
+        aria-label={t("answerEditField")}
+        value={edit.draft}
+        onChange={(event) => edit.setDraft(event.target.value)}
+      />
+      <div className="answers-folded__actions">
+        <button
+          type="button"
+          className="cta"
+          disabled={edit.saving || edit.draft.trim() === ""}
+          onClick={() => void edit.save()}
+        >
+          {t("saveAnswer")}
+        </button>
+        <button type="button" className="ghost-button" onClick={edit.cancel}>
+          {t("cancel")}
+        </button>
+      </div>
+      {edit.problem === null ? null : (
+        <p role="alert" className="notice">
+          {t(edit.problem)}
+        </p>
+      )}
+    </div>
   );
 }

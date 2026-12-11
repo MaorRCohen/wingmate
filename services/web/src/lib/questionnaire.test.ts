@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { Question } from "@/api/types";
+import type { Answer, Question } from "@/api/types";
 
-import { nextOrder, previousOrder, unansweredOrders } from "./questionnaire";
+import { nextOrder, previousOrder, replaceAnswerText, unansweredOrders } from "./questionnaire";
 
 const questions: Question[] = [1, 2, 3, 4, 5].map((order) => ({
   id: order * 10,
@@ -35,5 +35,25 @@ describe("the questionnaire's order", () => {
     // Question 2 was just saved: the unanswered ones are 1, 3 and 5.
     expect(nextOrder([1, 3, 5], 2)).toBe(3);
     expect(previousOrder([1, 3, 5], 2)).toBe(1);
+  });
+});
+
+describe("an edited answer", () => {
+  const answers: Answer[] = [
+    { id: 101, question_id: 1, question_text: "שאלה ראשונה?", text: "ישן", answered_at: "2026-12-01T10:00:00Z" },
+    { id: 102, question_id: 2, question_text: "שאלה שנייה?", text: "גם ישן", answered_at: "2026-12-02T10:00:00Z" },
+  ];
+
+  it("takes the saved text and time, and keeps its place, id and question", () => {
+    const next = replaceAnswerText(answers, {
+      id: 102,
+      question_id: 2,
+      text: "חדש",
+      answered_at: "2026-12-10T10:00:00Z",
+    });
+
+    expect(next[1]).toEqual({ ...answers[1], text: "חדש", answered_at: "2026-12-10T10:00:00Z" });
+    expect(next[0]).toBe(answers[0]);
+    expect(next).toHaveLength(2);
   });
 });

@@ -15,6 +15,14 @@ function ruleBody(selector: string): string {
   return match[1];
 }
 
+describe("the wordmark on the login and signup pages", () => {
+  it("is centred, above the bubble and the card", () => {
+    const body = ruleBody(".wordmark--centre");
+    expect(body).toMatch(/text-align:\s*center/);
+    expect(body).toMatch(/font-size:\s*26px/);
+  });
+});
+
 describe("the password's eye", () => {
   it("sits at the left end of its field", () => {
     const body = ruleBody(".field-eye");

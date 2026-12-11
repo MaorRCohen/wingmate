@@ -7,7 +7,7 @@ import { api } from "@/api/endpoints";
 import { errorKey } from "@/api/errors";
 import type { Answer, Question } from "@/api/types";
 import type { Key } from "@/i18n/he";
-import { nextOrder, previousOrder, unansweredOrders } from "@/lib/questionnaire";
+import { nextOrder, previousOrder, replaceAnswerText, unansweredOrders } from "@/lib/questionnaire";
 
 type State = {
   loading: boolean;
@@ -21,6 +21,12 @@ type State = {
   saved: boolean;
   saving: boolean;
   problem: Key | null;
+  /** The answer open for editing (one at a time), its text, and the answer whose save just went through. */
+  editingId: number | null;
+  editDraft: string;
+  editSaving: boolean;
+  editProblem: Key | null;
+  savedId: number | null;
 };
 
 const INITIAL: State = {
@@ -33,6 +39,24 @@ const INITIAL: State = {
   saved: false,
   saving: false,
   problem: null,
+  editingId: null,
+  editDraft: "",
+  editSaving: false,
+  editProblem: null,
+  savedId: null,
+};
+
+/** What the answers list needs to edit one answer at a time. */
+export type AnswerEdit = {
+  editingId: number | null;
+  draft: string;
+  saving: boolean;
+  problem: Key | null;
+  savedId: number | null;
+  start: (answer: Answer) => void;
+  setDraft: (text: string) => void;
+  cancel: () => void;
+  save: () => Promise<void>;
 };
 
 export function useQuestionnaire() {
@@ -93,6 +117,40 @@ export function useQuestionnaire() {
     }
   }
 
+  /** Opens one answer for editing. Opening another answer closes the one open before. */
+  function startEdit(answer: Answer) {
+    setState((s) => ({ ...s, editingId: answer.id, editDraft: answer.text, editProblem: null, savedId: null }));
+  }
+
+  function cancelEdit() {
+    setState((s) => ({ ...s, editingId: null, editDraft: "", editProblem: null }));
+  }
+
+  function setEditDraft(text: string) {
+    setState((s) => ({ ...s, editDraft: text, editProblem: null }));
+  }
+
+  /** Saves the edited text. The server replaces the answer and maps its findings again. */
+  async function saveEdit() {
+    const answer = state.answers.find((item) => item.id === state.editingId);
+    const text = state.editDraft.trim();
+    if (answer === undefined || text === "") return;
+    setState((s) => ({ ...s, editSaving: true, editProblem: null }));
+    try {
+      const saved = await api.saveAnswer(answer.question_id, text);
+      setState((s) => ({
+        ...s,
+        answers: replaceAnswerText(s.answers, saved),
+        editingId: null,
+        editDraft: "",
+        editSaving: false,
+        savedId: answer.id,
+      }));
+    } catch (error: unknown) {
+      setState((s) => ({ ...s, editSaving: false, editProblem: errorKey(error, "other") }));
+    }
+  }
+
   return {
     loading: state.loading,
     failed: state.failed,
@@ -110,5 +168,16 @@ export function useQuestionnaire() {
     goNext: () => move(order === null ? undefined : nextOrder(unanswered, order)),
     setDraft,
     save,
+    edit: {
+      editingId: state.editingId,
+      draft: state.editDraft,
+      saving: state.editSaving,
+      problem: state.editProblem,
+      savedId: state.savedId,
+      start: startEdit,
+      setDraft: setEditDraft,
+      cancel: cancelEdit,
+      save: saveEdit,
+    } satisfies AnswerEdit,
   };
 }
