@@ -1,9 +1,15 @@
-"""The progress demo seed: its rows, and what it writes. Synthetic data (persona Noa). The session
-schema is a minimal stand-in here (the columns the seed writes), in the throwaway test database."""
+"""The progress demo seed: its rows, and what it writes. Synthetic data (persona Noa).
+
+The session schema is built by session-service's own migrations, as on the server, so a column
+the seed leaves out fails here too (a NOT NULL column with no default)."""
 
 import uuid
+from pathlib import Path
 
 import pytest
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
+from alembic.script import ScriptDirectory
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from wingmate_common.strengths import STRENGTHS
@@ -22,37 +28,31 @@ VALID_STRENGTHS = {item.id for item in STRENGTHS}
 # An existing test account, made by the test itself (the persona is Noa).
 ACCOUNT_ID = uuid.UUID("00000000-0000-4000-8000-00000000a001")
 ACCOUNT_EMAIL = "noa.attached@example.com"
+WEEK_BUDGET_SECONDS = 3000  # 50 minutes a week, as session-service counts it
+SESSION_MIGRATIONS = Path(__file__).resolve().parents[2] / "session-service" / "migrations"
+
+
+def build_session_schema(engine: Engine) -> None:
+    """Runs session-service's revision files, oldest first, on the test database.
+
+    Only the revision files run, not its env.py: that file imports session-service's app package,
+    which cannot sit beside this service's app in one test process. The revisions need nothing but
+    alembic, so they build the same tables.
+    """
+    script = ScriptDirectory(str(SESSION_MIGRATIONS))
+    revisions = list(reversed(list(script.walk_revisions())))
+    with engine.begin() as connection:
+        connection.execute(text("CREATE SCHEMA session"))
+        with Operations.context(MigrationContext.configure(connection)):
+            for revision in revisions:
+                revision.module.upgrade()
 
 
 @pytest.fixture
 def session_schema(engine: Engine):
     with engine.begin() as connection:
         connection.execute(text("DROP SCHEMA IF EXISTS session CASCADE"))
-        connection.execute(text("CREATE SCHEMA session"))
-        connection.execute(
-            text(
-                'CREATE TABLE session."user" (id uuid PRIMARY KEY, email varchar(320) UNIQUE, '
-                "password_hash text, birth_year int, consent_at timestamptz, "
-                "terms_version varchar(32), is_synthetic boolean DEFAULT false, "
-                "created_at timestamptz)"
-            )
-        )
-        connection.execute(
-            text(
-                "CREATE TABLE session.week (id uuid PRIMARY KEY, user_id uuid, starts_on date, "
-                "seconds_used int DEFAULT 0, closed_at timestamptz, "
-                "time_notice_shown boolean DEFAULT false)"
-            )
-        )
-        connection.execute(
-            text(
-                "CREATE TABLE session.part (id uuid PRIMARY KEY, week_id uuid, "
-                "langgraph_thread_id varchar(64), started_at timestamptz, "
-                "last_activity_at timestamptz, ended_at timestamptz, seconds int DEFAULT 0, "
-                "status varchar(16) DEFAULT 'active', crisis_since timestamptz, "
-                "careful_mode boolean DEFAULT false)"
-            )
-        )
+    build_session_schema(engine)
     yield
     with engine.begin() as connection:
         connection.execute(text("DROP SCHEMA IF EXISTS session CASCADE"))
@@ -61,6 +61,29 @@ def session_schema(engine: Engine):
 def count(engine: Engine, sql: str) -> int:
     with engine.connect() as connection:
         return connection.execute(text(sql)).scalar_one()
+
+
+def week_totals(engine: Engine, user_id: uuid.UUID) -> list[tuple[int, int]]:
+    """Each of the user's weeks as (seconds_used, the sum of its parts' seconds)."""
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "SELECT w.seconds_used, coalesce(sum(p.seconds), 0) FROM session.week w "
+                "LEFT JOIN session.part p ON p.week_id = w.id "
+                "WHERE w.user_id = :user GROUP BY w.id, w.seconds_used"
+            ),
+            {"user": user_id},
+        ).all()
+    return [(used, parts) for used, parts in rows]
+
+
+def check_week_totals(engine: Engine, user_id: uuid.UUID) -> None:
+    """Four weeks, each within the weekly budget, each with seconds_used = the sum of its parts."""
+    totals = week_totals(engine, user_id)
+    assert len(totals) == 4
+    for used, parts in totals:
+        assert used == parts
+        assert used <= WEEK_BUDGET_SECONDS
 
 
 def test_the_demo_has_four_weeks_of_two_talks_and_a_task_each():
@@ -96,6 +119,33 @@ def test_seeding_writes_the_user_weeks_talks_summaries_and_tasks(engine, session
         == 4
     )
     assert count(engine, 'SELECT count(*) FROM session."user" WHERE is_synthetic') == 1
+
+
+def test_each_demo_talk_is_twenty_minutes_long_in_seconds(engine, session_schema):
+    seed(engine, reset=False)
+
+    assert (
+        count(
+            engine,
+            "SELECT count(*) FROM session.part "
+            "WHERE seconds = 1200 AND last_activity_at - started_at = interval '20 minutes'",
+        )
+        == 8
+    )
+
+
+def test_the_seed_weeks_are_within_the_budget_and_add_up(engine, session_schema):
+    seed(engine, reset=False)
+
+    check_week_totals(engine, SEED_USER_ID)
+
+
+def test_the_email_seed_weeks_are_within_the_budget_and_add_up(engine, session_schema):
+    add_account(engine)
+
+    seed(engine, reset=False, email=ACCOUNT_EMAIL)
+
+    check_week_totals(engine, ACCOUNT_ID)
 
 
 def test_running_again_without_reset_refuses(engine, session_schema):
