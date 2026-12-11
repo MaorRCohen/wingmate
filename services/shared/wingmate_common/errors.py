@@ -105,7 +105,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
     )
 
 
-async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
+def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
     return error_response(exc.status_code, exc.code, exc.message, _request_id(request))
 
 
