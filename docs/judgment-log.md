@@ -325,3 +325,44 @@ In the first column, "AI suggested" is the option I weighed first; "—" where M
 | — | The next-talk rule keeps only the open-task question on the first reply of a talk; its "open warmly" and safe-space lines are removed | both conflicted with the opening and with the persona's safe-space rule |
 | — | The voice rules (the masculine self-reference, the address form, the AI notice) are one block at the end of the system prompt; the address form is stated only there | the model follows the latest instructions most closely, and a form stated twice is a chance to switch it |
 | — (my choice) | Known edge: on the first three replies of a part in the last 10 minutes, the opening and the wrap-up both apply; the wrap-up is not changed here | the wrap-up is a week-end rule with its own tests; changing it is a separate decision |
+
+## 12-11: the wordmark is centred on login and signup (decision 28)
+
+In the first column, "AI suggested" is the option I weighed first; "—" where Maor's plan already set the choice.
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | On login and signup the WINGMATE wordmark is its own centred line above the bubble and the card, at the mockup's size (tab 2). On signup the pips stay in the top bar | a brand at the corner reads as a label; centred above the bubble it reads as the page's title |
+| — (my choice) | Signup follows the same rule as login. The signup mockup (wingmate-signup-v3) still puts the logo at the start of the top bar | the instruction named login and signup; the signup mockup is older and was not updated for this |
+
+## 12-11: answers can be edited in place (decision 29)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | Each answer in "התשובות שלי" has a ✏️ that opens its text for editing (save and cancel). One answer is open at a time. After a save, "✓ נשמר" shows under that answer until another edit opens | the mockup (tab 4); one open editor keeps the list readable |
+| — | No backend change: POST /questionnaire/answers already replaces the answer for the same user and question and maps its findings again (knowledge-service, test_answering_again_replaces_the_previous_answer) | checked before adding anything: the update path exists, so the research mapping re-runs on every save |
+| — (my choice) | A blank edit cannot be saved. A refused save keeps the edit open with its text | the same rule as the card, so a failed save never loses what was typed |
+
+## 12-11: the animal credit is a regular terms section (decision 30)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | The credit is the last block of the terms text, in Hebrew, with the same style as the other blocks. The separate line under the text is removed | the licence asks for the credit; it is not a sentence of its own |
+| — (my choice) | TERMS_VERSION is bumped to 2026-12-11 | tests/test_terms.py says a change to the approved text means a new TERMS_VERSION. The rule applies to any text change, the credit included. Nothing compares versions at runtime; accounts keep the version they accepted |
+
+## 12-11: the animals stay where the person leaves them (decision 31)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | After a drag or an arrow key the animal stays where it was left. A drag coasts for a moment (about two seconds) and stops; it never eases back to the rest yaw | the person's turn is the state; a snap back to rest made the turn feel undone |
+| — (my choice) | The tilt is clamped to 0.6 radians either way. The stage had no clamp, so I added one | the orientation no longer returns to rest, so repeated vertical drags could turn the animal over |
+| — (my choice) | After thinking, the thinking turn fades out, so the animal returns to the yaw left behind without a jump | the thinking turn used to switch off at once, which snapped the animal by up to half a radian |
+| — | Reduced motion: no coast. A new page load starts at the rest yaw | the coast is motion; the drag and the keys still work |
+
+## 12-11: demo memories in the progress seed (decision 32)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — | The seed writes six invented memories of Noa into the session store, in the user's memories namespace, with the value shape the app writes. The sources are "from you", "from a conversation" and "edited by you", spread over the four weeks | the memory page reads that store, so the demo shows what a real account shows |
+| — (my choice) | The keys are fixed by position (uuid5 of the owner). --reset deletes only those keys, with their vectors; the account's other memories stay | a reset must never remove a memory the person wrote or kept |
+| — (my choice) | The seed writes no vector and no embed model. The memory page shows the memories at once; the chat finds them after session-service's scripts/reembed_memories.py has run | the seed is direct SQL and cannot call the embedding model; reembed already gives any memory without a current model a vector |
