@@ -24,6 +24,7 @@ MODEL_ERROR = RuntimeError("synthetic model error")
 FIRST_MESSAGE = "I moved here last month and know nobody."
 LATER_MESSAGE = "Synthetic message sent after a failed turn."
 MODEL_BUSY_TEXT = "משהו השתבש, אפשר לנסות שוב"
+TEXT_KEY = "text"
 
 
 def test_a_model_error_is_retried_once_and_the_reply_goes_through(
@@ -36,7 +37,7 @@ def test_a_model_error_is_retried_once_and_the_reply_goes_through(
     response = send(client, part_id, FIRST_MESSAGE)
 
     assert response.status_code == 200
-    assert response.json()["text"] == llm.reply
+    assert response.json()[TEXT_KEY] == llm.reply
     assert len(llm.calls) == 2  # the failed try, then the retry
 
 
@@ -48,7 +49,7 @@ def test_a_missing_answer_is_retried_once(client: TestClient, llm: FakeChatModel
     response = send(client, part_id, FIRST_MESSAGE)
 
     assert response.status_code == 200
-    assert response.json()["text"] == llm.reply
+    assert response.json()[TEXT_KEY] == llm.reply
     assert len(llm.calls) == 2
 
 
@@ -103,7 +104,7 @@ def test_a_stop_still_happens_while_the_model_is_down(
 
     body = send(client, part_id, "Synthetic message that triggers the stop.").json()
 
-    assert body == {"type": "stop", "text": STOP_TEXT}
+    assert body == {"type": "stop", TEXT_KEY: STOP_TEXT}
     assert llm.calls == []  # a stop never calls the model
     assert risk_levels(client) == ["current"]
 

@@ -67,12 +67,12 @@ def test_the_off_limits_text_is_the_hebrew_text():
 
 
 @pytest.mark.parametrize(
-    "text",
+    "fixed_text",
     [FALLBACK_TEXT, OFF_LIMITS_TEXT, prompt_attack_text("m"), prompt_attack_text("p")],
 )
-def test_the_fixed_texts_have_no_english_words(text: str):
+def test_the_fixed_texts_have_no_english_words(fixed_text: str):
     # The break it would catch: an English sentence left in a text the user reads.
-    assert LATIN_LETTER.search(text) is None
+    assert LATIN_LETTER.search(fixed_text) is None
 
 
 def test_the_week_end_and_the_notice_do_not_fix_a_feminine_form():

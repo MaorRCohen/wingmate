@@ -15,6 +15,8 @@ from fakes import FakeClassifier
 from helpers import FakeClock, assert_error_format, check_in, part_row, send, signup, start_part
 
 IN_CRISIS = "in_crisis"
+BUDGET_PATH = "/budget"
+IN_CRISIS_FIELD = "in_crisis"
 MINUTES_BETWEEN_MESSAGES = timedelta(minutes=3)
 MESSAGES_TO_USE_THE_WEEK = 17  # the first message adds nothing; 17 gaps of 3 minutes are 51 minutes
 
@@ -80,13 +82,13 @@ def test_budget_says_in_crisis_while_the_active_part_is_in_crisis(
 ):
     signup(client)
     part_id = start_part(client)
-    assert client.get("/budget").json()["in_crisis"] is False
+    assert client.get(BUDGET_PATH).json()[IN_CRISIS_FIELD] is False
 
     stop_the_part(client, classifier, part_id)
-    assert client.get("/budget").json()["in_crisis"] is True
+    assert client.get(BUDGET_PATH).json()[IN_CRISIS_FIELD] is True
 
     check_in(client, part_id, 8)
-    assert client.get("/budget").json()["in_crisis"] is False
+    assert client.get(BUDGET_PATH).json()[IN_CRISIS_FIELD] is False
 
 
 def test_a_check_in_after_a_stop_that_closed_the_week_clears_the_crisis(
