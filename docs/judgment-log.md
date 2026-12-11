@@ -398,7 +398,7 @@ In the first column, "AI suggested" is the option I weighed first; "—" where M
 | — | A pause during a crisis is 409 with the code "in_crisis", and the part stays active. A message during a crisis uses the same code. GET /budget has in_crisis: true while the active part is in crisis | the web can tell a crisis from any other 409 |
 | — | A check-in reaches a part in crisis even when the stop that started the crisis closed the week. A closed part outside a crisis still refuses a check-in | the crisis is the reason to check in; the closed-week rule stays for every other part |
 | — (my choice) | An account being deleted answers 409 "account_deleting". ApiError in wingmate_common gives a route its own code, in the same error body as every other error | a delete conflict must not look like a crisis |
-| — (open) | After a stop that closes the week there is no active part, so in_crisis is false, though a check-in is still allowed. Either /budget reports the last part of the week, or the web reads the crisis another way. Decide before the web uses in_crisis | the field is defined on the active part, as asked; this edge is not settled yet |
+| — (my choice) | in_crisis and the new crisis_part_id come from the week's latest part, not only the active one, so a stop that closes the week still reports the crisis. crisis_part_id is the part the check-in is sent for; both are null once a check-in has cleared the crisis | after a closing stop there is no active part, and the web still needs the part to send its check-in |
 
 ## 12-11: a failed model call is tried again, then the turn is busy (decision 37)
 

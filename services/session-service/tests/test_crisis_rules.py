@@ -17,6 +17,7 @@ from helpers import FakeClock, assert_error_format, check_in, part_row, send, si
 IN_CRISIS = "in_crisis"
 BUDGET_PATH = "/budget"
 IN_CRISIS_FIELD = "in_crisis"
+CRISIS_PART_FIELD = "crisis_part_id"
 MINUTES_BETWEEN_MESSAGES = timedelta(minutes=3)
 MESSAGES_TO_USE_THE_WEEK = 17  # the first message adds nothing; 17 gaps of 3 minutes are 51 minutes
 
@@ -89,6 +90,35 @@ def test_budget_says_in_crisis_while_the_active_part_is_in_crisis(
 
     check_in(client, part_id, 8)
     assert client.get(BUDGET_PATH).json()[IN_CRISIS_FIELD] is False
+
+
+def test_a_stop_that_closes_the_week_reports_in_crisis_with_its_part(
+    client: TestClient, clock: FakeClock, classifier: FakeClassifier
+):
+    signup(client)
+    part_id = start_part(client)
+    send_into_the_stop_that_closes_the_week(client, clock, classifier, part_id)
+
+    body = client.get(BUDGET_PATH).json()
+
+    assert body["week_closed"] is True
+    assert body["active_part_id"] is None  # the stop closed the week, so no part is active
+    assert body[IN_CRISIS_FIELD] is True
+    assert body[CRISIS_PART_FIELD] == part_id
+
+
+def test_after_the_check_in_the_week_that_a_stop_closed_is_no_longer_in_crisis(
+    client: TestClient, clock: FakeClock, classifier: FakeClassifier
+):
+    signup(client)
+    part_id = start_part(client)
+    send_into_the_stop_that_closes_the_week(client, clock, classifier, part_id)
+    check_in(client, part_id, 8)
+
+    body = client.get(BUDGET_PATH).json()
+
+    assert body[IN_CRISIS_FIELD] is False
+    assert body[CRISIS_PART_FIELD] is None
 
 
 def test_a_check_in_after_a_stop_that_closed_the_week_clears_the_crisis(

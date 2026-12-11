@@ -63,7 +63,8 @@ class WeekWindow:
 class BudgetStatus:
     minutes_left: int  # rounded down
     next_reset_at: datetime
-    in_crisis: bool  # the active part is in crisis (a check-in clears it)
+    in_crisis: bool  # the week's latest part is in crisis, until a check-in clears it
+    crisis_part_id: uuid.UUID | None  # that part, when in_crisis: the check-in goes to it
     active_part: Part | None
     week_closed: bool
 
@@ -118,10 +119,15 @@ class Budget:
     def status(self, user: User) -> BudgetStatus:
         week = self._current_week(user)
         active = self._active_part(week)
+        # The week's latest part, even when a stop that used up the week has closed it: the crisis
+        # stays until a check-in clears it, and the check-in must still reach its part.
+        latest = self._latest_part(week)
+        in_crisis = latest is not None and latest.crisis_since is not None
         return BudgetStatus(
             minutes_left=minutes_left_of(week.seconds_used),
             next_reset_at=self._next_reset_at(week),
-            in_crisis=active is not None and active.crisis_since is not None,
+            in_crisis=in_crisis,
+            crisis_part_id=latest.id if in_crisis else None,
             active_part=active,
             week_closed=week.closed_at is not None,
         )
@@ -254,6 +260,11 @@ class Budget:
     def _active_part(self, week: Week) -> Part | None:
         return self._session.scalar(
             select(Part).where(Part.week_id == week.id, Part.status == ACTIVE)
+        )
+
+    def _latest_part(self, week: Week) -> Part | None:
+        return self._session.scalar(
+            select(Part).where(Part.week_id == week.id).order_by(Part.started_at.desc()).limit(1)
         )
 
     def _next_reset_at(self, week: Week) -> datetime:

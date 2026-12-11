@@ -308,6 +308,7 @@ def get_budget(request: Request, user: CurrentUser, session: SessionDep) -> Budg
         active_part_id=status.active_part.id if status.active_part else None,
         week_closed=status.week_closed,
         in_crisis=status.in_crisis,
+        crisis_part_id=status.crisis_part_id,
     )
 
 
