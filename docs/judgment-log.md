@@ -447,3 +447,21 @@ In the first column, "AI suggested" is the option I weighed first; "—" where M
 | — | 503 "model_busy" keeps the text in the box and shows "משהו השתבש, אפשר לנסות שוב" as an alert. No stop screen. The sentence is copied into the web dictionary, because the web never reads the server's text (errors.ts) | the user keeps the message and can send it again; the wording matches the server's |
 | — (my choice) | A deletion is recognised by its code, "account_deleting", on chat, pause, check-in and settings. A bare 409 is no longer read as a deletion | one 409 means different things; the code says which one |
 | — (my choice) | The goodbye screen shows its start error under "להמשיך לדבר", as the start screen does | the same failure gets the same place for its message |
+
+## 12-12: deploy pinned to the CI-approved commit (decision 43)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — (my choice) | EC2 is reset to the commit that triggered the run ($GITHUB_SHA, checked to be a 40-character hex id), not to origin/main at the time of the step. The classifier smoke first checks that EC2 is at that same commit | a push that lands during the run must not reach the server untested, and the smoke test must test the code that is live |
+
+## 12-12: prune and log rotation so the disk does not fill (decision 44)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — (my choice) | After a healthy deploy, EC2 prunes untagged images and build cache older than 72 hours. A failed prune is a warning, never a failed deploy. Every container's logs rotate: json-file, 10 MB, 3 files, written once as a YAML anchor shared by all seven services | each deploy leaves the previous images untagged, and container logs grow without limit; the prune does not touch tagged images, so the running stack is safe |
+
+## 12-12: restore covers all three schemas (decision 45)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| — (my choice) | The restore drops the insight schema too and runs insight-migrate after the restore. The rehearsal builds, migrates and counts the insight schema as well | a restore that keeps insight's newer tables would mix them with an older backup, for the same reason as session and knowledge |

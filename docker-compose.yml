@@ -4,6 +4,14 @@ name: wingmate
 # insight-service, knowledge-service and Postgres are reachable only on the internal network.
 # All settings come from the .env file (copy .env.example to .env).
 
+# Log rotation, written once and shared by every service (`logging: *log-rotation` below): each
+# container keeps at most 3 log files of 10 MB, so the disk does not fill with container logs.
+x-log-rotation: &log-rotation
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   # One-shot: applies the session schema migrations (app/migrate.py), then exits. Same image as
   # session-service. session-service starts only after this exits with code 0, so a failed migration
@@ -20,6 +28,7 @@ services:
       postgres:
         condition: service_healthy
     restart: "no"
+    logging: *log-rotation
 
   session-service:
     build:
@@ -37,6 +46,7 @@ services:
       session-migrate:
         condition: service_completed_successfully
     restart: unless-stopped
+    logging: *log-rotation
 
   # One-shot: applies the insight schema migrations (app/migrate.py), then exits. Same image as
   # insight-service. insight-service starts only after this exits with code 0, so a failed migration
@@ -53,6 +63,7 @@ services:
       postgres:
         condition: service_healthy
     restart: "no"
+    logging: *log-rotation
 
   insight-service:
     build:
@@ -68,6 +79,7 @@ services:
       insight-migrate:
         condition: service_completed_successfully
     restart: unless-stopped
+    logging: *log-rotation
 
   # One-shot: applies the knowledge schema migrations (app/migrate.py), then exits. Same image as
   # knowledge-service. knowledge-service starts only after this exits with code 0, so a failed
@@ -84,6 +96,7 @@ services:
       postgres:
         condition: service_healthy
     restart: "no"
+    logging: *log-rotation
 
   knowledge-service:
     build:
@@ -99,6 +112,7 @@ services:
       knowledge-migrate:
         condition: service_completed_successfully
     restart: unless-stopped
+    logging: *log-rotation
 
   postgres:
     # pgvector/pgvector:pg16
@@ -112,6 +126,7 @@ services:
       timeout: 3s
       retries: 10
     restart: unless-stopped
+    logging: *log-rotation
 
 volumes:
   pgdata:
