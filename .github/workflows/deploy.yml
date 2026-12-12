@@ -2,10 +2,11 @@ name: Deploy
 
 # CD: on push to main (or a manual run from main), run CI first. If CI passes,
 # SSH to EC2, write .env from GitHub Secrets, back up the database (pg_dump, last 5 kept),
-# pull main, rebuild the stack (knowledge-migrate, session-migrate and insight-migrate apply the
-# schema migrations first), then
-# check /health on every service, then smoke-test the safety classifier against real Bedrock.
-# Any failure fails the job.
+# reset EC2 to the commit that triggered this run (the one CI tested), rebuild the stack
+# (knowledge-migrate, session-migrate and insight-migrate apply the schema migrations first), then
+# check /health on every service, prune unused Docker images (a failed prune only warns), then
+# smoke-test the safety classifier against real Bedrock on that same commit.
+# Any failure fails the job, except the prune.
 
 on:
   push:
@@ -98,11 +99,14 @@ jobs:
           echo "Backed up to ~/backups/$name (the last 5 are kept)."
           REMOTE
 
-      - name: Pull main and rebuild on EC2
+      - name: Reset EC2 to this commit and rebuild
+        # Deploys the commit that triggered this run, the one CI tested, not whatever main is by the
+        # time this step runs. $GITHUB_SHA is checked to be a 40-character hex id before it is sent.
         run: |
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Unexpected commit id." >&2; exit 1; }
           ssh -i "$RUNNER_TEMP/ec2_key" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
               "ubuntu@$EC2_HOST" \
-              'cd ~/wingmate && git fetch && git reset --hard origin/main && docker compose up -d --build'
+              "cd ~/wingmate && git fetch && git reset --hard $GITHUB_SHA && docker compose up -d --build"
 
       - name: Health check every service (up to 60s each)
         # postgres has no /health; the three app services are checked from inside their containers.
@@ -127,13 +131,25 @@ jobs:
           done
           REMOTE
 
+      - name: Prune unused Docker images and old build cache (a failure only warns)
+        # Each deploy leaves the previous images dangling, so the disk would fill. Removes untagged
+        # images and build cache older than 72 hours; tagged images, including the running ones, stay.
+        # Not part of the deploy's result: a failed prune is a warning.
+        run: |
+          ssh -i "$RUNNER_TEMP/ec2_key" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
+              "ubuntu@$EC2_HOST" 'docker image prune -f && docker builder prune -f --filter until=72h' \
+              || echo "::warning::Docker prune failed on EC2; the deploy is not affected."
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          ref: ${{ github.sha }}
 
       - name: Classifier smoke (real Bedrock)
         # One real call to Bedrock from the session-service container, with the script from this
-        # commit. The app's fail-safe hides a broken classifier and CI uses fakes, so only this call
-        # after deploy catches one. A non-zero exit fails the deploy.
+        # commit. First checks that EC2 is at this same commit, so the call tests the code that is
+        # live. The app's fail-safe hides a broken classifier and CI uses fakes, so only this call
+        # after deploy catches one. A non-zero exit (including a commit mismatch) fails the deploy.
         run: |
           ssh -i "$RUNNER_TEMP/ec2_key" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
-              "ubuntu@$EC2_HOST" "cd ~/wingmate && docker compose exec -T session-service python -" \
+              "ubuntu@$EC2_HOST" "cd ~/wingmate && test \"\$(git rev-parse HEAD)\" = $GITHUB_SHA && docker compose exec -T session-service python -" \
               < services/session-service/scripts/classifier_smoke.py

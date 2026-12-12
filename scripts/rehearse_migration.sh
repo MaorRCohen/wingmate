@@ -2,13 +2,14 @@
 # Rehearses the deploy's migrations on a copy of the server's newest backup, on this machine.
 #
 # It copies the newest ~/backups/wingmate-*.dump from the server (a copy only: nothing on the server
-# changes), restores it into a temporary Postgres container (the server's image), builds both
-# services from this checkout, runs both migrate scripts on it, and prints the row count of every
-# table before and after. Then it removes the container and the copy. A backup holds real users'
+# changes), restores it into a temporary Postgres container (the server's image), builds the three
+# services from this checkout, runs their three migrate scripts on it, and prints the row count of
+# every table before and after. Then it removes the container and the copy. A backup holds real users'
 # data: the copy is deleted when the script ends, whatever happened.
 #
 # Check out the commit you are about to deploy: the rehearsal runs that checkout's migrations.
-# The deploy builds from main, so until this branch is merged, rehearse on this branch.
+# The deploy builds the commit that triggered it (on main), so until a branch is merged, rehearse on
+# that branch.
 #
 #   WINGMATE_HOST=ubuntu@<server-address> scripts/rehearse_migration.sh
 #
@@ -37,7 +38,7 @@ trap cleanup EXIT
 
 step() { echo; echo "== $*"; }
 
-# Row counts of every table in the two services' schemas, exact, as name|rows lines.
+# Row counts of every table in the three services' schemas, exact, as name|rows lines.
 row_counts() {
   docker exec "$NAME" psql -U "$DBUSER" -d "$DB" -At -F '|' -c "
     SELECT table_schema || '.' || table_name,
@@ -45,7 +46,7 @@ row_counts() {
               format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name),
               false, true, '')))[1]::text
     FROM information_schema.tables
-    WHERE table_schema IN ('session', 'knowledge') AND table_type = 'BASE TABLE'
+    WHERE table_schema IN ('session', 'knowledge', 'insight') AND table_type = 'BASE TABLE'
     ORDER BY 1"
 }
 
@@ -84,10 +85,12 @@ docker exec -i "$NAME" sh -c 'pg_restore --no-owner --no-acl -U "$POSTGRES_USER"
   < "$WORK/backup.dump"
 row_counts > "$WORK/before.txt"
 
-step "Building both services from this checkout"
+step "Building the three services from this checkout"
 docker build -q -t wingmate-rehearsal-session -f "$REPO/services/session-service/Dockerfile" \
   "$REPO/services" >/dev/null
 docker build -q -t wingmate-rehearsal-knowledge -f "$REPO/services/knowledge-service/Dockerfile" \
+  "$REPO/services" >/dev/null
+docker build -q -t wingmate-rehearsal-insight -f "$REPO/services/insight-service/Dockerfile" \
   "$REPO/services" >/dev/null
 
 printf 'DATABASE_URL=postgresql+psycopg://%s:%s@127.0.0.1:5432/%s\n' \
@@ -100,6 +103,10 @@ docker run --rm --network "container:$NAME" --env-file "$WORK/migrate.env" \
 step "Running the knowledge-service migrate script"
 docker run --rm --network "container:$NAME" --env-file "$WORK/migrate.env" \
   wingmate-rehearsal-knowledge python -m app.migrate
+
+step "Running the insight-service migrate script"
+docker run --rm --network "container:$NAME" --env-file "$WORK/migrate.env" \
+  wingmate-rehearsal-insight python -m app.migrate
 
 row_counts > "$WORK/after.txt"
 
@@ -116,4 +123,4 @@ awk -F'|' '
   }' "$WORK/before.txt" "$WORK/after.txt" | sort
 
 echo
-echo "Rehearsal passed: both migrate scripts exited 0. Removing the temporary container and the copy."
+echo "Rehearsal passed: all three migrate scripts exited 0. Removing the temporary container and the copy."

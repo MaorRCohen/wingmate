@@ -39,27 +39,28 @@ It prints the recorded revision and every difference from `001_baseline`, each m
 
 ## Rehearsing a deploy on a real backup
 
-On your machine, from the repository root, with the commit you are about to deploy checked out (the deploy builds from `main`; until a branch is merged, that is the branch):
+On your machine, from the repository root, with the commit you are about to deploy checked out (the deploy builds the commit that triggered it, on `main`; until a branch is merged, that is the branch):
 
 ```
 WINGMATE_HOST=ubuntu@<server-address> scripts/rehearse_migration.sh
 ```
 
-It copies the newest backup, restores it into a temporary container, runs both migrate scripts, prints the row counts before and after, and deletes the container and the copy. The copy holds real users' data; the script deletes it when it ends.
+It copies the newest backup, restores it into a temporary container, runs the three migrate scripts (session, knowledge, insight), prints the row counts of the three schemas before and after, and deletes the container and the copy. The copy holds real users' data; the script deletes it when it ends.
 
 ## Restoring a backup
 
-Restoring replaces the data in place. Take a fresh backup first (every deploy does this). The restore drops the `session` and `knowledge` schemas first, so no table from a newer migration survives an older backup.
+Restoring replaces the data in place. Take a fresh backup first (every deploy does this). The restore drops the `session`, `knowledge` and `insight` schemas first, so no table from a newer migration survives an older backup. The dump holds all three schemas, so the restore covers all three.
 
 On the server, in `~/wingmate`:
 
 ```
 docker compose stop session-service insight-service knowledge-service
-docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DROP SCHEMA IF EXISTS session CASCADE; DROP SCHEMA IF EXISTS knowledge CASCADE;"'
+docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DROP SCHEMA IF EXISTS session CASCADE; DROP SCHEMA IF EXISTS knowledge CASCADE; DROP SCHEMA IF EXISTS insight CASCADE;"'
 docker compose exec -T postgres sh -c 'pg_restore --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < ~/backups/wingmate-<timestamp>.dump
 docker compose run --rm session-migrate
 docker compose run --rm knowledge-migrate
+docker compose run --rm insight-migrate
 docker compose up -d
 ```
 
-Tested on a local pgvector container with the same commands, using `docker exec` in place of `docker compose exec`, against a dump of main's schema with rows in both services. A junk row added after the first migration was gone after the restore, the dump's rows were back, and both migrations reached head.
+The session and knowledge steps were tested on a local pgvector container with the same commands, using `docker exec` in place of `docker compose exec`, against a dump of main's schema with rows in both services. A junk row added after the first migration was gone after the restore, the dump's rows were back, and both migrations reached head. That test ran before the insight schema was added to these steps: the insight steps (the drop, `insight-migrate` and its row counts in `scripts/rehearse_migration.sh`) have not been run yet. Run `scripts/rehearse_migration.sh` on a fresh backup before relying on them.
