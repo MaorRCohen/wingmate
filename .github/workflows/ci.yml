@@ -81,9 +81,20 @@ jobs:
           python -m app.migrate
           alembic check
 
-      - name: Test (pytest)
+      - name: Test (pytest, with coverage reports)
+        # sysmon: coverage's Python 3.12 tracer. The default tracer made session-service run past
+        # 25 minutes (no coverage: about 14), sysmon about the same as no coverage.
         working-directory: services/${{ matrix.service }}
-        run: pytest
+        env:
+          COVERAGE_CORE: sysmon
+        run: pytest --cov=app --cov-report=term --cov-report=xml
+
+      - name: Coverage summary (report only, no minimum, never fails the job)
+        if: always()
+        continue-on-error: true
+        working-directory: services/${{ matrix.service }}
+        run: |
+          pct=$(python -m coverage report --format=total) && echo "${{ matrix.service }}: ${pct}%" >> "$GITHUB_STEP_SUMMARY"
 
   knowledge-service:
     name: knowledge-service
@@ -144,9 +155,19 @@ jobs:
           python -m app.migrate
           alembic check
 
-      - name: Test (pytest, real Postgres with pgvector)
+      - name: Test (pytest, real Postgres with pgvector, with coverage reports)
+        # sysmon: the faster coverage tracer on Python 3.12 (see the lint-and-test job).
         working-directory: services/knowledge-service
-        run: pytest
+        env:
+          COVERAGE_CORE: sysmon
+        run: pytest --cov=app --cov-report=term --cov-report=xml
+
+      - name: Coverage summary (report only, no minimum, never fails the job)
+        if: always()
+        continue-on-error: true
+        working-directory: services/knowledge-service
+        run: |
+          pct=$(python -m coverage report --format=total) && echo "knowledge-service: ${pct}%" >> "$GITHUB_STEP_SUMMARY"
 
   web:
     # The web UI (services/web): lint, typecheck, unit tests and build. Node comes from .nvmrc; npm ci installs
@@ -176,8 +197,15 @@ jobs:
       - name: Typecheck (tsc, strict)
         run: npm run typecheck
 
-      - name: Unit tests (vitest, jsdom; the network is stubbed)
+      - name: Unit tests (vitest, jsdom; the network is stubbed; coverage in coverage/)
         run: npm test
+
+      - name: Coverage summary (report only, no minimum, never fails the job)
+        # Line coverage from the lcov report: total hit lines over total found lines, all files.
+        if: always()
+        continue-on-error: true
+        run: |
+          pct=$(awk -F: '/^LF:/ {found += $2} /^LH:/ {hit += $2} END {printf "%.0f", (found ? hit * 100 / found : 0)}' coverage/lcov.info) && echo "web: ${pct}%" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build (vite)
         run: npm run build
