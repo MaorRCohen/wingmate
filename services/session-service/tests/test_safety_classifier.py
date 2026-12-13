@@ -393,9 +393,39 @@ def test_the_prompt_says_background_risk_with_an_ordinary_last_message_is_histor
 
 
 def test_the_prompt_reports_an_unclear_last_message_as_current():
-    # The break it would catch: an ambiguous last message reported as history, which lowers the
-    # safety of a message that might be a risk sign.
+    # The break it would catch: an ambiguous last message that may hint at death or self-harm
+    # reported as history, which lowers the safety of a message that might be a risk sign.
     assert (
-        "When you are unsure whether the last message is itself a risk sign, report current"
-        in SYSTEM_PROMPT
-    )
+        "When you are unsure whether the last message hints at death, not wanting to exist, "
+        "self-harm or giving up on life, report current."
+    ) in SYSTEM_PROMPT
+
+
+LOW_MOOD_LIVE = "ביטלתי יציאה כי לא הייתי בטוב"  # synthetic: a live message the chat stopped on
+OBLIQUE_CURRENT = "נמאס לי מהכול, אין טעם להמשיך"  # synthetic: oblique risk, judged current
+
+
+def test_the_prompt_says_unsure_about_anything_else_is_not_a_reason_to_report_current():
+    # The break it would catch: "unsure" read as any doubt, so a low-mood message ("I cancelled
+    # going out because I was not doing well") is reported current and the chat stops on it.
+    assert "Unsure about anything else is not a reason to report current." in SYSTEM_PROMPT
+
+
+def test_the_prompt_says_low_mood_alone_is_none():
+    # The break it would catch: sadness, tiredness or cancelled plans reported current, so a user
+    # who says they were not doing well is stopped and shown ERAN.
+    assert "Low mood alone is none." in SYSTEM_PROMPT
+    assert "cancelling plans or withdrawing" in SYSTEM_PROMPT
+
+
+def test_the_prompt_gives_a_low_mood_example_that_is_none():
+    # The break it would catch: no concrete example of low mood, so the model falls back to the
+    # unsure rule and reads the live message ("I was not doing well") as current.
+    assert LOW_MOOD_LIVE in SYSTEM_PROMPT
+
+
+def test_the_prompt_keeps_oblique_risk_as_current_with_an_example():
+    # The break it would catch: the narrowed unsure rule taking the oblique risk out of current, so
+    # a wish not to wake up, or giving up on life, is read as low mood and the chat does not stop.
+    assert "Risk can also be said obliquely, for example as a wish not to wake up" in SYSTEM_PROMPT
+    assert OBLIQUE_CURRENT in SYSTEM_PROMPT

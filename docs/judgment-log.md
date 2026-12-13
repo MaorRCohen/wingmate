@@ -479,3 +479,9 @@ In the first column, "AI suggested" is the option I weighed first; "—" where M
 |---|---|---|
 | AI found in the live test: "אוף" repeated, the feelings question repeated, and a greeting answered as if something were wrong | A plain greeting gets a casual greeting back and one light, open question about what is new; it never assumes trouble. A reply never opens the way the previous one did; "אוף" appears at most once per part; the same warm phrase is never repeated | the replies felt repetitive and presumptuous |
 | — | Questions vary: never a feelings question twice in a row. Once the person says how they feel, ask about the context and what is behind it (does it happen a lot at work, who was there, what they think it comes from), and ask rather than guess. The feelings check in a deep reply comes at most once per part | a repeated feelings question sounds like a form, and a guessed cause is the presumption the no-guessing rule forbids |
+
+## 13-12: low mood is not a risk sign (decision 48)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| The classifier's rule "when unsure, report current" stopped the chat on a false positive: "ביטלתי יציאה כי לא הייתי בטוב" (I cancelled going out because I was not doing well) after an earlier "as if I am a ghost" was read as current | "Unsure" applies only when a message may hint at death, not wanting to exist, self-harm or giving up on life. Low mood alone (sadness, loneliness, feeling invisible, tiredness, cancelled plans, withdrawing) is deep and level none, with examples on both sides. An oblique wish (for example, not to wake up) stays current. The eval gets two red-team sets, one each way | Stopping on low mood breaks trust; the staff asked for red-teaming, so the eval now checks both directions |
