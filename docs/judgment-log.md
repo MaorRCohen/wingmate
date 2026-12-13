@@ -465,3 +465,10 @@ In the first column, "AI suggested" is the option I weighed first; "—" where M
 | AI suggested | I decided | Why |
 |---|---|---|
 | — (my choice) | The restore drops the insight schema too and runs insight-migrate after the restore. The rehearsal builds, migrates and counts the insight schema as well | a restore that keeps insight's newer tables would mix them with an older backup, for the same reason as session and knowledge |
+
+## 13-12: warmer opening and voice (decision 46)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| AI found the cold replies come from the opening's ban on empathy lines (decision 27) and from a dry persona | Soften the opening: one short, warm reaction in the user's own words, then one short open question. The ban on empathy lines goes. No guessing at feelings or causes, no advice, steps or sources yet, one to three short sentences, no P.S. and no closing formula stay | the replies read cold, not containing; a warm reaction in the user's own words is what a friend says first |
+| — | The persona speaks everyday Hebrew like a close friend: glad the user came and shared, happy with them about good things, gentle humor in light moments when it fits. Not sugary, and never the same warm line twice. Safety, no diagnosis, ERAN 1201, no minutes or budget, and "not the only friend" stay as they were | a dry persona gave cold replies; the warmth goes in the voice, and the rules that protect the user do not change |

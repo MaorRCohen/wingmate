@@ -29,6 +29,36 @@ def test_the_persona_never_mentions_minutes_budget_payment_or_premium():
     assert "Never mention minutes, the budget, payment or Premium" in PERSONA
 
 
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "You are not the user's only friend",
+        "Never diagnose",
+        "never recommend or name medication",
+        "ERAN, free, 24/7, at 1201",
+    ],
+)
+def test_the_persona_keeps_its_safety_rules_with_the_warmth(rule: str):
+    # The break it would catch: the warmth edit softening a rule that protects the user, such as the
+    # diagnosis ban, the medication ban or the ERAN line.
+    assert rule in PERSONA
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Write in everyday, spoken Hebrew",
+        "Be glad the user came and shared",
+        "gentle humor is welcome when it fits the mood",
+        "Never joke about what hurts",
+        "Never repeat the same warm line twice",
+    ],
+)
+def test_the_persona_speaks_warmly_like_a_close_friend(line: str):
+    # The break it would catch: the warmth lines dropped, and the persona back to a dry voice.
+    assert line in PERSONA
+
+
 # --- the voice: last in the prompt, and never in the persona's top part ---------------------------
 
 

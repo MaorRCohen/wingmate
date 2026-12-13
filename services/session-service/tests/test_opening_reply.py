@@ -123,3 +123,21 @@ def test_the_opening_says_not_to_interpret_and_not_to_advise_yet():
     # The break it would catch: the opening drifting into assumed feelings, advice or sources.
     assert "Do not interpret" in OPENING_ADDITION
     assert "No advice, no steps and no sources yet" in OPENING_ADDITION
+
+
+def test_the_opening_starts_with_a_warm_reaction_then_a_question():
+    # The break it would catch: the opening going back to a flat question with no warmth first.
+    assert "one short, warm reaction to what the user said" in OPENING_ADDITION
+    assert "Then ask one short, open question" in OPENING_ADDITION
+
+
+def test_the_opening_no_longer_bans_empathy_lines():
+    # The break it would catch: the old ban on empathy lines coming back and cooling the replies.
+    assert "no stock empathy" not in OPENING_ADDITION
+    assert "that sounds hard" not in OPENING_ADDITION
+
+
+def test_the_opening_keeps_its_length_and_its_no_closing_rules():
+    # The break it would catch: a long opening, or a P.S. or sign-off added to it.
+    assert "one to three short sentences" in OPENING_ADDITION
+    assert "with no P.S. and no closing formula" in OPENING_ADDITION
