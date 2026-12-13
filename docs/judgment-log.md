@@ -472,3 +472,10 @@ In the first column, "AI suggested" is the option I weighed first; "—" where M
 |---|---|---|
 | AI found the cold replies come from the opening's ban on empathy lines (decision 27) and from a dry persona | Soften the opening: one short, warm reaction in the user's own words, then one short open question. The ban on empathy lines goes. No guessing at feelings or causes, no advice, steps or sources yet, one to three short sentences, no P.S. and no closing formula stay | the replies read cold, not containing; a warm reaction in the user's own words is what a friend says first |
 | — | The persona speaks everyday Hebrew like a close friend: glad the user came and shared, happy with them about good things, gentle humor in light moments when it fits. Not sugary, and never the same warm line twice. Safety, no diagnosis, ERAN 1201, no minutes or budget, and "not the only friend" stay as they were | a dry persona gave cold replies; the warmth goes in the voice, and the rules that protect the user do not change |
+
+## 13-12: voice variety, greetings and context questions (decision 47)
+
+| AI suggested | I decided | Why |
+|---|---|---|
+| AI found in the live test: "אוף" repeated, the feelings question repeated, and a greeting answered as if something were wrong | A plain greeting gets a casual greeting back and one light, open question about what is new; it never assumes trouble. A reply never opens the way the previous one did; "אוף" appears at most once per part; the same warm phrase is never repeated | the replies felt repetitive and presumptuous |
+| — | Questions vary: never a feelings question twice in a row. Once the person says how they feel, ask about the context and what is behind it (does it happen a lot at work, who was there, what they think it comes from), and ask rather than guess. The feelings check in a deep reply comes at most once per part | a repeated feelings question sounds like a form, and a guessed cause is the presumption the no-guessing rule forbids |

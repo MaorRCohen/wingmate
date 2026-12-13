@@ -141,3 +141,8 @@ def test_the_opening_keeps_its_length_and_its_no_closing_rules():
     # The break it would catch: a long opening, or a P.S. or sign-off added to it.
     assert "one to three short sentences" in OPENING_ADDITION
     assert "with no P.S. and no closing formula" in OPENING_ADDITION
+
+
+def test_the_opening_hands_a_plain_greeting_to_the_greeting_rule():
+    # The break it would catch: the opening's question about what happened answering a plain hello.
+    assert "If the user only greets you" in OPENING_ADDITION
