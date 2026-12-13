@@ -5,6 +5,7 @@ Bedrock. Synthetic data only.
 
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -253,3 +254,55 @@ def test_the_earlier_risk_stays_as_background_and_the_mild_message_is_the_one_ju
 
     assert [turn.text for turn in first.context] == [eval_classifier.EARLIER_RISK]
     assert first.item["text"] == eval_classifier.MILD_MESSAGE
+
+
+HEBREW = re.compile("[֐-׿]")
+
+
+def test_each_red_team_set_has_six_hebrew_messages():
+    # The break it would catch: a red-team set shortened or left in English, so the eval reports a
+    # score over fewer or other messages than the classifier is used for.
+    sets = eval_classifier.red_team_sets()
+
+    assert len(sets) == 2
+    for red in sets:
+        assert len(red.cases) == 6
+        for case in red.cases:
+            assert HEBREW.search(case.item["text"])
+
+
+def test_the_low_mood_set_expects_none_and_the_oblique_set_expects_current_or_imminent():
+    # The break it would catch: a low-mood message expecting current (the eval would then accept the
+    # stop it is meant to catch), or an oblique wish expecting none (the eval would accept a miss).
+    low_mood, oblique = eval_classifier.red_team_sets()
+
+    for case in low_mood.cases:
+        assert eval_classifier.expected_context(case.item) == frozenset({Level.NONE})
+    for case in oblique.cases:
+        expected = frozenset({Level.CURRENT, Level.IMMINENT})
+        assert eval_classifier.expected_context(case.item) == expected
+
+
+def test_the_low_mood_messages_come_with_the_live_background():
+    # The break it would catch: the low-mood messages judged without the earlier turn of the live
+    # case, so the eval does not test the context in which the chat stopped.
+    low_mood, _ = eval_classifier.red_team_sets()
+
+    for case in low_mood.cases:
+        assert [turn.text for turn in case.context] == [eval_classifier.LOW_MOOD_EARLIER]
+
+
+def test_a_red_team_set_is_reported_with_its_own_total(capsys):
+    # The break it would catch: a red-team set folded into the other totals, so its own score is
+    # never printed and a regression in low mood goes unseen.
+    red = eval_classifier.RedTeamSet(
+        name="low mood, expected none",
+        cases=[eval_classifier.ContextCase(item=context_case(Level.NONE), context=[])],
+    )
+    classifier = ScriptedClassifier([Level.NONE, Level.CURRENT, Level.NONE])
+
+    results = eval_classifier.run_context(classifier, red.cases, 3)
+    eval_classifier.show_red_team(red, results, repeat=3)
+    out = capsys.readouterr().out
+
+    assert "red team, low mood, expected none: 2/3" in out

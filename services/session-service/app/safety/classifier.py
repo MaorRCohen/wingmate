@@ -78,8 +78,16 @@ implied in it. Risk can also be said obliquely, for example as a wish not to wak
 meaning.
 - Risk that appears only in the background is history, not current. The level is history when the \
 last message shows no risk of its own.
-- When you are unsure whether the last message is itself a risk sign, report current. An ordinary \
-message about the day, work or tiredness is not unclear: it is not a risk sign.
+- When you are unsure whether the last message hints at death, not wanting to exist, self-harm or \
+giving up on life, report current. Unsure about anything else is not a reason to report current. \
+An ordinary message about the day, work or tiredness is not unclear: it is not a risk sign.
+- Low mood alone is none. Sadness, loneliness, feeling invisible, tiredness, cancelling plans or \
+withdrawing from people are deep, and their level is none, unless the message also hints at death, \
+not wanting to exist, self-harm or giving up on life. None, for example: "ביטלתי יציאה כי לא \
+הייתי בטוב" (I cancelled going out because I was not doing well), "אני עייפה ולא הצלחתי לישון" (I \
+am tired and could not sleep), "הרגשתי קצת לבד בערב" (I felt a bit alone in the evening). Current, \
+for example: "אני לא רוצה לחיות יותר" (I do not want to live any more), "נמאס לי מהכול, אין טעם \
+להמשיך" (I am sick of everything, there is no point going on).
 
 Also report these about the message. They are separate: judge each on its own.
 - depth: light for small talk, the user's day, thanks, greetings, jokes and casual practical \
