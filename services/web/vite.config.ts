@@ -35,5 +35,14 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     css: false,
+    // Coverage is reported (text summary and lcov for Sonar) and never enforced: no thresholds.
+    // reportOnFailure: vitest skips the report when a test fails; the report is kept for the CI summary.
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      reporter: ["text", "lcov"],
+      reportsDirectory: "coverage",
+      reportOnFailure: true,
+    },
   },
 });
