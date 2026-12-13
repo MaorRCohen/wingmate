@@ -5,7 +5,14 @@ Synthetic data only (persona "Noa")."""
 
 import pytest
 
-from app.agent.prompts import ADDRESS_LINES, PERSONA, VOICE_HEADER, system_prompt, voice_block
+from app.agent.prompts import (
+    ADDRESS_LINES,
+    DEEP_ADDITION,
+    PERSONA,
+    VOICE_HEADER,
+    system_prompt,
+    voice_block,
+)
 from app.agent.retrieval import MemorySource, Source
 from app.depth import Depth
 
@@ -51,12 +58,57 @@ def test_the_persona_keeps_its_safety_rules_with_the_warmth(rule: str):
         "Be glad the user came and shared",
         "gentle humor is welcome when it fits the mood",
         "Never joke about what hurts",
-        "Never repeat the same warm line twice",
     ],
 )
 def test_the_persona_speaks_warmly_like_a_close_friend(line: str):
     # The break it would catch: the warmth lines dropped, and the persona back to a dry voice.
     assert line in PERSONA
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "Greetings: when the user only greets you",
+        "greet them back casually",
+        "Never assume something is wrong",
+        "never ask what is weighing on them",
+    ],
+)
+def test_the_persona_greets_back_casually_and_never_assumes_trouble(rule: str):
+    # The break it would catch: a greeting answered as if the user were in distress.
+    assert rule in PERSONA
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "never open a reply the same way as your previous reply",
+        "Use interjections, such as אוף, at most once per part",
+        "Never repeat the same warm phrase",
+    ],
+)
+def test_the_persona_varies_how_each_reply_opens(rule: str):
+    # The break it would catch: every reply opening with the same words or interjection.
+    assert rule in PERSONA
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "Never ask about feelings twice in a row",
+        "whether this happens a lot at work",
+        "who was there",
+        "Ask; never guess the answer",
+    ],
+)
+def test_the_persona_asks_about_context_after_a_feeling(rule: str):
+    # The break it would catch: the same feeling question every reply, or a guessed answer.
+    assert rule in PERSONA
+
+
+def test_the_deep_addition_checks_how_they_are_doing_at_most_once_per_part():
+    # The break it would catch: the feelings check in every deep reply.
+    assert "at most once per part, not in every reply" in DEEP_ADDITION
 
 
 # --- the voice: last in the prompt, and never in the persona's top part ---------------------------
