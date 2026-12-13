@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { defaultAnswer, noa, stubFetch } from "@/test/fixtures";
+import { defaultAnswer, noa, QUESTIONS, stubFetch } from "@/test/fixtures";
 import { currentPath, renderApp } from "@/test/renderApp";
 
 describe("where an account goes (GET /me decides)", () => {
@@ -52,5 +52,43 @@ describe("where an account goes (GET /me decides)", () => {
     const save = calls.find((call) => call.method === "PATCH");
     expect(save?.path).toBe("/me/preferences");
     expect(save?.body).toEqual({ onboarding_done: true });
+  });
+});
+
+const NEXT = "הבא";
+const GOT_IT = "הבנתי, ממשיכים";
+const FIRST_QUESTION = QUESTIONS[0]?.text ?? "";
+
+/** Walks the tutorial from its first card to the question list (card 3). */
+async function openTourQuestions() {
+  fireEvent.click(await screen.findByRole("button", { name: NEXT }));
+  for (let step = 0; step < 3; step++) {
+    fireEvent.click(screen.getByRole("button", { name: NEXT }));
+  }
+  fireEvent.click(screen.getByRole("button", { name: GOT_IT }));
+  await screen.findByRole("button", { name: FIRST_QUESTION });
+}
+
+describe("the tutorial's question card (card 3)", () => {
+  it("clicking a question in the tutorial goes to /app/me and shows the questionnaire", async () => {
+    stubFetch((call) => {
+      if (call.method === "PATCH") {
+        return { status: 200, json: noa({ onboarding_done: true }) };
+      }
+      if (call.method === "GET" && call.path === "/questionnaire") {
+        return {
+          status: 200,
+          json: { answered_count: 0, next_question: QUESTIONS[0], can_skip: false, answers: [] },
+        };
+      }
+      return defaultAnswer(call, noa({ onboarding_done: false }));
+    });
+    renderApp("/welcome");
+    await openTourQuestions();
+
+    fireEvent.click(screen.getByRole("button", { name: FIRST_QUESTION }));
+
+    await waitFor(() => expect(currentPath()).toBe("/app/me"));
+    expect(await screen.findByRole("heading", { name: FIRST_QUESTION })).toBeTruthy();
   });
 });
