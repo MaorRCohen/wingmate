@@ -2,7 +2,7 @@
 // onboarding_done, so the tutorial opens once. Card 3 lists the five required questions; a click
 // opens them in the settings-to-questionnaire page (/app/me, the questionnaire arrives in PR 4).
 
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { api } from "@/api/endpoints";
@@ -33,8 +33,13 @@ export function WelcomePage() {
     setProblem(null);
     try {
       const me = await api.patchPreferences({ onboarding_done: true });
-      setMe(me);
-      navigate(destination, { replace: true });
+      // One commit for the finished account and the new address. The router's navigate is a
+      // transition, so a plain setMe would commit first: the tutorial guard would see the finished
+      // account still on /welcome and redirect to /app/talk, overriding this navigate.
+      startTransition(() => {
+        setMe(me);
+        navigate(destination, { replace: true });
+      });
     } catch (error) {
       setProblem(errorKey(error, "other"));
       setBusy(false);
