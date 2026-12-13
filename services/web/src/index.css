@@ -1625,6 +1625,14 @@
   gap: 8px;
 }
 
+/* The chat's head: the pause and the minutes, then the avatar and its line, stacked. On a phone it is
+ * one row (the 600px block at the foot of the talk section). */
+.talk-head {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
 .corner-pill,
 .corner-button {
   margin: 0;
@@ -2124,6 +2132,74 @@
 
   .scale {
     grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* The talk tab on a phone (600px and under; COMPACT_QUERY in lib/layout.ts must match). The header
+ * is smaller, and the chat's head is one row: the pause, the small animal and its line, the minutes.
+ * The messages take the height that is left, and the composer and the tab bar stay as they are. */
+@media (max-width: 600px) {
+  .app--talk .app__main {
+    padding: 10px 14px calc(120px + env(safe-area-inset-bottom));
+  }
+
+  .app--talk .app__header {
+    margin-bottom: 8px;
+  }
+
+  .app--talk .app__header .wordmark {
+    font-size: 14px;
+  }
+
+  .app--talk .app__header .help {
+    min-height: 34px;
+    padding: 5px 12px;
+    font-size: 13px;
+  }
+
+  .app--talk .talk-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .app--talk .talk-head .talk-corners {
+    display: contents;
+  }
+
+  .app--talk .talk-head .corner-button,
+  .app--talk .talk-head .corner-pill {
+    padding: 5px 10px;
+    font-size: 13px;
+  }
+
+  .app--talk .talk-head .corner-pill {
+    order: 2;
+  }
+
+  .app--talk .talk-head .corner-pill__week {
+    display: none;
+  }
+
+  /* The middle takes what the pause and the minutes leave; a long line (the thinking one) wraps there. */
+  .app--talk .talk-head .chat-hero {
+    order: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-direction: row;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .app--talk .talk-head .chat-orb {
+    --orb-size: 28px;
+  }
+
+  .app--talk .talk-head .chat-state {
+    min-width: 0;
+    font-size: 15px;
+    text-align: center;
   }
 }
 

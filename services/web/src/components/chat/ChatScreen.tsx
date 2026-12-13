@@ -9,11 +9,13 @@ import { ApiError } from "@/api/client";
 import { ACCOUNT_DELETING, errorKey, IN_CRISIS } from "@/api/errors";
 import type { Budget, ChatReply, HistoryMessage } from "@/api/types";
 import { Avatar } from "@/components/avatar/Avatar";
+import type { AvatarMode } from "@/components/avatar/motion";
 import { useMyAvatar } from "@/components/avatar/useMyAvatar";
 import { PremiumDialog } from "@/components/PremiumDialog";
 import { useT } from "@/i18n/form";
 import type { Key } from "@/i18n/he";
 import { resetDayName } from "@/lib/chat";
+import { useCompactScreen } from "@/lib/layout";
 
 import { Composer, type Banner } from "./Composer";
 import { MessageList, type ChatEntry, type OpenCard } from "./MessageList";
@@ -42,6 +44,15 @@ function historyEntries(history: HistoryMessage[]): ChatEntry[] {
 function orbStateKey(thinking: boolean, longWait: boolean): Key {
   if (!thinking) return "listening";
   return longWait ? "thinkingLong" : "thinking";
+}
+
+/**
+ * The avatar's mode. A phone shows a still poster: the 3D stage is not made there, and the state line
+ * still says what the persona is doing.
+ */
+function avatarModeFor(compact: boolean, thinking: boolean): AvatarMode {
+  if (compact) return "still";
+  return thinking ? "thinking" : "listening";
 }
 
 /** A reply that uses up the week, or carries the week's end, closes the composer. */
@@ -87,6 +98,7 @@ export function ChatScreen({
   }, [entries, phase]);
 
   const thinking = phase === "thinking";
+  const compact = useCompactScreen();
   const closeCard = useCallback(() => setOpenCard(null), []);
   const toggleCard = useCallback(
     (entry: number, id: string) =>
@@ -186,16 +198,22 @@ export function ChatScreen({
         <StopScreen partId={partId} onBack={() => setPhase("idle")} onEnded={onEnded} />
       ) : (
         <>
-          <div className="talk-corners">
-            <button type="button" className="corner-button" onClick={() => setPauseOpen(true)}>
-              {t("pauseCorner")}
-            </button>
-            <MinutesPill minutes={minutes} />
-          </div>
+          <div className="talk-head">
+            <div className="talk-corners">
+              <button type="button" className="corner-button" onClick={() => setPauseOpen(true)}>
+                {t("pauseCorner")}
+              </button>
+              <MinutesPill minutes={minutes} />
+            </div>
 
-          <div className="chat-hero">
-            <Avatar kind={avatar} mode={thinking ? "thinking" : "listening"} className="chat-orb" />
-            <p className="chat-state">{t(orbStateKey(thinking, longWait))}</p>
+            <div className="chat-hero">
+              <Avatar
+                kind={avatar}
+                mode={avatarModeFor(compact, thinking)}
+                className="chat-orb"
+              />
+              <p className="chat-state">{t(orbStateKey(thinking, longWait))}</p>
+            </div>
           </div>
 
           <MessageList

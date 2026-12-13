@@ -4,8 +4,9 @@
 import { fireEvent, screen, waitFor, within, act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Budget, Citation, HistoryMessage, WeekSummary } from "@/api/types";
+import type { Budget, Citation, HistoryMessage, Me, WeekSummary } from "@/api/types";
 import { type Answer, type Call, defaultAnswer, noa, stubFetch } from "@/test/fixtures";
+import { COMPACT_QUERY } from "@/lib/layout";
 import { renderApp } from "@/test/renderApp";
 
 const PART = "00000000-0000-4000-8000-0000000000a1";
@@ -58,6 +59,7 @@ type Server = {
   budget: Budget;
   weeks: WeekSummary[];
   messages: HistoryMessage[];
+  me?: Me;
   chat?: (message: string) => Answer | Promise<Answer>;
   checkIn?: (score: number) => Answer;
   pause?: () => Answer;
@@ -68,7 +70,7 @@ type Server = {
 function backend(server: Server): Call[] {
   return stubFetch((call) => {
     const { method, path } = call;
-    if (method === "GET" && path === "/me") return { status: 200, json: noa() };
+    if (method === "GET" && path === "/me") return { status: 200, json: server.me ?? noa() };
     if (method === "GET" && path === "/budget") return { status: 200, json: server.budget };
     if (method === "GET" && path === "/history/weeks") return { status: 200, json: server.weeks };
     if (method === "GET" && path === `/history/weeks/${WEEK}`) {
@@ -124,7 +126,7 @@ describe("the start screen", () => {
 
     expect(await screen.findByText("זו השיחה הראשונה שלנו, אני כאן להקשיב לכל מה שעובר עלייך")).toBeTruthy();
     expect(screen.getByRole("button", { name: START_BUTTON })).toBeTruthy();
-    expect(screen.getByText("⏳ 34 דק' השבוע")).toBeTruthy();
+    expect(screen.getByText("⏳ 34 דק'")).toBeTruthy();
   });
 
   it("greets a returning visitor, with the returning sentence and the continue button", async () => {
@@ -275,7 +277,7 @@ describe("the conversation", () => {
     say("עוד דבר אחד");
 
     expect(await screen.findByText(/עוד 9 דקות השבוע/)).toBeTruthy();
-    expect(screen.getByText("⏳ 9 דק' השבוע").className).toContain("corner-pill--low");
+    expect(screen.getByText("⏳ 9 דק'").className).toContain("corner-pill--low");
 
     fireEvent.click(screen.getByRole("button", { name: "Premium" }));
     const dialog = await screen.findByRole("dialog");
@@ -562,5 +564,37 @@ describe("the pause", () => {
 
     fireEvent.click(screen.getByRole("button", { name: CONTINUE_BUTTON }));
     expect(await chatIsOpen()).toBeTruthy();
+  });
+});
+
+/** A phone (the compact query matches) or the desktop layout (no query matches, the default). */
+function stubScreen(compact: boolean) {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: compact && query === COMPACT_QUERY,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+}
+
+describe("the chat's avatar by screen width", () => {
+  it("shows a phone the animal as a still poster, with no 3D stage", async () => {
+    stubScreen(true);
+    backend({ ...openDay({ active_part_id: PART }), me: noa({ avatar: "dolphin" }) });
+    const { container } = renderApp("/app/talk");
+    await chatIsOpen();
+
+    expect(container.querySelector(".chat-hero img")).toBeTruthy();
+    expect(container.querySelector(".avatar-animal__stage")).toBeNull();
+    expect(screen.getByText("מקשיב לך")).toBeTruthy();
+  });
+
+  it("keeps the 3D stage on the desktop layout", async () => {
+    stubScreen(false);
+    backend({ ...openDay({ active_part_id: PART }), me: noa({ avatar: "dolphin" }) });
+    const { container } = renderApp("/app/talk");
+    await chatIsOpen();
+
+    expect(container.querySelector(".avatar-animal__stage")).toBeTruthy();
   });
 });

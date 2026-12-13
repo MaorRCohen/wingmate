@@ -237,8 +237,9 @@ export const he = {
   continueCta: same("להמשיך לדבר"),
   retry: same("לנסות שוב"),
 
-  // Minutes: a corner pill, never a big line. The words for one minute and for more.
-  minutesPill: same("⏳ {minutes} דק' השבוע"),
+  // Minutes: a corner pill, never a big line. The week's word sits apart, so a phone can hide it.
+  minutesPill: same("⏳ {minutes} דק'"),
+  minutesWeek: same("השבוע"),
   minutesOne: same("דקה אחת"),
   minutesMany: same("{minutes} דקות"),
 
